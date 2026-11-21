@@ -1,0 +1,258 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace VncPiViewer;
+
+/// <summary>
+/// 一個 RDP 連線分頁：內嵌 Windows 內建的遠端桌面元件（mstscax.dll，MsRdpClient9NotSafeForScripting），
+/// 必要時經由 SSH tunnel。元件以 IDispatch 晚期繫結操作，不需另外產生 interop 組件。
+/// </summary>
+public partial class RdpView : UserControl, ISessionView
+{
+    /// <summary>承載 RDP ActiveX 的 WinForms AxHost（CLSID 為 version 10 元件）。</summary>
+    sealed class RdpAxHost() : System.Windows.Forms.AxHost("8b918b82-7985-4c24-89df-c33ad2bbfbcd")
+    {
+        public object? Ocx => GetOcx();
+    }
+
+    /// <summary>設定明文密碼的介面（只用到第一個方法 put_ClearTextPassword）。</summary>
+    [ComImport, Guid("C1E6743A-41C1-4A74-832A-0DD06C1C7A0E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMsTscNonScriptable
+    {
+        void PutClearTextPassword([MarshalAs(UnmanagedType.BStr)] string password);
+    }
+
+    // IMsTscAxEvents（來源介面）與用到的事件 DispId，取自 mstscax.dll 型別庫
+    static readonly Guid EventsIid = new("336D5562-EFA8-482E-8CB3-C5C0FC7A7DB6");
+    const int DispLoginComplete = 3, DispDisconnected = 4, DispRequestGoFullScreen = 8,
+              DispRequestLeaveFullScreen = 9, DispFatalError = 10, DispRemoteDesktopSizeChange = 12;
+
+    public ServerProfile Profile { get; }
+    public TunnelProfile? Tunnel { get; }
+    public SessionState State { get; private set; } = SessionState.Connecting;
+    public string Detail { get; private set; } = "";
+    public string ShortDetail { get; private set; } = "";
+
+    public event Action? Changed;
+    public event Action? LoggedIn;
+    public event Action? CloseRequested;
+    public event Action? ReconnectRequested;
+    /// <summary>遠端要求進入（true）或離開（false）全螢幕（Ctrl+Alt+Break）。</summary>
+    public event Action<bool>? FullScreenRequested;
+
+    public Func<bool> FollowWindowSize { get; init; } = () => true;
+
+    RdpAxHost? _ax;
+    TunnelLease? _lease;
+    bool _closing;
+    TaskCompletionSource<string?>? _ended; // 結果：null = 正常結束，否則為錯誤說明
+    int _remoteW, _remoteH, _requestedW, _requestedH;
+    readonly System.Windows.Threading.DispatcherTimer _resizeTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    public RdpView(ServerProfile profile, TunnelProfile? tunnel)
+    {
+        InitializeComponent();
+        Profile = profile;
+        Tunnel = tunnel;
+        _ax = new RdpAxHost();
+        Host.Child = _ax;
+        _resizeTimer.Tick += (_, _) => { _resizeTimer.Stop(); ApplySizeToRemote(); };
+    }
+
+    public async Task RunAsync(string password, TunnelManager tunnels)
+    {
+        string? error = null;
+        _ended = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            string host = Profile.Host;
+            int port = Profile.Port;
+            if (Tunnel != null)
+            {
+                _lease = await tunnels.ForwardAsync(Tunnel, host, port, CancellationToken.None);
+                (host, port) = ("127.0.0.1", _lease.LocalPort);
+            }
+            if (_closing) return;
+
+            await WaitForControlAsync(); // ActiveX 要等視窗建立後才能設定
+            if (_closing || _ax?.Ocx is not { } ocx) return;
+            dynamic rdp = ocx;
+            HookEvents(ocx);
+
+            rdp.Server = host;
+            rdp.AdvancedSettings9.RDPPort = port;
+            // 網域帳號可填「網域\帳號」
+            string user = Profile.User;
+            int slash = user.IndexOf('\\');
+            if (slash > 0) { rdp.Domain = user[..slash]; user = user[(slash + 1)..]; }
+            rdp.UserName = user;
+            ((IMsTscNonScriptable)ocx).PutClearTextPassword(password);
+
+            var (w, h) = TargetSize();
+            rdp.DesktopWidth = w;
+            rdp.DesktopHeight = h;
+            rdp.ColorDepth = 32;
+            _requestedW = w; _requestedH = h;
+
+            dynamic adv = rdp.AdvancedSettings9;
+            adv.EnableCredSspSupport = true;         // 網路層級驗證（NLA）
+            adv.AuthenticationLevel = 2;             // 伺服器驗證失敗時由元件詢問
+            adv.RedirectClipboard = Profile.RdpClipboard;
+            adv.RedirectDrives = Profile.RdpDrives;
+            adv.EnableAutoReconnect = true;
+            adv.SmartSizing = !Profile.RdpFollowSize; // 不跟隨時改為縮放顯示
+            adv.ContainerHandledFullScreen = 1;      // 全螢幕由主視窗處理
+            rdp.SecuredSettings3.AudioRedirectionMode = Profile.RdpAudio ? 0 : 2; // 0 = 本機播放，2 = 不播放
+
+            ShortDetail = Tunnel == null ? "連線中…" : $"經由 {Tunnel.DisplayName} 連線中…";
+            Changed?.Invoke();
+            rdp.Connect();
+            error = await _ended.Task;
+        }
+        catch (Exception ex)
+        {
+            error = ex is OperationCanceledException ? null : ex.Message;
+        }
+        finally
+        {
+            Cleanup();
+            if (!_closing)
+            {
+                State = SessionState.Ended;
+                ShowOverlay(error == null ? "連線已結束" : "連線中斷", error ?? Profile.Address);
+                Changed?.Invoke();
+            }
+        }
+    }
+
+    Task WaitForControlAsync()
+    {
+        if (_ax is { Created: true }) return Task.CompletedTask;
+        var tcs = new TaskCompletionSource();
+        void Done()
+        {
+            try { _ax?.CreateControl(); } catch (Exception e) { tcs.TrySetException(e); return; }
+            tcs.TrySetResult();
+        }
+        if (Host.IsLoaded) Done();
+        else Host.Loaded += (_, _) => Done();
+        return tcs.Task;
+    }
+
+    void HookEvents(object ocx)
+    {
+        ComEventsHelper.Combine(ocx, EventsIid, DispLoginComplete, new Action(OnLoginComplete));
+        ComEventsHelper.Combine(ocx, EventsIid, DispDisconnected, new Action<int>(OnDisconnected));
+        ComEventsHelper.Combine(ocx, EventsIid, DispFatalError, new Action<int>(code => _ended?.TrySetResult($"遠端桌面元件發生錯誤（代碼 {code}）")));
+        ComEventsHelper.Combine(ocx, EventsIid, DispRemoteDesktopSizeChange, new Action<int, int>((w, h) => { _remoteW = w; _remoteH = h; UpdateDetail(); }));
+        ComEventsHelper.Combine(ocx, EventsIid, DispRequestGoFullScreen, new Action(() => FullScreenRequested?.Invoke(true)));
+        ComEventsHelper.Combine(ocx, EventsIid, DispRequestLeaveFullScreen, new Action(() => FullScreenRequested?.Invoke(false)));
+    }
+
+    void OnLoginComplete()
+    {
+        State = SessionState.Connected;
+        LoggedIn?.Invoke();
+        if (_remoteW == 0) (_remoteW, _remoteH) = (_requestedW, _requestedH);
+        UpdateDetail();
+        ScheduleResize();
+    }
+
+    void OnDisconnected(int reason)
+    {
+        // 1 = 本機中斷、2 = 遠端使用者登出或中斷、3 = 伺服器中斷：視為正常結束
+        string? error = null;
+        if (reason is not (1 or 2 or 3) && _ax?.Ocx is { } ocx)
+        {
+            try
+            {
+                dynamic rdp = ocx;
+                error = (string)rdp.GetErrorDescription((uint)reason, (uint)rdp.ExtendedDisconnectReason);
+            }
+            catch (Exception) { }
+            if (string.IsNullOrWhiteSpace(error)) error = $"連線中斷（代碼 {reason}）";
+        }
+        _ended?.TrySetResult(error);
+    }
+
+    void UpdateDetail()
+    {
+        Detail = Profile.Address + (Tunnel != null ? $"（經由 {Tunnel.DisplayName}）" : "") +
+                 $" · RDP · {_remoteW}×{_remoteH}";
+        ShortDetail = $"RDP · {_remoteW}×{_remoteH}" + (Tunnel != null ? $" · 經由 {Tunnel.DisplayName}" : "");
+        Changed?.Invoke();
+    }
+
+    public void Close()
+    {
+        _closing = true;
+        _ended?.TrySetResult(null);
+        Cleanup();
+    }
+
+    void Cleanup()
+    {
+        _resizeTimer.Stop();
+        if (_ax != null)
+        {
+            try
+            {
+                if (_ax.Ocx is { } ocx && State == SessionState.Connected) ((dynamic)ocx).Disconnect();
+            }
+            catch (Exception) { }
+            Host.Child = null;
+            _ax.Dispose();
+            _ax = null;
+        }
+        _lease?.Dispose();
+        _lease = null;
+    }
+
+    void ShowOverlay(string title, string text)
+    {
+        Host.Visibility = Visibility.Collapsed; // Win32 視窗會蓋住 WPF，先藏起來
+        OverlayTitle.Text = title;
+        OverlayText.Text = text;
+        Overlay.Visibility = Visibility.Visible;
+    }
+
+    void Reconnect_Click(object sender, RoutedEventArgs e) => ReconnectRequested?.Invoke();
+    void CloseTab_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
+
+    public void FocusScreen() => _ax?.Focus();
+
+    // ── 解析度跟隨 ───────────────────────────────────────
+
+    void ScreenHost_SizeChanged(object sender, SizeChangedEventArgs e) => ScheduleResize();
+
+    public void ScheduleResize()
+    {
+        _resizeTimer.Stop();
+        _resizeTimer.Start();
+    }
+
+    /// <summary>分頁的實際像素大小（寬度取偶數，限制在 RDP 允許範圍內）。</summary>
+    (int w, int h) TargetSize()
+    {
+        var m = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice;
+        double sx = m?.M11 ?? 1, sy = m?.M22 ?? 1;
+        int w = (int)Math.Round(ScreenHost.ActualWidth * sx) & ~1;
+        int h = (int)Math.Round(ScreenHost.ActualHeight * sy);
+        return (Math.Clamp(w, 640, 8192), Math.Clamp(h, 480, 8192));
+    }
+
+    void ApplySizeToRemote()
+    {
+        if (State != SessionState.Connected || !Profile.RdpFollowSize || !FollowWindowSize() || !IsVisible) return;
+        if (Window.GetWindow(this)?.WindowState == WindowState.Minimized || _ax?.Ocx is not { } ocx) return;
+        var (w, h) = TargetSize();
+        if (w == _requestedW && h == _requestedH) return;
+        try
+        {
+            ((dynamic)ocx).UpdateSessionDisplaySettings((uint)w, (uint)h, (uint)w, (uint)h, 0u, 100u, 100u);
+            (_requestedW, _requestedH) = (w, h);
+        }
+        catch (COMException) { /* 遠端不支援動態調整（舊版 Windows），維持原解析度 */ }
+    }
+}

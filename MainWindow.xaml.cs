@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -25,14 +25,14 @@ public partial class MainWindow : Window
     readonly List<TunnelProfile> _tunnels;
     readonly TunnelManager _tunnelManager;
 
-    /// <summary>一個分頁：標籤、內容，連線分頁另有 VncView。</summary>
+    /// <summary>一個分頁：標籤、內容，連線分頁另有 View（VNC 或 RDP）。</summary>
     sealed class Tab
     {
         public required Border Header;
         public required TextBlock Title;
         public Ellipse? Dot;
         public required FrameworkElement Content;
-        public VncView? View;
+        public ISessionView? View;
         public required Button Select;
     }
 
@@ -104,7 +104,7 @@ public partial class MainWindow : Window
 
     // ── 分頁 ─────────────────────────────────────────────
 
-    IEnumerable<VncView> Views => _tabs.Where(t => t.View != null).Select(t => t.View!);
+    IEnumerable<ISessionView> Views => _tabs.Where(t => t.View != null).Select(t => t.View!);
 
     /// <param name="iconOnly">只顯示圖示（首頁），名稱放在提示裡。</param>
     Tab AddTab(string title, FrameworkElement content, bool closable, string? icon = null, bool iconOnly = false)
@@ -143,7 +143,7 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
 
-        var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as VncView, Select = select };
+        var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView, Select = select };
         select.Click += (_, _) => SelectTab(tab);
         if (closable)
         {
@@ -195,10 +195,10 @@ public partial class MainWindow : Window
 
     static readonly Brush DotOk = new SolidColorBrush(Color.FromRgb(0x1D, 0x9E, 0x75));
 
-    static Brush StateBrush(VncView v) => v.State switch
+    static Brush StateBrush(ISessionView v) => v.State switch
     {
-        VncView.SessionState.Connected => DotOk,
-        VncView.SessionState.Connecting => DotBusy,
+        SessionState.Connected => DotOk,
+        SessionState.Connecting => DotBusy,
         _ => DotError,
     };
 
@@ -209,26 +209,26 @@ public partial class MainWindow : Window
         IdleStatus.Visibility = v == null ? Visibility.Visible : Visibility.Collapsed;
         ConnDetail.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
-        FullScreenButton.Visibility = v?.State == VncView.SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        FullScreenButton.Visibility = v?.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         if (v == null) return;
         ConnDetail.Text = v.State switch
         {
-            VncView.SessionState.Connecting => "連線中…",
-            VncView.SessionState.Ended => "連線已結束",
+            SessionState.Connecting => "連線中…",
+            SessionState.Ended => "連線已結束",
             _ => v.ShortDetail,
         };
         ConnDetail.ToolTip = v.Detail.Length > 0 ? v.Detail : null;
         DisconnectButton.Content = v.State switch
         {
-            VncView.SessionState.Connecting => "取消",
-            VncView.SessionState.Ended => "關閉",
+            SessionState.Connecting => "取消",
+            SessionState.Ended => "關閉",
             _ => "中斷",
         };
     }
 
     void UpdateHomeStatus()
     {
-        int n = Views.Count(v => v.State == VncView.SessionState.Connected);
+        int n = Views.Count(v => v.State == SessionState.Connected);
         SetStatus(n > 0 ? $"{n} 個連線中" : "未連線", n > 0 ? DotOk : DotIdle);
     }
 
@@ -261,7 +261,7 @@ public partial class MainWindow : Window
         try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); }
         catch (ExternalException) { } // 剪貼簿被其他程式鎖住時略過
         if (text == null || text == _lastRemoteClipboard) return;
-        foreach (var v in Views) v.SendClipboard(text);
+        foreach (var v in Views.OfType<VncView>()) v.SendClipboard(text); // RDP 由元件自己處理剪貼簿
     }
 
     void SetLocalClipboard(string text)
@@ -280,7 +280,7 @@ public partial class MainWindow : Window
         var existing = _tabs.FirstOrDefault(t => t.View?.Profile == profile);
         if (existing != null)
         {
-            if (existing.View!.State != VncView.SessionState.Ended) { SelectTab(existing); return; }
+            if (existing.View!.State != SessionState.Ended) { SelectTab(existing); return; }
             CloseTab(existing); // 已結束的舊分頁換成新的
         }
 
@@ -306,14 +306,32 @@ public partial class MainWindow : Window
             }
         }
 
-        var view = new VncView(profile, tunnel) { FollowWindowSize = () => FollowWindowSize.IsChecked == true };
-        var tab = AddTab(profile.DisplayName, view, closable: true);
+        // 依伺服器類型開出 VNC 或 RDP 分頁
+        ISessionView view;
+        Func<Task> run;
+        if (profile.Kind == ServerKind.Rdp)
+        {
+            var rdp = new RdpView(profile, tunnel) { FollowWindowSize = () => FollowWindowSize.IsChecked == true };
+            rdp.FullScreenRequested += on => { if (on != _fullScreen) ToggleFullScreen(); }; // Ctrl+Alt+Break
+            view = rdp;
+            run = () => rdp.RunAsync(pass, _tunnelManager);
+        }
+        else
+        {
+            var vnc = new VncView(profile, tunnel) { FollowWindowSize = () => FollowWindowSize.IsChecked == true };
+            vnc.RemoteClipboard += SetLocalClipboard;
+            vnc.ScreenHost.MouseMove += ScreenHost_MouseMove;
+            view = vnc;
+            run = () => vnc.RunAsync(pass, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
+                label: tunnel == null ? $"{profile.Host}:{port}" : $"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）"));
+        }
+        var tab = AddTab(profile.DisplayName, (FrameworkElement)view, closable: true);
         view.Changed += () =>
         {
             tab.Dot!.Fill = StateBrush(view);
             tab.Select.ToolTip = view.Detail.Length > 0 ? view.Detail : profile.DisplayName;
             if (_active == tab) UpdateToolbar();
-            if (view.State != VncView.SessionState.Connecting) { RefreshServers(); UpdateHomeStatus(); }
+            if (view.State != SessionState.Connecting) { RefreshServers(); UpdateHomeStatus(); }
         };
         view.LoggedIn += () =>
         {
@@ -325,13 +343,10 @@ public partial class MainWindow : Window
         };
         view.CloseRequested += () => CloseTab(tab);
         view.ReconnectRequested += () => { CloseTab(tab); _ = ConnectToAsync(profile); };
-        view.RemoteClipboard += SetLocalClipboard;
-        view.ScreenHost.MouseMove += ScreenHost_MouseMove;
         tab.Dot!.Fill = StateBrush(view);
         SelectTab(tab);
 
-        await view.RunAsync(pass, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
-            label: tunnel == null ? $"{profile.Host}:{port}" : $"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）"));
+        await run();
     }
 
     // 首頁的狀態點：灰 = 未連線、琥珀 = 連線中、紅 = 錯誤、綠 = 有連線
@@ -358,9 +373,9 @@ public partial class MainWindow : Window
     void RefreshServers()
     {
         foreach (var s in _servers)
-            s.ViaText = s.TunnelId is { } id
+            s.ViaText = s.KindText + " · " + (s.TunnelId is { } id
                 ? "經由：" + (_tunnels.FirstOrDefault(t => t.Id == id)?.DisplayName ?? "（已刪除的 tunnel）")
-                : "直接連線";
+                : "直接連線");
         foreach (var t in _tunnels)
         {
             int users = _tunnelManager.UsersOf(t.Id);
@@ -588,7 +603,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        _active.View?.HandleKey(e, true);
+        (_active.View as VncView)?.HandleKey(e, true); // RDP 元件自己接收鍵盤
     }
 
     void Window_PreviewKeyUp(object sender, KeyEventArgs e)
@@ -598,6 +613,6 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        _active.View?.HandleKey(e, false);
+        (_active.View as VncView)?.HandleKey(e, false);
     }
 }

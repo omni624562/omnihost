@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- RDP 元件是 ActiveX，需要 WinForms 的 AxHost 與 WindowsFormsHost 嵌入 -->
+    <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <!-- ThemeMode（Fluent 主題）在 .NET 10 仍標示為實驗性 API -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
@@ -13,6 +15,12 @@
 
   <ItemGroup>
     <Resource Include="Assets\AppIcon.ico" />
+  </ItemGroup>
+
+  <!-- 開了 WinForms 會自動 using 這兩個命名空間，和 WPF 同名類別衝突；需要時寫完整名稱 -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
 
   <ItemGroup>

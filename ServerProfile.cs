@@ -14,14 +14,26 @@ public abstract class CardItem : System.ComponentModel.INotifyPropertyChanged
     public void Notify() => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(string.Empty));
 }
 
+public enum ServerKind { Vnc, Rdp }
+
 /// <summary>一台已儲存的伺服器。密碼不在這裡，存在 Windows 認證管理員（以主機:Port 為鍵）。</summary>
 public sealed class ServerProfile : CardItem
 {
+    public ServerKind Kind { get; set; } = ServerKind.Vnc;
     public string Name { get; set; } = "";
     public string Host { get; set; } = "";
     public int Port { get; set; } = 5900;
     public string User { get; set; } = "";
     public bool PreferTight { get; set; } = true;
+
+    // RDP 選項（只對 RDP 有效）
+    public bool RdpClipboard { get; set; } = true;
+    public bool RdpFollowSize { get; set; } = true;
+    public bool RdpAudio { get; set; } = true;
+    public bool RdpDrives { get; set; } = true;
+
+    public static int DefaultPort(ServerKind kind) => kind == ServerKind.Rdp ? 3389 : 5900;
+    [JsonIgnore] public string KindText => Kind == ServerKind.Rdp ? "RDP" : "VNC";
     public bool RememberPassword { get; set; }
     public DateTime? LastConnected { get; set; }
     /// <summary>經由哪條 SSH tunnel（null = 直接連線）；主機與 Port 從跳板的角度看。</summary>
@@ -37,7 +49,7 @@ public sealed class ServerProfile : CardItem
     [JsonIgnore] public string KeyHost => TunnelId is { } t ? $"{Host}~{t:N}" : Host;
 
     [JsonIgnore] public string DisplayName => Name.Length > 0 ? Name : Host;
-    [JsonIgnore] public string Address => (User.Length > 0 ? User + "@" : "") + Host + (Port == 5900 ? "" : ":" + Port);
+    [JsonIgnore] public string Address => (User.Length > 0 ? User + "@" : "") + Host + (Port == DefaultPort(Kind) ? "" : ":" + Port);
     [JsonIgnore] public string LastConnectedText =>
         LastConnected is { } t ? "上次連線：" + t.ToString("yyyy/MM/dd HH:mm") : "尚未連線";
 }

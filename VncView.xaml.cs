@@ -11,10 +11,8 @@ namespace VncPiViewer;
 /// 一個 VNC 連線分頁：負責連線（必要時經由 SSH tunnel）、顯示畫面、轉送滑鼠鍵盤、解析度跟隨。
 /// 密碼詢問、憑證確認、存檔等由主視窗透過參數與事件處理。
 /// </summary>
-public partial class VncView : UserControl
+public partial class VncView : UserControl, ISessionView
 {
-    public enum SessionState { Connecting, Connected, Ended }
-
     public ServerProfile Profile { get; }
     public TunnelProfile? Tunnel { get; }
     public SessionState State { get; private set; } = SessionState.Connecting;

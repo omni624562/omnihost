@@ -24,6 +24,12 @@ public partial class ServerDialog : Window
         PortBox.Text = Profile.Port.ToString();
         UserBox.Text = Profile.User;
         EncodingBox.SelectedIndex = Profile.PreferTight ? 0 : 1;
+        RdpClipboardBox.IsChecked = Profile.RdpClipboard;
+        RdpFollowBox.IsChecked = Profile.RdpFollowSize;
+        RdpAudioBox.IsChecked = Profile.RdpAudio;
+        RdpDrivesBox.IsChecked = Profile.RdpDrives;
+        KindBox.SelectedIndex = Profile.Kind == ServerKind.Rdp ? 1 : 0;
+        ApplyKind();
         RememberBox.IsChecked = Profile.RememberPassword;
         DeleteButton.Visibility = existing == null ? Visibility.Collapsed : Visibility.Visible;
         Loaded += (_, _) => (existing == null ? HostBox : NameBox).Focus();
@@ -45,10 +51,37 @@ public partial class ServerDialog : Window
         Profile.Host = host;
         Profile.Port = port;
         Profile.User = UserBox.Text.Trim();
+        Profile.Kind = SelectedKind;
         Profile.PreferTight = EncodingBox.SelectedIndex == 0;
+        Profile.RdpClipboard = RdpClipboardBox.IsChecked == true;
+        Profile.RdpFollowSize = RdpFollowBox.IsChecked == true;
+        Profile.RdpAudio = RdpAudioBox.IsChecked == true;
+        Profile.RdpDrives = RdpDrivesBox.IsChecked == true;
         Profile.RememberPassword = RememberBox.IsChecked == true;
         Profile.TunnelId = tunnelId;
         DialogResult = true;
+    }
+
+    ServerKind SelectedKind => KindBox.SelectedIndex == 1 ? ServerKind.Rdp : ServerKind.Vnc;
+    ServerKind _shownKind = ServerKind.Vnc;
+
+    void KindBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (RdpOptions == null) return; // InitializeComponent 期間
+        // Port 還是另一種類型的預設值時，跟著換成這個類型的預設值
+        if (PortBox.Text.Trim() == ServerProfile.DefaultPort(_shownKind).ToString())
+            PortBox.Text = ServerProfile.DefaultPort(SelectedKind).ToString();
+        ApplyKind();
+    }
+
+    /// <summary>依類型顯示對應的欄位：VNC 顯示編碼，RDP 顯示本機資源選項。</summary>
+    void ApplyKind()
+    {
+        _shownKind = SelectedKind;
+        bool rdp = _shownKind == ServerKind.Rdp;
+        EncodingLabel.Visibility = EncodingBox.Visibility = rdp ? Visibility.Collapsed : Visibility.Visible;
+        RdpLabel.Visibility = RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
+        UserBox.ToolTip = rdp ? "Windows 帳號，網域帳號可填「網域\\帳號」" : null;
     }
 
     void Delete_Click(object sender, RoutedEventArgs e)
