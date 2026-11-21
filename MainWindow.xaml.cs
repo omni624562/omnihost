@@ -111,12 +111,12 @@ public partial class MainWindow : Window
         if (_client != null)
         {
             Disconnect();
-            StatusText.Text = "已中斷連線";
+            SetStatus("已中斷連線", DotIdle);
             return;
         }
         if (!int.TryParse(PortBox.Text, out int port))
         {
-            StatusText.Text = "Port 格式錯誤";
+            SetStatus("Port 格式錯誤", DotError);
             return;
         }
 
@@ -129,8 +129,8 @@ public partial class MainWindow : Window
         var cts = new CancellationTokenSource();
         _client = client;
         _cts = cts;
-        ConnectButton.Content = "中斷";
-        StatusText.Text = "連線中…";
+        ConnectButton.Content = "取消";
+        SetStatus("連線中…", DotBusy);
 
         try
         {
@@ -138,6 +138,9 @@ public partial class MainWindow : Window
 
             // 登入成功才儲存密碼，避免存到打錯的密碼
             if (RememberPassword.IsChecked == true) CredentialStore.Save(host, port, user, pass);
+
+            ConnTitle.Text = $"{user}@{host}";
+            ShowConnected(true);
 
             WriteableBitmap NewBitmap(int w, int h)
             {
@@ -150,8 +153,8 @@ public partial class MainWindow : Window
             void UpdateStatus()
             {
                 if (_client == client)
-                    StatusText.Text = $"已連線：{client.DesktopName}（{client.Width}×{client.Height}）" +
-                                      (encoding == "" ? "" : $"　編碼：{encoding}");
+                    ConnDetail.Text = $"{client.DesktopName} · {client.Width}×{client.Height}" +
+                                      (encoding == "" ? "" : $" · {encoding}");
             }
 
             var bmp = NewBitmap(client.Width, client.Height);
@@ -184,7 +187,7 @@ public partial class MainWindow : Window
             client.ResizeSupported += () => Dispatcher.Invoke(ScheduleResize);
             client.ResizeRejected += code => Dispatcher.Invoke(() =>
             {
-                if (_client == client) StatusText.Text = $"Pi 拒絕調整解析度（代碼 {code}），可取消勾選「解析度跟隨視窗」";
+                if (_client == client) ConnDetail.Text = $"Pi 拒絕調整解析度（代碼 {code}），可在 ⚙ 取消「解析度跟隨視窗」";
             });
             Screen.Focus();
 
@@ -192,7 +195,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (_client == client) StatusText.Text = "錯誤：" + ex.Message;
+            if (_client == client) SetStatus("錯誤：" + ex.Message, DotError);
         }
         finally
         {
@@ -208,6 +211,39 @@ public partial class MainWindow : Window
         _cts = null;
         _pressed.Clear();
         ConnectButton.Content = "連線";
+        ShowConnected(false);
+    }
+
+    /// <summary>未連線顯示連線表單；已連線收成一行精簡資訊，讓出空間給遠端畫面。</summary>
+    void ShowConnected(bool connected)
+    {
+        var show = connected ? Visibility.Collapsed : Visibility.Visible;
+        var hide = connected ? Visibility.Visible : Visibility.Collapsed;
+        ConnectForm.Visibility = show;
+        IdleStatus.Visibility = show;
+        ConnectedInfo.Visibility = hide;
+        DisconnectButton.Visibility = hide;
+        FullScreenButton.Visibility = hide;
+        Toolbar.Margin = connected ? new Thickness(10, 4, 10, 4) : new Thickness(10, 8, 10, 8);
+    }
+
+    // 未連線時的狀態點：灰 = 未連線、琥珀 = 連線中、紅 = 錯誤（已連線的綠點在精簡列裡）
+    static readonly Brush DotIdle = Brushes.Gray;
+    static readonly Brush DotBusy = new SolidColorBrush(Color.FromRgb(0xEF, 0x9F, 0x27));
+    static readonly Brush DotError = new SolidColorBrush(Color.FromRgb(0xE2, 0x4B, 0x4A));
+
+    void SetStatus(string text, Brush dot)
+    {
+        StatusText.Text = text;
+        StatusDot.Fill = dot;
+    }
+
+    void SettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = SettingsButton.ContextMenu;
+        menu.PlacementTarget = SettingsButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
     }
 
     void RememberPassword_Unchecked(object sender, RoutedEventArgs e)
@@ -224,7 +260,7 @@ public partial class MainWindow : Window
         if (_client != null)
         {
             Disconnect();
-            StatusText.Text = "已中斷連線";
+            SetStatus("已中斷連線", DotIdle);
         }
         if (_fullScreen) ToggleFullScreen();
     }
