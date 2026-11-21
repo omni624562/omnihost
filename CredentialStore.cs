@@ -37,7 +37,7 @@ static class CredentialStore
     [DllImport("advapi32.dll")]
     static extern void CredFree(IntPtr buffer);
 
-    static string Target(string host, int port) => $"VncPiViewer:{host}:{port}";
+    static string Target(string host, int port) => $"{AppPaths.CredentialPrefix}:{host}:{port}";
 
     public static string? Load(string host, int port)
     {

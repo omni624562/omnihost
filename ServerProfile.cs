@@ -4,8 +4,18 @@ using System.Text.Json.Serialization;
 
 namespace VncPiViewer;
 
+/// <summary>
+/// 卡片資料的共同基底：Notify() 通知畫面重新讀取所有屬性，
+/// 讓卡片清單不必整個重建（重建會讓協助工具讀不到卡片上的按鈕）。
+/// </summary>
+public abstract class CardItem : System.ComponentModel.INotifyPropertyChanged
+{
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    public void Notify() => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(string.Empty));
+}
+
 /// <summary>一台已儲存的伺服器。密碼不在這裡，存在 Windows 認證管理員（以主機:Port 為鍵）。</summary>
-public sealed class ServerProfile
+public sealed class ServerProfile : CardItem
 {
     public string Name { get; set; } = "";
     public string Host { get; set; } = "";
@@ -41,9 +51,8 @@ public sealed class AddServerItem
 /// <summary>伺服器清單存在 %APPDATA%\VncPiViewer\servers.json。</summary>
 static class ServerStore
 {
-    static readonly string Dir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VncPiViewer");
-    static readonly string FilePath = Path.Combine(Dir, "servers.json");
+    static readonly string Dir = AppPaths.DataDir;
+    static readonly string FilePath = AppPaths.File("servers.json");
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     public static List<ServerProfile> Load()

@@ -61,12 +61,19 @@
         </DataTemplate>
     </Window.Resources>
     <DockPanel>
-        <DockPanel x:Name="Toolbar" DockPanel.Dock="Top" Margin="10,8">
-            <!-- 右側：未連線時顯示狀態；已連線時顯示中斷、全螢幕。設定選單兩種狀態都在 -->
+        <!-- 分頁列：首頁固定在第一個，之後每個連線一個分頁 -->
+        <Border x:Name="TabBar" DockPanel.Dock="Top" Padding="8,6,8,0"
+                BorderThickness="0,0,0,1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="TabStrip" Orientation="Horizontal"/>
+            </ScrollViewer>
+        </Border>
+        <DockPanel x:Name="Toolbar" DockPanel.Dock="Top" Margin="10,6">
+            <!-- 右側：首頁顯示狀態；連線分頁顯示中斷、全螢幕。設定選單都在 -->
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <StackPanel x:Name="IdleStatus" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="Gray" Margin="10,0,6,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="StatusText" Text="未連線" MaxWidth="360" TextTrimming="CharacterEllipsis"
+                    <TextBlock x:Name="StatusText" Text="未連線" MaxWidth="420" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" Margin="0,0,6,0"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </StackPanel>
@@ -87,31 +94,16 @@
                 <Button x:Name="FullScreenButton" Style="{StaticResource IconButton}" Content="&#xE740;" Visibility="Collapsed"
                         ToolTip="全螢幕 (F11)" AutomationProperties.Name="全螢幕 (F11)" Click="ToggleFullScreen_Click"/>
             </StackPanel>
-            <Grid VerticalAlignment="Center">
-                <!-- 未連線：標題與新增按鈕（伺服器卡片在下方畫面區） -->
-                <!-- 未連線：首頁標題（新增按鈕在各區的卡片裡） -->
-                <StackPanel x:Name="ConnectForm" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="首頁" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,14,0"/>
-                </StackPanel>
-                <!-- 已連線：一行精簡資訊 -->
-                <StackPanel x:Name="ConnectedInfo" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
-                    <Ellipse Width="8" Height="8" Fill="#1D9E75" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="ConnTitle" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <TextBlock x:Name="ConnDetail" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                </StackPanel>
-            </Grid>
+            <!-- 連線分頁：一行精簡資訊 -->
+            <StackPanel x:Name="ConnectedInfo" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                <Ellipse x:Name="ConnDot" Width="8" Height="8" Fill="#1D9E75" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ConnTitle" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <TextBlock x:Name="ConnDetail" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
         </DockPanel>
-        <Grid>
-            <Border x:Name="ScreenHost" Background="Black" SizeChanged="ScreenHost_SizeChanged"
-                    MouseMove="ScreenHost_MouseMove">
-                <Image x:Name="Screen" Stretch="Uniform" Focusable="True"
-                       InputMethod.IsInputMethodEnabled="False"
-                       LostKeyboardFocus="Screen_LostKeyboardFocus"
-                       MouseMove="Screen_MouseMove" MouseDown="Screen_MouseDown"
-                       MouseUp="Screen_MouseUp" MouseWheel="Screen_MouseWheel"/>
-            </Border>
-            <!-- 未連線：首頁，上方伺服器、下方 SSH tunnel -->
+        <!-- 內容區：首頁與各連線分頁疊在一起，只顯示目前分頁 -->
+        <Grid x:Name="ContentHost">
             <ScrollViewer x:Name="HomePage" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="24,12,10,10">
                     <TextBlock Text="伺服器" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
@@ -135,7 +127,7 @@
                 </StackPanel>
             </ScrollViewer>
             <!-- 全螢幕時，滑鼠移到最上緣才浮出 -->
-            <Border x:Name="FullScreenBar" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
+            <Border x:Name="FullScreenBar" Panel.ZIndex="10" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
                     Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" CornerRadius="0,0,8,8"
                     Padding="10,6" MouseLeave="FullScreenBar_MouseLeave">
                 <StackPanel Orientation="Horizontal">

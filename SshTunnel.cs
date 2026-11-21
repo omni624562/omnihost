@@ -7,7 +7,7 @@ using Renci.SshNet.Common;
 namespace VncPiViewer;
 
 /// <summary>一條 SSH tunnel（跳板主機）。密碼存在 Windows 認證管理員（以主機:Port 為鍵）。</summary>
-public sealed class TunnelProfile
+public sealed class TunnelProfile : CardItem
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
@@ -33,8 +33,7 @@ public sealed class AddTunnelItem
 /// <summary>tunnel 清單存在 %APPDATA%\VncPiViewer\tunnels.json。</summary>
 static class TunnelStore
 {
-    static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VncPiViewer", "tunnels.json");
+    static readonly string FilePath = AppPaths.File("tunnels.json");
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     public static List<TunnelProfile> Load()

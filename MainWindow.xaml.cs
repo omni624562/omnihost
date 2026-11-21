@@ -1,28 +1,21 @@
 ﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 
 namespace VncPiViewer;
 
 public partial class MainWindow : Window
 {
-    static readonly string KnownHostsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VncPiViewer", "known_hosts.txt");
-
-    RfbClient? _client;
-    CancellationTokenSource? _cts;
-    readonly Dictionary<Key, uint> _pressed = [];
+    static readonly string KnownHostsPath = AppPaths.File("known_hosts.txt");
+    static readonly string SettingsPath = AppPaths.File("settings.txt");
 
     string? _lastRemoteClipboard; // 最近一次從 Pi 收到的剪貼簿，用來避免回送造成迴圈
-
-    static readonly string SettingsPath = Path.Combine(Path.GetDirectoryName(KnownHostsPath)!, "settings.txt");
-
-    // 視窗拖曳縮放時會連續觸發，停下 0.5 秒後才要求 Pi 改解析度
-    readonly System.Windows.Threading.DispatcherTimer _resizeTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
     bool _fullScreen;
     WindowState _stateBeforeFullScreen;
@@ -30,7 +23,20 @@ public partial class MainWindow : Window
     readonly List<ServerProfile> _servers;
     readonly List<TunnelProfile> _tunnels;
     readonly TunnelManager _tunnelManager;
-    TunnelLease? _lease; // 目前 VNC 連線借用的 tunnel 轉送
+
+    /// <summary>一個分頁：標籤、內容，連線分頁另有 VncView。</summary>
+    sealed class Tab
+    {
+        public required Border Header;
+        public required TextBlock Title;
+        public Ellipse? Dot;
+        public required FrameworkElement Content;
+        public VncView? View;
+    }
+
+    readonly List<Tab> _tabs = [];
+    readonly Tab _home;
+    Tab _active;
 
     public MainWindow()
     {
@@ -73,22 +79,156 @@ public partial class MainWindow : Window
             }
         }
         catch (IOException) { }
-        RefreshServers();
-        SetView(ViewState.Idle);
 
-        _resizeTimer.Tick += (_, _) => { _resizeTimer.Stop(); ApplyWindowSizeToPi(); };
+        ServerList.ItemsSource = _serverCards;
+        TunnelList.ItemsSource = _tunnelCards;
+        _home = AddTab("首頁", HomePage, closable: false, icon: "");
+        _active = _home;
+        SelectTab(_home);
+        RefreshServers();
     }
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        foreach (var t in _tabs) t.View?.Close();
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllLines(SettingsPath,
                 ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0"]);
         }
         catch (IOException) { }
     }
+
+    // ── 分頁 ─────────────────────────────────────────────
+
+    IEnumerable<VncView> Views => _tabs.Where(t => t.View != null).Select(t => t.View!);
+
+    Tab AddTab(string title, FrameworkElement content, bool closable, string? icon = null)
+    {
+        var titleText = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 180,
+                                        TextTrimming = TextTrimming.CharacterEllipsis };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        Ellipse? dot = null;
+        if (icon != null)
+            row.Children.Add(new TextBlock { Text = icon, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                                             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        else
+        {
+            dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(dot);
+        }
+        row.Children.Add(titleText);
+
+        // 標題用透明按鈕，滑鼠、鍵盤與協助工具都能選取分頁
+        var select = new Button
+        {
+            Content = row, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            Padding = new Thickness(10, 4, 4, 4), MinWidth = 0, MinHeight = 0,
+        };
+        AutomationProperties.SetName(select, "分頁 " + title);
+        var headerRow = new StackPanel { Orientation = Orientation.Horizontal };
+        headerRow.Children.Add(select);
+        var header = new Border
+        {
+            Padding = new Thickness(2, 2, closable ? 4 : 8, 2),
+            Margin = new Thickness(0, 0, 4, 0),
+            CornerRadius = new CornerRadius(6, 6, 0, 0),
+            BorderThickness = new Thickness(1, 1, 1, 0),
+            Child = headerRow,
+        };
+
+        var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as VncView };
+        select.Click += (_, _) => SelectTab(tab);
+        if (closable)
+        {
+            var close = new Button
+            {
+                Content = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 10,
+                Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(8, 0, 0, 0), MinWidth = 0, MinHeight = 0,
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), ToolTip = "關閉分頁",
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            AutomationProperties.SetName(close, "關閉 " + title);
+            close.Click += (_, _) => CloseTab(tab);
+            headerRow.Children.Add(close);
+        }
+
+        _tabs.Add(tab);
+        TabStrip.Children.Add(header);
+        if (content.Parent == null) ContentHost.Children.Insert(ContentHost.Children.Count - 1, content); // 放在全螢幕列底下
+        return tab;
+    }
+
+    void SelectTab(Tab tab)
+    {
+        _active = tab;
+        foreach (var t in _tabs)
+        {
+            bool on = t == tab;
+            t.Content.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            t.Header.SetResourceReference(Border.BackgroundProperty, on ? "CardBackgroundFillColorDefaultBrush" : "SubtleFillColorTransparentBrush");
+            t.Header.SetResourceReference(Border.BorderBrushProperty, on ? "CardStrokeColorDefaultBrush" : "SubtleFillColorTransparentBrush");
+            t.Title.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+        UpdateToolbar();
+        tab.View?.FocusScreen();
+    }
+
+    void CloseTab(Tab tab)
+    {
+        if (tab == _home) return;
+        tab.View?.Close();
+        int index = _tabs.IndexOf(tab);
+        _tabs.Remove(tab);
+        TabStrip.Children.Remove(tab.Header);
+        ContentHost.Children.Remove(tab.Content);
+        if (_active == tab) SelectTab(_tabs[Math.Min(index, _tabs.Count - 1)]);
+        RefreshServers(); // 更新 tunnel 使用狀態
+        UpdateHomeStatus();
+    }
+
+    static readonly Brush DotOk = new SolidColorBrush(Color.FromRgb(0x1D, 0x9E, 0x75));
+
+    static Brush StateBrush(VncView v) => v.State switch
+    {
+        VncView.SessionState.Connected => DotOk,
+        VncView.SessionState.Connecting => DotBusy,
+        _ => DotError,
+    };
+
+    /// <summary>依目前分頁切換工具列：首頁顯示狀態；連線分頁顯示連線資訊、中斷、全螢幕。</summary>
+    void UpdateToolbar()
+    {
+        var v = _active.View;
+        IdleStatus.Visibility = v == null ? Visibility.Visible : Visibility.Collapsed;
+        ConnectedInfo.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
+        DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
+        FullScreenButton.Visibility = v?.State == VncView.SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        if (v == null) return;
+        ConnDot.Fill = StateBrush(v);
+        ConnTitle.Text = v.Profile.DisplayName;
+        ConnDetail.Text = v.State switch
+        {
+            VncView.SessionState.Connecting => "連線中…",
+            VncView.SessionState.Ended => "連線已結束",
+            _ => v.Detail,
+        };
+        DisconnectButton.Content = v.State switch
+        {
+            VncView.SessionState.Connecting => "取消",
+            VncView.SessionState.Ended => "關閉",
+            _ => "中斷",
+        };
+    }
+
+    void UpdateHomeStatus()
+    {
+        int n = Views.Count(v => v.State == VncView.SessionState.Connected);
+        SetStatus(n > 0 ? $"{n} 個連線中" : "未連線", n > 0 ? DotOk : DotIdle);
+    }
+
+    void DisconnectButton_Click(object sender, RoutedEventArgs e) => CloseTab(_active);
 
     // ── 剪貼簿 ───────────────────────────────────────────
 
@@ -109,17 +249,20 @@ public partial class MainWindow : Window
         });
     }
 
+    /// <summary>本機複製的文字送到所有已連線的分頁，切換分頁後也能直接貼上。</summary>
     void SendLocalClipboard()
     {
-        if (_client == null || ClipboardSync.IsChecked != true) return;
+        if (ClipboardSync.IsChecked != true) return;
         string? text = null;
         try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); }
         catch (ExternalException) { } // 剪貼簿被其他程式鎖住時略過
-        if (text != null && text != _lastRemoteClipboard) _client.SendClipboard(text);
+        if (text == null || text == _lastRemoteClipboard) return;
+        foreach (var v in Views) v.SendClipboard(text);
     }
 
     void SetLocalClipboard(string text)
     {
+        if (ClipboardSync.IsChecked != true) return;
         _lastRemoteClipboard = text;
         try { Clipboard.SetText(text); }
         catch (ExternalException) { }
@@ -127,19 +270,15 @@ public partial class MainWindow : Window
 
     // ── 連線 ─────────────────────────────────────────────
 
-    void DisconnectButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_client == null) return;
-        Disconnect();
-        SetStatus("已中斷連線", DotIdle);
-    }
-
-    /// <summary>連線到一台已儲存的伺服器；沒有記住密碼時先詢問。</summary>
+    /// <summary>在新分頁連線到一台伺服器；已開著就切過去。沒有記住密碼時先詢問。</summary>
     async Task ConnectToAsync(ServerProfile profile)
     {
-        if (_client != null) return;
-        string host = profile.Host, user = profile.User;
-        int port = profile.Port;
+        var existing = _tabs.FirstOrDefault(t => t.View?.Profile == profile);
+        if (existing != null)
+        {
+            if (existing.View!.State != VncView.SessionState.Ended) { SelectTab(existing); return; }
+            CloseTab(existing); // 已結束的舊分頁換成新的
+        }
 
         TunnelProfile? tunnel = null;
         if (profile.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
@@ -149,6 +288,7 @@ public partial class MainWindow : Window
         }
 
         string keyHost = profile.KeyHost;
+        int port = profile.Port;
         string? pass = profile.RememberPassword ? CredentialStore.Load(keyHost, port) : null;
         if (pass == null)
         {
@@ -162,142 +302,53 @@ public partial class MainWindow : Window
             }
         }
 
-        var client = new RfbClient
+        var view = new VncView(profile, tunnel) { FollowWindowSize = () => FollowWindowSize.IsChecked == true };
+        var tab = AddTab(profile.DisplayName, view, closable: true);
+        view.Changed += () =>
         {
-            VerifyCertificate = fp => CheckFingerprint($"{keyHost}:{port}", fp,
-                label: tunnel == null ? $"{host}:{port}" : $"{profile.DisplayName}（{host}:{port}，經由 {tunnel.DisplayName}）"),
-            PreferTight = profile.PreferTight,
+            tab.Dot!.Fill = StateBrush(view);
+            if (_active == tab) UpdateToolbar();
+            if (view.State != VncView.SessionState.Connecting) { RefreshServers(); UpdateHomeStatus(); }
         };
-        var cts = new CancellationTokenSource();
-        _client = client;
-        _cts = cts;
-        SetView(ViewState.Connecting);
-        SetStatus(tunnel == null ? $"連線到 {profile.DisplayName}…" : $"經由 {tunnel.DisplayName} 連線到 {profile.DisplayName}…", DotBusy);
-
-        try
+        view.LoggedIn += () =>
         {
-            // 經由 tunnel：先連上跳板，VNC 改連本機轉送 Port
-            string connectHost = host;
-            int connectPort = port;
-            if (tunnel != null)
-            {
-                var lease = await _tunnelManager.ForwardAsync(tunnel, host, port, cts.Token);
-                if (_client != client) { lease.Dispose(); return; } // 等待期間已取消
-                _lease = lease;
-                TunnelStore.Save(_tunnels); // 可能更新了「記住密碼」
-                (connectHost, connectPort) = ("127.0.0.1", lease.LocalPort);
-            }
-
-            await Task.Run(() => client.ConnectAsync(connectHost, connectPort, user, pass, cts.Token));
-
             // 登入成功才儲存密碼，避免存到打錯的密碼
-            if (profile.RememberPassword) CredentialStore.Save(keyHost, port, user, pass);
+            if (profile.RememberPassword) CredentialStore.Save(keyHost, port, profile.User, pass);
             profile.LastConnected = DateTime.Now;
             ServerStore.Save(_servers);
-            RefreshServers();
+            if (tunnel != null) TunnelStore.Save(_tunnels); // 可能更新了 tunnel 的「記住密碼」
+        };
+        view.CloseRequested += () => CloseTab(tab);
+        view.ReconnectRequested += () => { CloseTab(tab); _ = ConnectToAsync(profile); };
+        view.RemoteClipboard += SetLocalClipboard;
+        view.ScreenHost.MouseMove += ScreenHost_MouseMove;
+        tab.Dot!.Fill = StateBrush(view);
+        SelectTab(tab);
 
-            ConnTitle.Text = profile.DisplayName;
-            SetView(ViewState.Connected);
-
-            WriteableBitmap NewBitmap(int w, int h)
-            {
-                var b = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr32, null);
-                Screen.Source = b;
-                return b;
-            }
-
-            string encoding = "";
-            void UpdateStatus()
-            {
-                if (_client == client)
-                    ConnDetail.Text = $"{profile.Address}" + (tunnel != null ? $"（經由 {tunnel.DisplayName}）" : "") +
-                                      $" · {client.DesktopName} · {client.Width}×{client.Height}" +
-                                      (encoding == "" ? "" : $" · {encoding}");
-            }
-
-            var bmp = NewBitmap(client.Width, client.Height);
-            UpdateStatus();
-            // 整批區塊一次寫入：鎖一次畫布、逐塊複製、最後一起通知重繪
-            client.UpdateReceived += rects => Dispatcher.Invoke(() =>
-            {
-                bmp.Lock();
-                try
-                {
-                    foreach (var r in rects)
-                    {
-                        if (r.X + r.W > bmp.PixelWidth || r.Y + r.H > bmp.PixelHeight) continue; // 尺寸剛變更時的舊區塊
-                        for (int row = 0; row < r.H; row++)
-                            Marshal.Copy(r.Pixels, row * r.W * 4,
-                                bmp.BackBuffer + (r.Y + row) * bmp.BackBufferStride + r.X * 4, r.W * 4);
-                        bmp.AddDirtyRect(new Int32Rect(r.X, r.Y, r.W, r.H));
-                    }
-                }
-                finally { bmp.Unlock(); }
-            });
-            client.DesktopResized += (w, h) =>
-                Dispatcher.Invoke(() => { bmp = NewBitmap(w, h); UpdateStatus(); });
-            client.EncodingChanged += enc =>
-                Dispatcher.Invoke(() => { encoding = enc; UpdateStatus(); });
-            client.ClipboardReceived += text => Dispatcher.Invoke(() =>
-            {
-                if (ClipboardSync.IsChecked == true) SetLocalClipboard(text);
-            });
-            client.ResizeSupported += () => Dispatcher.Invoke(ScheduleResize);
-            client.ResizeRejected += code => Dispatcher.Invoke(() =>
-            {
-                if (_client == client) ConnDetail.Text = $"Pi 拒絕調整解析度（代碼 {code}），可在 ⚙ 取消「解析度跟隨視窗」";
-            });
-            Screen.Focus();
-
-            await Task.Run(() => client.RunAsync(cts.Token));
-        }
-        catch (Exception ex)
-        {
-            if (_client == client) SetStatus("錯誤：" + ex.Message, DotError);
-        }
-        finally
-        {
-            if (_client == client) Disconnect();
-        }
+        await view.RunAsync(pass, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
+            label: tunnel == null ? $"{profile.Host}:{port}" : $"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）"));
     }
 
-    void Disconnect()
+    // 首頁的狀態點：灰 = 未連線、琥珀 = 連線中、紅 = 錯誤、綠 = 有連線
+    static readonly Brush DotIdle = Brushes.Gray;
+    static readonly Brush DotBusy = new SolidColorBrush(Color.FromRgb(0xEF, 0x9F, 0x27));
+    static readonly Brush DotError = new SolidColorBrush(Color.FromRgb(0xE2, 0x4B, 0x4A));
+
+    void SetStatus(string text, Brush dot)
     {
-        _cts?.Cancel();
-        _client?.Dispose();
-        _client = null;
-        _cts = null;
-        _pressed.Clear();
-        _lease?.Dispose(); // 歸還 tunnel；沒有其他使用者時會斷開 SSH
-        _lease = null;
-        SetView(ViewState.Idle);
-        RefreshServers(); // 更新 tunnel 使用狀態
+        StatusText.Text = text;
+        StatusDot.Fill = dot;
     }
 
-    enum ViewState { Idle, Connecting, Connected }
-
-    /// <summary>
-    /// 未連線：伺服器卡片＋標題列；連線中：卡片仍在，右上角可取消；
-    /// 已連線：收成一行精簡資訊，讓出空間給遠端畫面。
-    /// </summary>
-    void SetView(ViewState state)
+    void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        bool connected = state == ViewState.Connected;
-        var notConnected = connected ? Visibility.Collapsed : Visibility.Visible;
-        var onlyConnected = connected ? Visibility.Visible : Visibility.Collapsed;
-        ConnectForm.Visibility = notConnected;
-        IdleStatus.Visibility = notConnected;
-        HomePage.Visibility = notConnected;
-        // 未連線時藏起黑色畫面區（用 Hidden 保留大小，連線後調整解析度要用）
-        ScreenHost.Visibility = connected ? Visibility.Visible : Visibility.Hidden;
-        ConnectedInfo.Visibility = onlyConnected;
-        FullScreenButton.Visibility = onlyConnected;
-        DisconnectButton.Visibility = state == ViewState.Idle ? Visibility.Collapsed : Visibility.Visible;
-        DisconnectButton.Content = state == ViewState.Connecting ? "取消" : "中斷";
-        Toolbar.Margin = connected ? new Thickness(10, 4, 10, 4) : new Thickness(10, 8, 10, 8);
+        var menu = SettingsButton.ContextMenu;
+        menu.PlacementTarget = SettingsButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
     }
 
-    // ── 伺服器清單 ───────────────────────────────────────
+    // ── 伺服器與 tunnel 清單 ─────────────────────────────
 
     void RefreshServers()
     {
@@ -310,8 +361,26 @@ public partial class MainWindow : Window
             int users = _tunnelManager.UsersOf(t.Id);
             t.StatusText = (t.UseKeyFile ? "金鑰檔" : "密碼") + (users > 0 ? $"　● 使用中（{users}）" : "");
         }
-        ServerList.ItemsSource = _servers.Cast<object>().Append(AddServerItem.Instance).ToList();
-        TunnelList.ItemsSource = _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList();
+        foreach (var s in _servers) s.Notify();
+        foreach (var t in _tunnels) t.Notify();
+        Sync(_serverCards, _servers.Cast<object>().Append(AddServerItem.Instance).ToList());
+        Sync(_tunnelCards, _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList());
+    }
+
+    readonly System.Collections.ObjectModel.ObservableCollection<object> _serverCards = [];
+    readonly System.Collections.ObjectModel.ObservableCollection<object> _tunnelCards = [];
+
+    /// <summary>只增刪有變動的項目，保留其他卡片（不整個重建清單）。</summary>
+    static void Sync(System.Collections.ObjectModel.ObservableCollection<object> cards, List<object> wanted)
+    {
+        for (int i = cards.Count - 1; i >= 0; i--)
+            if (!wanted.Contains(cards[i])) cards.RemoveAt(i);
+        for (int i = 0; i < wanted.Count; i++)
+        {
+            int at = cards.IndexOf(wanted[i]);
+            if (at < 0) cards.Insert(i, wanted[i]);
+            else if (at != i) cards.Move(at, i);
+        }
     }
 
     void AddTunnel_Click(object sender, RoutedEventArgs e)
@@ -365,6 +434,7 @@ public partial class MainWindow : Window
         if (dlg.Deleted) _servers.Remove(p);
         ServerStore.Save(_servers);
         RefreshServers();
+        foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Title.Text = p.DisplayName; // 開著的分頁跟著改名
     }
 
     void ServerConnect_Click(object sender, RoutedEventArgs e)
@@ -377,37 +447,14 @@ public partial class MainWindow : Window
         if (e.ClickCount == 2 && ((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p);
     }
 
-    // 未連線時的狀態點：灰 = 未連線、琥珀 = 連線中、紅 = 錯誤（已連線的綠點在精簡列裡）
-    static readonly Brush DotIdle = Brushes.Gray;
-    static readonly Brush DotBusy = new SolidColorBrush(Color.FromRgb(0xEF, 0x9F, 0x27));
-    static readonly Brush DotError = new SolidColorBrush(Color.FromRgb(0xE2, 0x4B, 0x4A));
-
-    void SetStatus(string text, Brush dot)
-    {
-        StatusText.Text = text;
-        StatusDot.Fill = dot;
-    }
-
-    void SettingsButton_Click(object sender, RoutedEventArgs e)
-    {
-        var menu = SettingsButton.ContextMenu;
-        menu.PlacementTarget = SettingsButton;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
-        menu.IsOpen = true;
-    }
-
     // ── 全螢幕與解析度 ───────────────────────────────────
 
     void ToggleFullScreen_Click(object sender, RoutedEventArgs e) => ToggleFullScreen();
 
     void FullScreenDisconnect_Click(object sender, RoutedEventArgs e)
     {
-        if (_client != null)
-        {
-            Disconnect();
-            SetStatus("已中斷連線", DotIdle);
-        }
         if (_fullScreen) ToggleFullScreen();
+        CloseTab(_active);
     }
 
     void ToggleFullScreen()
@@ -416,6 +463,7 @@ public partial class MainWindow : Window
         if (_fullScreen)
         {
             _stateBeforeFullScreen = WindowState;
+            TabBar.Visibility = Visibility.Collapsed;
             Toolbar.Visibility = Visibility.Collapsed;
             WindowState = WindowState.Normal; // 先還原再最大化，無邊框視窗才會蓋住工作列
             WindowStyle = WindowStyle.None;
@@ -428,44 +476,29 @@ public partial class MainWindow : Window
             WindowStyle = WindowStyle.SingleBorderWindow;
             ResizeMode = ResizeMode.CanResize;
             WindowState = _stateBeforeFullScreen;
+            TabBar.Visibility = Visibility.Visible;
             Toolbar.Visibility = Visibility.Visible;
         }
-        Screen.Focus();
+        _active.View?.FocusScreen();
     }
 
     /// <summary>全螢幕時，滑鼠碰到最上緣浮出工具列，往下移開就收起。</summary>
     void ScreenHost_MouseMove(object sender, MouseEventArgs e)
     {
         if (!_fullScreen) return;
-        double y = e.GetPosition(ScreenHost).Y;
+        double y = e.GetPosition((IInputElement)sender).Y;
         if (y < 2) FullScreenBar.Visibility = Visibility.Visible;
         else if (y > FullScreenBar.ActualHeight + 20) FullScreenBar.Visibility = Visibility.Collapsed;
     }
 
     void FullScreenBar_MouseLeave(object sender, MouseEventArgs e)
     {
-        if (e.GetPosition(ScreenHost).Y > 2) FullScreenBar.Visibility = Visibility.Collapsed;
+        if (e.GetPosition(ContentHost).Y > 2) FullScreenBar.Visibility = Visibility.Collapsed;
     }
 
-    void ScreenHost_SizeChanged(object sender, SizeChangedEventArgs e) => ScheduleResize();
-    void FollowWindowSize_Changed(object sender, RoutedEventArgs e) => ScheduleResize();
-
-    void ScheduleResize()
+    void FollowWindowSize_Changed(object sender, RoutedEventArgs e)
     {
-        _resizeTimer.Stop();
-        _resizeTimer.Start();
-    }
-
-    /// <summary>以畫面區域的實際像素大小要求 Pi 改解析度，讓畫面 1:1 不縮放。</summary>
-    void ApplyWindowSizeToPi()
-    {
-        if (_client == null || FollowWindowSize.IsChecked != true || WindowState == WindowState.Minimized) return;
-        if (PresentationSource.FromVisual(this)?.CompositionTarget is not { } target) return;
-        var m = target.TransformToDevice;
-        int w = (int)Math.Round(ScreenHost.ActualWidth * m.M11);
-        int h = (int)Math.Round(ScreenHost.ActualHeight * m.M22);
-        if (w < 320 || h < 240) return;
-        _client.RequestDesktopSize(w, h);
+        foreach (var v in Views) v.ScheduleResize();
     }
 
     /// <summary>
@@ -494,59 +527,13 @@ public partial class MainWindow : Window
             $"確認{what}", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
         if (trust)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(KnownHostsPath)!);
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(KnownHostsPath)!);
             File.AppendAllLines(KnownHostsPath, [$"{key} {fp}"]);
         }
         return trust;
     }
 
-    // ── 滑鼠 ─────────────────────────────────────────────
-
-    void Screen_MouseMove(object sender, MouseEventArgs e) => SendPointer(e, 0);
-
-    void Screen_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        Screen.Focus();
-        Screen.CaptureMouse();
-        SendPointer(e, 0);
-    }
-
-    void Screen_MouseUp(object sender, MouseButtonEventArgs e)
-    {
-        SendPointer(e, 0);
-        if (e.LeftButton == MouseButtonState.Released && e.RightButton == MouseButtonState.Released &&
-            e.MiddleButton == MouseButtonState.Released)
-            Screen.ReleaseMouseCapture();
-    }
-
-    void Screen_MouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        byte wheel = (byte)(e.Delta > 0 ? 8 : 16); // 按鈕 4 = 上捲、按鈕 5 = 下捲
-        SendPointer(e, wheel);
-        SendPointer(e, 0);
-    }
-
-    void SendPointer(MouseEventArgs e, byte extra)
-    {
-        if (_client == null || Screen.ActualWidth == 0 || _client.Width == 0) return;
-        var p = e.GetPosition(Screen);
-        int x = Math.Clamp((int)(p.X * _client.Width / Screen.ActualWidth), 0, _client.Width - 1);
-        int y = Math.Clamp((int)(p.Y * _client.Height / Screen.ActualHeight), 0, _client.Height - 1);
-        byte mask = (byte)((e.LeftButton == MouseButtonState.Pressed ? 1 : 0) |
-                           (e.MiddleButton == MouseButtonState.Pressed ? 2 : 0) |
-                           (e.RightButton == MouseButtonState.Pressed ? 4 : 0) | extra);
-        _client.SendPointer(x, y, mask);
-    }
-
-    // ── 鍵盤（只在畫面取得焦點時轉送）─────────────────────
-
-    /// <summary>視窗或畫面失去焦點時，把還按著的鍵全部放開，避免 Pi 端卡鍵。</summary>
-    void Screen_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        if (_client != null)
-            foreach (uint sym in _pressed.Values) _client.SendKey(sym, false);
-        _pressed.Clear();
-    }
+    // ── 鍵盤：F11 本機全螢幕，其餘交給目前分頁 ─────────────
 
     void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -556,7 +543,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        ForwardKey(e, true);
+        _active.View?.HandleKey(e, true);
     }
 
     void Window_PreviewKeyUp(object sender, KeyEventArgs e)
@@ -566,85 +553,6 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        ForwardKey(e, false);
-    }
-
-    void ForwardKey(KeyEventArgs e, bool down)
-    {
-        if (_client == null || !Screen.IsKeyboardFocused) return;
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-
-        // 放開時送出按下時的同一個 keysym，避免中途放開 Shift 造成 Pi 端按鍵卡住
-        if (!down && _pressed.Remove(key, out uint pressedSym))
-        {
-            _client.SendKey(pressedSym, false);
-            e.Handled = true;
-            return;
-        }
-
-        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-        bool caps = Keyboard.IsKeyToggled(Key.CapsLock);
-        if (ToKeysym(key, shift, caps) is uint sym)
-        {
-            if (down) _pressed[key] = sym;
-            _client.SendKey(sym, down);
-            e.Handled = true;
-        }
-    }
-
-    /// <summary>
-    /// WPF Key 轉 X11 keysym（以美式鍵盤配置為準）。
-    /// RFB 要求送出實際產生的字元，所以 Shift／CapsLock 會改變字母與符號的 keysym。
-    /// </summary>
-    static uint? ToKeysym(Key k, bool shift, bool caps)
-    {
-        if (k >= Key.A && k <= Key.Z) return (shift ^ caps ? 'A' : 'a') + (uint)(k - Key.A);
-        if (k >= Key.D0 && k <= Key.D9) return shift ? ")!@#$%^&*("[k - Key.D0] : '0' + (uint)(k - Key.D0);
-        if (k >= Key.NumPad0 && k <= Key.NumPad9) return 0xFFB0 + (uint)(k - Key.NumPad0);
-        if (k >= Key.F1 && k <= Key.F12) return 0xFFBE + (uint)(k - Key.F1);
-        return k switch
-        {
-            Key.Space => 0x20,
-            Key.Enter => 0xFF0D,
-            Key.Back => 0xFF08,
-            Key.Tab => 0xFF09,
-            Key.Escape => 0xFF1B,
-            Key.Delete => 0xFFFF,
-            Key.Insert => 0xFF63,
-            Key.Home => 0xFF50,
-            Key.End => 0xFF57,
-            Key.PageUp => 0xFF55,
-            Key.PageDown => 0xFF56,
-            Key.Left => 0xFF51,
-            Key.Up => 0xFF52,
-            Key.Right => 0xFF53,
-            Key.Down => 0xFF54,
-            Key.LeftShift => 0xFFE1,
-            Key.RightShift => 0xFFE2,
-            Key.LeftCtrl => 0xFFE3,
-            Key.RightCtrl => 0xFFE4,
-            Key.LeftAlt => 0xFFE9,
-            Key.RightAlt => 0xFFEA,
-            Key.LWin => 0xFFEB,
-            Key.RWin => 0xFFEC,
-            Key.CapsLock => 0xFFE5,
-            Key.OemMinus => shift ? '_' : '-',
-            Key.OemPlus => shift ? '+' : '=',
-            Key.OemComma => shift ? '<' : ',',
-            Key.OemPeriod => shift ? '>' : '.',
-            Key.OemQuestion => shift ? '?' : '/',
-            Key.OemSemicolon => shift ? ':' : ';',
-            Key.OemQuotes => shift ? '"' : '\'',
-            Key.OemOpenBrackets => shift ? '{' : '[',
-            Key.OemCloseBrackets => shift ? '}' : ']',
-            Key.OemPipe => shift ? '|' : '\\',
-            Key.OemTilde => shift ? '~' : '`',
-            Key.Multiply => 0xFFAA,
-            Key.Add => 0xFFAB,
-            Key.Subtract => 0xFFAD,
-            Key.Decimal => 0xFFAE,
-            Key.Divide => 0xFFAF,
-            _ => null,
-        };
+        _active.View?.HandleKey(e, false);
     }
 }
