@@ -1,0 +1,28 @@
+using System.Windows;
+
+namespace VncPiViewer;
+
+/// <summary>輸入一個名稱（例如新資料夾），不可空白或含路徑分隔符號。</summary>
+public partial class NameDialog : Window
+{
+    public string Value => NameBox.Text.Trim();
+
+    public NameDialog(string title, string prompt)
+    {
+        InitializeComponent();
+        Title = title;
+        Prompt.Text = prompt;
+        Loaded += (_, _) => NameBox.Focus();
+    }
+
+    void Ok_Click(object sender, RoutedEventArgs e)
+    {
+        if (Value.Length == 0 || Value.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0)
+        {
+            ErrorText.Text = "名稱不可空白，也不能包含 / \\ : * ? \" < > |";
+            ErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+        DialogResult = true;
+    }
+}

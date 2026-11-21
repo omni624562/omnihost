@@ -37,6 +37,8 @@ public sealed class ServerProfile : CardItem
 
     public static int DefaultPort(ServerKind kind) => kind switch { ServerKind.Rdp => 3389, ServerKind.Ssh => 22, _ => 5900 };
     [JsonIgnore] public string KindText => Kind switch { ServerKind.Rdp => "RDP", ServerKind.Ssh => "SSH", _ => "VNC" };
+    /// <summary>SSH 伺服器的卡片多一顆「檔案」（SFTP）。</summary>
+    [JsonIgnore] public bool IsSsh => Kind == ServerKind.Ssh;
     /// <summary>SSH 用金鑰檔登入時不需要密碼。</summary>
     [JsonIgnore] public bool UsesKeyFile => Kind == ServerKind.Ssh && SshKeyFile.Length > 0;
     public bool RememberPassword { get; set; }

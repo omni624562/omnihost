@@ -1,0 +1,54 @@
+using System.IO;
+using Renci.SshNet;
+using Renci.SshNet.Common;
+
+namespace VncPiViewer;
+
+/// <summary>SSH 終端機與 SFTP 共用的登入：驗證方式、主機金鑰確認、錯誤訊息。</summary>
+static class SshLogin
+{
+    /// <summary>密碼登入（含 keyboard-interactive），或金鑰檔登入（需要時詢問密語）。</summary>
+    public static ConnectionInfo Info(ServerProfile p, string host, int port, string? password, Func<string?>? askPassphrase)
+    {
+        AuthenticationMethod[] methods;
+        if (p.UsesKeyFile)
+        {
+            PrivateKeyFile file;
+            try { file = new PrivateKeyFile(p.SshKeyFile); }
+            catch (SshPassPhraseNullOrEmptyException)
+            {
+                string phrase = askPassphrase?.Invoke() ?? throw new OperationCanceledException();
+                file = new PrivateKeyFile(p.SshKeyFile, phrase);
+            }
+            methods = [new PrivateKeyAuthenticationMethod(p.User, file)];
+        }
+        else
+        {
+            string pw = password ?? "";
+            var kbd = new KeyboardInteractiveAuthenticationMethod(p.User);
+            kbd.AuthenticationPrompt += (_, e) => { foreach (var q in e.Prompts) q.Response = pw; };
+            methods = [new PasswordAuthenticationMethod(p.User, pw), kbd];
+        }
+        return new ConnectionInfo(host, port, p.User, methods) { Timeout = TimeSpan.FromSeconds(15) };
+    }
+
+    /// <summary>
+    /// 連線並確認主機金鑰（先確認才送帳密）。經由 tunnel 時以邏輯位址當 known_hosts 的鍵。
+    /// verifyHostKey：(known_hosts 鍵, 顯示名稱, SHA-256 指紋) → 是否信任。
+    /// </summary>
+    public static async Task ConnectAsync(BaseClient client, ServerProfile p, TunnelProfile? tunnel,
+                                          Func<string, string, string, bool>? verifyHostKey)
+    {
+        string key = $"ssh:{p.KeyHost}:{p.Port}";
+        string label = tunnel == null ? $"{p.Host}:{p.Port}" : $"{p.DisplayName}（{p.Host}:{p.Port}，經由 {tunnel.DisplayName}）";
+        bool rejected = false;
+        client.HostKeyReceived += (_, e) =>
+        {
+            e.CanTrust = verifyHostKey?.Invoke(key, label, "SHA256:" + e.FingerPrintSHA256) ?? false;
+            rejected = !e.CanTrust;
+        };
+        try { await client.ConnectAsync(CancellationToken.None); }
+        catch (Exception) when (rejected) { throw new IOException("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）"); }
+        catch (SshAuthenticationException) { throw new IOException("SSH 登入失敗，請確認帳號密碼或金鑰"); }
+    }
+}

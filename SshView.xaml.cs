@@ -74,24 +74,12 @@ public partial class SshView : UserControl, ISessionView
             }
             if (_closing) return;
 
-            var ssh = new SshClient(new ConnectionInfo(host, port, Profile.User, Authentication(password))
+            var ssh = new SshClient(SshLogin.Info(Profile, host, port, password, AskPassphrase))
             {
-                Timeout = TimeSpan.FromSeconds(15),
-            }) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
-            _ssh = ssh;
-
-            // 主機金鑰：先確認才送帳密；經由 tunnel 時用邏輯位址當鍵
-            string key = $"ssh:{Profile.KeyHost}:{Profile.Port}";
-            string label = Tunnel == null ? $"{Profile.Host}:{Profile.Port}" : $"{Profile.DisplayName}（{Profile.Host}:{Profile.Port}，經由 {Tunnel.DisplayName}）";
-            bool rejected = false;
-            ssh.HostKeyReceived += (_, e) =>
-            {
-                e.CanTrust = VerifyHostKey?.Invoke(key, label, "SHA256:" + e.FingerPrintSHA256) ?? false;
-                rejected = !e.CanTrust;
+                KeepAliveInterval = TimeSpan.FromSeconds(30),
             };
-            try { await ssh.ConnectAsync(CancellationToken.None); }
-            catch (Exception) when (rejected) { throw new IOException("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）"); }
-            catch (SshAuthenticationException) { throw new IOException("SSH 登入失敗，請確認帳號密碼或金鑰"); }
+            _ssh = ssh;
+            await SshLogin.ConnectAsync(ssh, Profile, Tunnel, VerifyHostKey);
             if (_closing) return;
 
             _shell = ssh.CreateShellStream("xterm-256color", (uint)_cols, (uint)_rows, 0, 0, 65536);
@@ -119,26 +107,6 @@ public partial class SshView : UserControl, ISessionView
                 Changed?.Invoke();
             }
         }
-    }
-
-    /// <summary>密碼登入（含 keyboard-interactive），或金鑰檔登入（需要時詢問密語）。</summary>
-    AuthenticationMethod[] Authentication(string? password)
-    {
-        if (Profile.UsesKeyFile)
-        {
-            PrivateKeyFile file;
-            try { file = new PrivateKeyFile(Profile.SshKeyFile); }
-            catch (SshPassPhraseNullOrEmptyException)
-            {
-                string phrase = AskPassphrase?.Invoke() ?? throw new OperationCanceledException();
-                file = new PrivateKeyFile(Profile.SshKeyFile, phrase);
-            }
-            return [new PrivateKeyAuthenticationMethod(Profile.User, file)];
-        }
-        string pw = password ?? "";
-        var kbd = new KeyboardInteractiveAuthenticationMethod(Profile.User);
-        kbd.AuthenticationPrompt += (_, e) => { foreach (var p in e.Prompts) p.Response = pw; };
-        return [new PasswordAuthenticationMethod(Profile.User, pw), kbd];
     }
 
     /// <summary>建立 WebView2、載入終端機頁面，等頁面回報欄列數。</summary>

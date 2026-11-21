@@ -17,6 +17,7 @@
             <Setter Property="Padding" Value="9,7"/>
             <Setter Property="Margin" Value="6,0,0,0"/>
         </Style>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <!-- 伺服器卡片 -->
         <DataTemplate DataType="{x:Type local:ServerProfile}">
             <Border Width="250" Margin="0,0,14,14" Padding="16,14" CornerRadius="8" BorderThickness="1"
@@ -34,6 +35,9 @@
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <Button Content="連線" MinWidth="72" Style="{DynamicResource AccentButtonStyle}"
                                 AutomationProperties.Name="{Binding DisplayName, StringFormat=連線 {0}}" Click="ServerConnect_Click"/>
+                        <Button Content="檔案" MinWidth="60" Margin="8,0,0,0" ToolTip="SFTP 傳檔"
+                                Visibility="{Binding IsSsh, Converter={StaticResource BoolToVis}}"
+                                AutomationProperties.Name="{Binding DisplayName, StringFormat=檔案 {0}}" Click="ServerFiles_Click"/>
                         <Button Content="編輯" MinWidth="60" Margin="8,0,0,0"
                                 AutomationProperties.Name="{Binding DisplayName, StringFormat=編輯 {0}}" Click="ServerEdit_Click"/>
                     </StackPanel>

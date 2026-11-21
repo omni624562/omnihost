@@ -275,10 +275,13 @@ public partial class MainWindow : Window
 
     // ── 連線 ─────────────────────────────────────────────
 
-    /// <summary>在新分頁連線到一台伺服器；已開著就切過去。沒有記住密碼時先詢問。</summary>
-    async Task ConnectToAsync(ServerProfile profile)
+    /// <summary>
+    /// 在新分頁連線到一台伺服器；已開著就切過去。沒有記住密碼時先詢問。
+    /// files = true 時開 SFTP 檔案分頁（SSH 伺服器），同一台的終端機與檔案分頁可以並存。
+    /// </summary>
+    async Task ConnectToAsync(ServerProfile profile, bool files = false)
     {
-        var existing = _tabs.FirstOrDefault(t => t.View?.Profile == profile);
+        var existing = _tabs.FirstOrDefault(t => t.View?.Profile == profile && (t.View is SftpView) == files);
         if (existing != null)
         {
             if (existing.View!.State != SessionState.Ended) { SelectTab(existing); return; }
@@ -316,17 +319,22 @@ public partial class MainWindow : Window
             view = rdp;
             run = () => rdp.RunAsync(pass!, _tunnelManager);
         }
+        else if (files)
+        {
+            var sftp = new SftpView(profile, tunnel)
+            {
+                VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰", label),
+                AskPassphrase = () => AskKeyPassphrase(profile),
+            };
+            view = sftp;
+            run = () => sftp.RunAsync(pass, _tunnelManager);
+        }
         else if (profile.Kind == ServerKind.Ssh)
         {
             var ssh = new SshView(profile, tunnel)
             {
                 VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰", label),
-                AskPassphrase = () => Dispatcher.Invoke(() =>
-                {
-                    var dlg = new PasswordDialog($"金鑰檔「{System.IO.Path.GetFileName(profile.SshKeyFile)}」需要密語",
-                                                 false, showRemember: false) { Owner = this, Title = "SSH 金鑰" };
-                    return dlg.ShowDialog() == true ? dlg.Password : null;
-                }),
+                AskPassphrase = () => AskKeyPassphrase(profile),
             };
             view = ssh;
             run = () => ssh.RunAsync(pass, _tunnelManager);
@@ -339,7 +347,7 @@ public partial class MainWindow : Window
             run = () => vnc.RunAsync(pass!, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
                 label: tunnel == null ? $"{profile.Host}:{port}" : $"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）"));
         }
-        var tab = AddTab(profile.DisplayName, (FrameworkElement)view, closable: true);
+        var tab = AddTab(TabTitle(profile, files), (FrameworkElement)view, closable: true);
         view.Changed += () =>
         {
             tab.Dot!.Fill = StateBrush(view);
@@ -356,7 +364,7 @@ public partial class MainWindow : Window
             if (tunnel != null) TunnelStore.Save(_tunnels); // 可能更新了 tunnel 的「記住密碼」
         };
         view.CloseRequested += () => CloseTab(tab);
-        view.ReconnectRequested += () => { CloseTab(tab); _ = ConnectToAsync(profile); };
+        view.ReconnectRequested += () => { CloseTab(tab); _ = ConnectToAsync(profile, files); };
         tab.Dot!.Fill = StateBrush(view);
         SelectTab(tab);
 
@@ -468,7 +476,22 @@ public partial class MainWindow : Window
         if (dlg.Deleted) _servers.Remove(p);
         ServerStore.Save(_servers);
         RefreshServers();
-        foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Title.Text = p.DisplayName; // 開著的分頁跟著改名
+        foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Title.Text = TabTitle(p, t.View is SftpView); // 開著的分頁跟著改名
+    }
+
+    static string TabTitle(ServerProfile p, bool files) => files ? $"{p.DisplayName}（檔案）" : p.DisplayName;
+
+    /// <summary>SSH 金鑰檔需要密語時詢問（可能從背景執行緒呼叫）。</summary>
+    string? AskKeyPassphrase(ServerProfile profile) => Dispatcher.Invoke(() =>
+    {
+        var dlg = new PasswordDialog($"金鑰檔「{System.IO.Path.GetFileName(profile.SshKeyFile)}」需要密語",
+                                     false, showRemember: false) { Owner = this, Title = "SSH 金鑰" };
+        return dlg.ShowDialog() == true ? dlg.Password : null;
+    });
+
+    void ServerFiles_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p, files: true);
     }
 
     void ServerConnect_Click(object sender, RoutedEventArgs e)
