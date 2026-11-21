@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         }
         catch (IOException) { }
 
+        _edgeTimer.Tick += EdgeTimer_Tick;
         ServerList.ItemsSource = _serverCards;
         TunnelList.ItemsSource = _tunnelCards;
         _home = AddTab("首頁", HomePage, closable: false, icon: "", iconOnly: true);
@@ -312,7 +313,6 @@ public partial class MainWindow : Window
         if (profile.Kind == ServerKind.Rdp)
         {
             var rdp = new RdpView(profile, tunnel) { FollowWindowSize = () => FollowWindowSize.IsChecked == true };
-            rdp.FullScreenRequested += on => { if (on != _fullScreen) ToggleFullScreen(); }; // Ctrl+Alt+Break
             view = rdp;
             run = () => rdp.RunAsync(pass, _tunnelManager);
         }
@@ -320,7 +320,6 @@ public partial class MainWindow : Window
         {
             var vnc = new VncView(profile, tunnel) { FollowWindowSize = () => FollowWindowSize.IsChecked == true };
             vnc.RemoteClipboard += SetLocalClipboard;
-            vnc.ScreenHost.MouseMove += ScreenHost_MouseMove;
             view = vnc;
             run = () => vnc.RunAsync(pass, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
                 label: tunnel == null ? $"{profile.Host}:{port}" : $"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）"));
@@ -479,6 +478,8 @@ public partial class MainWindow : Window
 
     void ToggleFullScreen()
     {
+        // RDP 分頁用 Windows 原生的全螢幕（有原生連線列），不走本程式的全螢幕
+        if (!_fullScreen && _active.View is RdpView rdp) { rdp.EnterFullScreen(); return; }
         _fullScreen = !_fullScreen;
         var chrome = WindowChrome.GetWindowChrome(this);
         if (_fullScreen)
@@ -491,10 +492,12 @@ public partial class MainWindow : Window
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Maximized;
+            _edgeTimer.Start();
         }
         else
         {
-            FullScreenBar.Visibility = Visibility.Collapsed;
+            _edgeTimer.Stop();
+            FullScreenBar.IsOpen = false;
             WindowStyle = WindowStyle.SingleBorderWindow;
             ResizeMode = ResizeMode.CanResize;
             WindowState = _stateBeforeFullScreen;
@@ -542,18 +545,26 @@ public partial class MainWindow : Window
         else Root.Margin = new Thickness(0);
     }
 
-    /// <summary>全螢幕時，滑鼠碰到最上緣浮出工具列，往下移開就收起。</summary>
-    void ScreenHost_MouseMove(object sender, MouseEventArgs e)
+    // 全螢幕時定時看游標位置：游標在 RDP 元件上時 WPF 收不到滑鼠事件，只能主動查
+    readonly System.Windows.Threading.DispatcherTimer _edgeTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
+
+    /// <summary>全螢幕時，游標碰到最上緣浮出工具列，往下移開就收起。</summary>
+    void EdgeTimer_Tick(object? sender, EventArgs e)
     {
         if (!_fullScreen) return;
-        double y = e.GetPosition((IInputElement)sender).Y;
-        if (y < 2) FullScreenBar.Visibility = Visibility.Visible;
-        else if (y > FullScreenBar.ActualHeight + 20) FullScreenBar.Visibility = Visibility.Collapsed;
-    }
-
-    void FullScreenBar_MouseLeave(object sender, MouseEventArgs e)
-    {
-        if (e.GetPosition(ContentHost).Y > 2) FullScreenBar.Visibility = Visibility.Collapsed;
+        var cursor = System.Windows.Forms.Cursor.Position;
+        var p = PointFromScreen(new Point(cursor.X, cursor.Y));
+        bool inside = p.X >= 0 && p.X <= ActualWidth && p.Y >= 0 && p.Y <= ActualHeight;
+        if (!FullScreenBar.IsOpen)
+        {
+            if (!inside || p.Y > 2) return;
+            FullScreenBarContent.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            FullScreenBar.HorizontalOffset = Math.Max(0, (ContentHost.ActualWidth - FullScreenBarContent.DesiredSize.Width) / 2);
+            FullScreenBar.VerticalOffset = 0;
+            FullScreenBar.IsOpen = true;
+        }
+        else if (!inside || p.Y > FullScreenBarContent.ActualHeight + 40)
+            FullScreenBar.IsOpen = false;
     }
 
     void FollowWindowSize_Changed(object sender, RoutedEventArgs e)

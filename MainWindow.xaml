@@ -217,15 +217,18 @@
                     </ItemsControl>
                 </StackPanel>
             </ScrollViewer>
-            <!-- 全螢幕時，滑鼠移到最上緣才浮出 -->
-            <Border x:Name="FullScreenBar" Panel.ZIndex="10" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
-                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" CornerRadius="0,0,8,8"
-                    Padding="10,6" MouseLeave="FullScreenBar_MouseLeave">
-                <StackPanel Orientation="Horizontal">
-                    <Button Content="結束全螢幕 (F11)" Click="ToggleFullScreen_Click"/>
-                    <Button Content="中斷連線" Margin="8,0,0,0" Click="FullScreenDisconnect_Click"/>
-                </StackPanel>
-            </Border>
+            <!-- 全螢幕時，滑鼠移到最上緣才浮出。用 Popup（獨立小視窗）才能浮在 RDP 元件上面 -->
+            <Popup x:Name="FullScreenBar" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
+                   AllowsTransparency="True" StaysOpen="True">
+                <Border x:Name="FullScreenBarContent" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,1,1"
+                        CornerRadius="0,0,8,8" Padding="10,6">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="結束全螢幕" Click="ToggleFullScreen_Click"/>
+                        <Button Content="中斷連線" Margin="8,0,0,0" Click="FullScreenDisconnect_Click"/>
+                    </StackPanel>
+                </Border>
+            </Popup>
         </Grid>
     </DockPanel>
 </Window>
