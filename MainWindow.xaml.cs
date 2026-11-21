@@ -156,8 +156,23 @@ public partial class MainWindow : Window
 
             var bmp = NewBitmap(client.Width, client.Height);
             UpdateStatus();
-            client.RectReceived += (x, y, w, h, px) =>
-                Dispatcher.Invoke(() => bmp.WritePixels(new Int32Rect(x, y, w, h), px, w * 4, 0));
+            // 整批區塊一次寫入：鎖一次畫布、逐塊複製、最後一起通知重繪
+            client.UpdateReceived += rects => Dispatcher.Invoke(() =>
+            {
+                bmp.Lock();
+                try
+                {
+                    foreach (var r in rects)
+                    {
+                        if (r.X + r.W > bmp.PixelWidth || r.Y + r.H > bmp.PixelHeight) continue; // 尺寸剛變更時的舊區塊
+                        for (int row = 0; row < r.H; row++)
+                            Marshal.Copy(r.Pixels, row * r.W * 4,
+                                bmp.BackBuffer + (r.Y + row) * bmp.BackBufferStride + r.X * 4, r.W * 4);
+                        bmp.AddDirtyRect(new Int32Rect(r.X, r.Y, r.W, r.H));
+                    }
+                }
+                finally { bmp.Unlock(); }
+            });
             client.DesktopResized += (w, h) =>
                 Dispatcher.Invoke(() => { bmp = NewBitmap(w, h); UpdateStatus(); });
             client.EncodingChanged += enc =>

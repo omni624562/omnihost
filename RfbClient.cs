@@ -68,7 +68,9 @@ public sealed class RfbClient : IDisposable
     public string DesktopName { get; private set; } = "";
 
     /// <summary>收到一塊畫面：x, y, 寬, 高, BGRX 像素資料。在背景執行緒觸發。</summary>
-    public event Action<int, int, int, int, byte[]>? RectReceived;
+    /// <summary>一次 FramebufferUpdate 的所有區塊（BGRX 像素），依伺服器送出的順序。</summary>
+    public event Action<IReadOnlyList<RectUpdate>>? UpdateReceived;
+    public readonly record struct RectUpdate(int X, int Y, int W, int H, byte[] Pixels);
 
     /// <summary>傳入伺服器憑證的 SHA-256 指紋，回傳 true 表示信任。</summary>
     public Func<string, bool>? VerifyCertificate { get; init; }
@@ -187,6 +189,7 @@ public sealed class RfbClient : IDisposable
                     var hdr = await ReadAsync(s, 3, ct);
                     int rects = BinaryPrimitives.ReadUInt16BigEndian(hdr.AsSpan(1));
                     bool resized = false;
+                    var batch = new List<(int x, int y, int w, int h, Task<byte[]> px)>(rects);
                     // 一收到就先要求下一張，讓 Pi 在這邊解碼的同時準備下一張畫面
                     RequestUpdate(incremental: true);
                     for (int i = 0; i < rects; i++)
@@ -223,6 +226,7 @@ public sealed class RfbClient : IDisposable
                             }
                             if (w != Width || h != Height)
                             {
+                                await FlushAsync(batch); // 先把舊尺寸的區塊畫完，再換新畫布
                                 Width = w;
                                 Height = h;
                                 resized = true;
@@ -231,13 +235,13 @@ public sealed class RfbClient : IDisposable
                             continue;
                         }
 
-                        byte[] px;
+                        Task<byte[]> px;
                         if (enc == 0)
-                            px = await ReadAsync(s, w * h * 4, ct);
+                            px = Task.FromResult(await ReadAsync(s, w * h * 4, ct));
                         else if (enc == EncZrle)
                         {
                             int len = (int)BinaryPrimitives.ReadUInt32BigEndian(await ReadAsync(s, 4, ct));
-                            px = DecodeZrle(await ReadAsync(s, len, ct), w, h);
+                            px = Task.FromResult(DecodeZrle(await ReadAsync(s, len, ct), w, h));
                         }
                         else if (enc == EncTight)
                             px = await DecodeTightAsync(s, w, h, ct);
@@ -248,8 +252,9 @@ public sealed class RfbClient : IDisposable
                             _lastEncoding = enc;
                             EncodingChanged?.Invoke(enc switch { EncTight => "Tight", EncZrle => "ZRLE", _ => "Raw" });
                         }
-                        RectReceived?.Invoke(x, y, w, h, px);
+                        batch.Add((x, y, w, h, px));
                     }
+                    await FlushAsync(batch);
                     // 解析度變了就要整張重抓
                     if (resized) RequestUpdate(incremental: false);
                     break;
@@ -379,8 +384,10 @@ public sealed class RfbClient : IDisposable
     /// <summary>
     /// 解 Tight：控制位元組決定是單色填滿、JPEG，或 Basic（copy／palette／gradient 濾波＋zlib）。
     /// TPIXEL 為 3 bytes（R, G, B），輸出為 BGRX。
+    /// 外層 await 只負責把這個 rect 的資料從串流讀完；回傳的內層 Task 才是像素。
+    /// JPEG 交給背景平行解碼（wayvnc 每 64×64 一塊，整張可達 500 塊），其他類型直接完成。
     /// </summary>
-    async Task<byte[]> DecodeTightAsync(Stream s, int w, int h, CancellationToken ct)
+    async Task<Task<byte[]>> DecodeTightAsync(Stream s, int w, int h, CancellationToken ct)
     {
         var px = new byte[w * h * 4];
         int ctl = (await ReadAsync(s, 1, ct))[0];
@@ -396,15 +403,12 @@ public sealed class RfbClient : IDisposable
         {
             uint c = Rgb(await ReadAsync(s, 3, ct), 0);
             for (int i = 0; i < w * h; i++) BinaryPrimitives.WriteUInt32LittleEndian(px.AsSpan(i * 4), c);
-            return px;
+            return Task.FromResult(px);
         }
         if (type == 9) // JPEG
         {
             var jpg = await ReadAsync(s, await ReadCompactLengthAsync(s, ct), ct);
-            var frame = BitmapDecoder.Create(new MemoryStream(jpg), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
-            if (frame.PixelWidth != w || frame.PixelHeight != h) throw new IOException("Tight JPEG 尺寸不符");
-            new FormatConvertedBitmap(frame, PixelFormats.Bgr32, null, 0).CopyPixels(px, w * 4, 0);
-            return px;
+            return Task.Run(() => DecodeJpeg(jpg, w, h));
         }
         if (type > 9) throw new IOException($"不支援的 Tight 壓縮類型：{type}");
 
@@ -478,6 +482,17 @@ public sealed class RfbClient : IDisposable
             for (int i = 0; i < w * h; i++)
                 BinaryPrimitives.WriteUInt32LittleEndian(px.AsSpan(i * 4), Rgb(data, i * 3));
         }
+        return Task.FromResult(px);
+    }
+
+    /// <summary>JPEG 解成 BGRX。WIC 解出來通常已是 Bgr32，直接複製，省掉格式轉換。</summary>
+    static byte[] DecodeJpeg(byte[] jpg, int w, int h)
+    {
+        var frame = new JpegBitmapDecoder(new MemoryStream(jpg), BitmapCreateOptions.None, BitmapCacheOption.Default).Frames[0];
+        if (frame.PixelWidth != w || frame.PixelHeight != h) throw new IOException("Tight JPEG 尺寸不符");
+        var px = new byte[w * h * 4];
+        BitmapSource src = frame.Format == PixelFormats.Bgr32 ? frame : new FormatConvertedBitmap(frame, PixelFormats.Bgr32, null, 0);
+        src.CopyPixels(px, w * 4, 0);
         return px;
     }
 
@@ -595,6 +610,18 @@ public sealed class RfbClient : IDisposable
         b[0] = 4; b[1] = (byte)(down ? 1 : 0);
         BinaryPrimitives.WriteUInt32BigEndian(b.AsSpan(4), keysym);
         Send(b);
+    }
+
+    /// <summary>
+    /// 等這批 rect 的像素都好了（含背景 JPEG），依原本順序一次交給畫面，
+    /// 避免每個 64×64 小區塊都回 UI 執行緒一次。
+    /// </summary>
+    async Task FlushAsync(List<(int x, int y, int w, int h, Task<byte[]> px)> batch)
+    {
+        if (batch.Count == 0) return;
+        await Task.WhenAll(batch.Select(b => b.px));
+        UpdateReceived?.Invoke(batch.Select(b => new RectUpdate(b.x, b.y, b.w, b.h, b.px.Result)).ToList());
+        batch.Clear();
     }
 
     /// <summary>要求 Pi 把桌面改成指定尺寸（SetDesktopSize，單一螢幕）。</summary>
