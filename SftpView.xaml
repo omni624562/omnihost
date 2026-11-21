@@ -223,6 +223,10 @@
                                     AutomationProperties.Name="遠端重新整理" Click="RemoteRefresh_Click"/>
                             <Button Style="{StaticResource PaneIcon}" Content="&#xE8F4;" ToolTip="新增資料夾"
                                     AutomationProperties.Name="遠端新增資料夾" Click="RemoteNewFolder_Click"/>
+                            <ToggleButton x:Name="ShowHiddenToggle" Content="顯示隱藏檔" FontSize="12" Padding="10,3"
+                                          Margin="6,0,0,0" VerticalAlignment="Center"
+                                          ToolTip="顯示名稱以「.」開頭的隱藏檔與資料夾"
+                                          Checked="ShowHidden_Changed" Unchecked="ShowHidden_Changed"/>
                         </StackPanel>
                     </DockPanel>
                     <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">

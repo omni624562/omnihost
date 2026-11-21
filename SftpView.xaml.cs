@@ -385,9 +385,20 @@ public partial class SftpView : UserControl, ISessionView
         _remotePath = path.Length > 1 ? path.TrimEnd('/') : path;
         RemotePathBox.Text = _remotePath;
         BuildRemoteCrumbs();
-        RemoteList.ItemsSource = Sorted(items.Where(i => !i.Name.StartsWith('.')).Concat(items.Where(i => i.Name.StartsWith('.'))));
+        _remoteItems = items;
+        ApplyRemoteFilter();
         UpdateDetail();
     }
+
+    List<FileItem> _remoteItems = [];
+
+    /// <summary>預設不顯示「.」開頭的隱藏檔；按「顯示隱藏檔」才列出。</summary>
+    void ApplyRemoteFilter() =>
+        RemoteList.ItemsSource = Sorted(ShowHiddenToggle.IsChecked == true
+            ? _remoteItems
+            : _remoteItems.Where(i => !i.Name.StartsWith('.')));
+
+    void ShowHidden_Changed(object sender, RoutedEventArgs e) => ApplyRemoteFilter();
 
     static FileItem ToItem(ISftpFile f) => new()
     {
