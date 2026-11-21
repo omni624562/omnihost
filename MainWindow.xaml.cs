@@ -499,9 +499,15 @@ public partial class MainWindow : Window
         if (((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p);
     }
 
-    void ServerCard_MouseDown(object sender, MouseButtonEventArgs e)
+    /// <summary>磚右上角「⋯」：在磚上打開與右鍵相同的選單。</summary>
+    void TileMore_Click(object sender, RoutedEventArgs e)
     {
-        if (e.ClickCount == 2 && ((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p);
+        if (((FrameworkElement)sender).Parent is not Grid g || g.Children[0] is not Button tile || tile.ContextMenu is not { } menu) return;
+        menu.PlacementTarget = tile; // 以磚為目標：選單沿用磚的字型與資料
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Relative;
+        menu.HorizontalOffset = tile.ActualWidth - 34;
+        menu.VerticalOffset = 34;
+        menu.IsOpen = true;
     }
 
     // ── 全螢幕與解析度 ───────────────────────────────────
