@@ -36,6 +36,8 @@ public partial class MainWindow : Window
         public required Button Select;
         /// <summary>作用中分頁底下的一條線。</summary>
         public required FrameworkElement Underline;
+        /// <summary>同一台伺服器的第幾個分頁（SSH 可開多個）。</summary>
+        public int Number = 1;
     }
 
     readonly List<Tab> _tabs = [];
@@ -301,17 +303,16 @@ public partial class MainWindow : Window
     // ── 連線 ─────────────────────────────────────────────
 
     /// <summary>
-    /// 在新分頁連線到一台伺服器；已開著就切過去。沒有記住密碼時先詢問。
-    /// files = true 時開 SFTP 檔案分頁（SSH 伺服器），同一台的終端機與檔案分頁可以並存。
+    /// 在新分頁連線到一台伺服器。沒有記住密碼時先詢問。
+    /// VNC、RDP 一台只開一個分頁，已開著就切過去；SSH 終端機與檔案分頁可以開多個（有中斷的分頁先重用）。
+    /// files = true 時開 SFTP 檔案分頁（SSH 伺服器）。
     /// </summary>
     async Task ConnectToAsync(ServerProfile profile, bool files = false)
     {
-        var existing = _tabs.FirstOrDefault(t => t.View?.Profile == profile && (t.View is SftpView) == files);
-        if (existing != null)
-        {
-            if (existing.View!.State != SessionState.Ended) { SelectTab(existing); return; }
-            CloseTab(existing); // 已結束的舊分頁換成新的
-        }
+        var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
+        var ended = same.FirstOrDefault(t => t.View!.State == SessionState.Ended);
+        if (!profile.IsSsh && same.FirstOrDefault(t => t.View!.State != SessionState.Ended) is { } open) { SelectTab(open); return; }
+        if (ended != null) CloseTab(ended); // 已結束的舊分頁換成新的
 
         TunnelProfile? tunnel = null;
         if (profile.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
@@ -372,7 +373,11 @@ public partial class MainWindow : Window
             run = () => vnc.RunAsync(pass!, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
                 label: tunnel == null ? $"{profile.Host}:{port}" : $"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）"));
         }
-        var tab = AddTab(TabTitle(profile, files), (FrameworkElement)view, closable: true, kind: TabKind(profile, files));
+        // 同一台開多個分頁時編號：SSH 77、SSH 77 (2)…
+        var used = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).Select(t => t.Number).ToHashSet();
+        int number = Enumerable.Range(1, used.Count + 1).First(i => !used.Contains(i));
+        var tab = AddTab(TabTitle(profile, files, number), (FrameworkElement)view, closable: true, kind: TabKind(profile, files));
+        tab.Number = number;
         view.Changed += () =>
         {
             tab.Dot!.Fill = StateBrush(view);
@@ -438,7 +443,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// 依開著的分頁決定磚的狀態：已連線（綠）、連線中（琥珀）、連線中斷（紅）。
-    /// 每台伺服器只會有一個分頁，已連線時點磚是切換過去，中斷時點磚是重連。
+    /// VNC、RDP 只會有一個分頁，已連線時點磚是切換過去；SSH 點磚是再開一個；中斷時點磚是重連。
     /// </summary>
     void SetTileStatus(ServerProfile s)
     {
@@ -447,9 +452,15 @@ public partial class MainWindow : Window
         if (live.Count > 0)
         {
             s.TileStatus = "Connected";
-            s.TileText = s.IsSsh
-                ? "已連線（" + string.Join("、", live.Select(v => v is SftpView ? "檔案" : "終端機")) + "）"
-                : "已連線 · 點一下切換";
+            if (s.IsSsh)
+            {
+                // SSH 可開多個分頁，列出各有幾個；點磚會再開一個終端機
+                static string Part(string name, int n) => n == 0 ? "" : n == 1 ? name : $"{name} ×{n}";
+                var parts = new[] { Part("終端機", live.Count(v => v is not SftpView)), Part("檔案", live.Count(v => v is SftpView)) }
+                            .Where(x => x.Length > 0);
+                s.TileText = "已連線（" + string.Join("、", parts) + "）";
+            }
+            else s.TileText = "已連線 · 點一下切換";
         }
         else if (views.Any(v => v.State == SessionState.Connecting)) (s.TileStatus, s.TileText) = ("Connecting", "連線中…");
         else if (views.Count > 0) (s.TileStatus, s.TileText) = ("Ended", "連線中斷 · 點一下重連");
@@ -523,7 +534,7 @@ public partial class MainWindow : Window
         if (dlg.Deleted) _servers.Remove(p);
         ServerStore.Save(_servers);
         RefreshServers();
-        foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Title.Text = TabTitle(p, t.View is SftpView); // 開著的分頁跟著改名
+        foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Title.Text = TabTitle(p, t.View is SftpView, t.Number); // 開著的分頁跟著改名
     }
 
     /// <summary>分頁的類型圖示與顏色：與首頁磚相同；SFTP 檔案分頁用資料夾圖示。</summary>
@@ -534,7 +545,8 @@ public partial class MainWindow : Window
         _ => ("", "VncBrush"),
     };
 
-    static string TabTitle(ServerProfile p, bool files) => files ? $"{p.DisplayName}（檔案）" : p.DisplayName;
+    static string TabTitle(ServerProfile p, bool files, int number = 1) =>
+        (files ? $"{p.DisplayName}（檔案）" : p.DisplayName) + (number > 1 ? $" ({number})" : "");
 
     /// <summary>SSH 金鑰檔需要密語時詢問（可能從背景執行緒呼叫）。</summary>
     string? AskKeyPassphrase(ServerProfile profile) => Dispatcher.Invoke(() =>
