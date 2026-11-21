@@ -28,6 +28,9 @@ public partial class MainWindow : Window
     WindowState _stateBeforeFullScreen;
 
     readonly List<ServerProfile> _servers;
+    readonly List<TunnelProfile> _tunnels;
+    readonly TunnelManager _tunnelManager;
+    TunnelLease? _lease; // 目前 VNC 連線借用的 tunnel 轉送
 
     public MainWindow()
     {
@@ -36,6 +39,13 @@ public partial class MainWindow : Window
         // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗。伺服器清單另存 servers.json
         // 舊格式（主機、Port、帳號、同步剪貼簿、編碼、記住密碼、解析度跟隨）會轉成第一台伺服器
         _servers = ServerStore.Load();
+        _tunnels = TunnelStore.Load();
+        _tunnelManager = new TunnelManager
+        {
+            AskSecret = AskTunnelSecret,
+            VerifyHostKey = (t, key, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰",
+                label: $"SSH tunnel「{t.DisplayName}」（{t.Host}:{t.Port}）"),
+        };
         try
         {
             var s = File.Exists(SettingsPath) ? File.ReadAllLines(SettingsPath) : [];
@@ -131,10 +141,18 @@ public partial class MainWindow : Window
         string host = profile.Host, user = profile.User;
         int port = profile.Port;
 
-        string? pass = profile.RememberPassword ? CredentialStore.Load(host, port) : null;
+        TunnelProfile? tunnel = null;
+        if (profile.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
+        {
+            SetStatus($"找不到「{profile.DisplayName}」設定的 SSH tunnel，請編輯伺服器重新選擇", DotError);
+            return;
+        }
+
+        string keyHost = profile.KeyHost;
+        string? pass = profile.RememberPassword ? CredentialStore.Load(keyHost, port) : null;
         if (pass == null)
         {
-            var dlg = new PasswordDialog(profile) { Owner = this };
+            var dlg = new PasswordDialog($"連線到「{profile.DisplayName}」（{profile.Address}）", profile.RememberPassword) { Owner = this };
             if (dlg.ShowDialog() != true) return;
             pass = dlg.Password;
             if (profile.RememberPassword != dlg.Remember)
@@ -146,21 +164,34 @@ public partial class MainWindow : Window
 
         var client = new RfbClient
         {
-            VerifyCertificate = fp => CheckFingerprint($"{host}:{port}", fp),
+            VerifyCertificate = fp => CheckFingerprint($"{keyHost}:{port}", fp,
+                label: tunnel == null ? $"{host}:{port}" : $"{profile.DisplayName}（{host}:{port}，經由 {tunnel.DisplayName}）"),
             PreferTight = profile.PreferTight,
         };
         var cts = new CancellationTokenSource();
         _client = client;
         _cts = cts;
         SetView(ViewState.Connecting);
-        SetStatus($"連線到 {profile.DisplayName}…", DotBusy);
+        SetStatus(tunnel == null ? $"連線到 {profile.DisplayName}…" : $"經由 {tunnel.DisplayName} 連線到 {profile.DisplayName}…", DotBusy);
 
         try
         {
-            await Task.Run(() => client.ConnectAsync(host, port, user, pass, cts.Token));
+            // 經由 tunnel：先連上跳板，VNC 改連本機轉送 Port
+            string connectHost = host;
+            int connectPort = port;
+            if (tunnel != null)
+            {
+                var lease = await _tunnelManager.ForwardAsync(tunnel, host, port, cts.Token);
+                if (_client != client) { lease.Dispose(); return; } // 等待期間已取消
+                _lease = lease;
+                TunnelStore.Save(_tunnels); // 可能更新了「記住密碼」
+                (connectHost, connectPort) = ("127.0.0.1", lease.LocalPort);
+            }
+
+            await Task.Run(() => client.ConnectAsync(connectHost, connectPort, user, pass, cts.Token));
 
             // 登入成功才儲存密碼，避免存到打錯的密碼
-            if (profile.RememberPassword) CredentialStore.Save(host, port, user, pass);
+            if (profile.RememberPassword) CredentialStore.Save(keyHost, port, user, pass);
             profile.LastConnected = DateTime.Now;
             ServerStore.Save(_servers);
             RefreshServers();
@@ -179,7 +210,8 @@ public partial class MainWindow : Window
             void UpdateStatus()
             {
                 if (_client == client)
-                    ConnDetail.Text = $"{profile.Address} · {client.DesktopName} · {client.Width}×{client.Height}" +
+                    ConnDetail.Text = $"{profile.Address}" + (tunnel != null ? $"（經由 {tunnel.DisplayName}）" : "") +
+                                      $" · {client.DesktopName} · {client.Width}×{client.Height}" +
                                       (encoding == "" ? "" : $" · {encoding}");
             }
 
@@ -236,7 +268,10 @@ public partial class MainWindow : Window
         _client = null;
         _cts = null;
         _pressed.Clear();
+        _lease?.Dispose(); // 歸還 tunnel；沒有其他使用者時會斷開 SSH
+        _lease = null;
         SetView(ViewState.Idle);
+        RefreshServers(); // 更新 tunnel 使用狀態
     }
 
     enum ViewState { Idle, Connecting, Connected }
@@ -264,12 +299,58 @@ public partial class MainWindow : Window
 
     // ── 伺服器清單 ───────────────────────────────────────
 
-    void RefreshServers() =>
+    void RefreshServers()
+    {
+        foreach (var s in _servers)
+            s.ViaText = s.TunnelId is { } id
+                ? "經由：" + (_tunnels.FirstOrDefault(t => t.Id == id)?.DisplayName ?? "（已刪除的 tunnel）")
+                : "直接連線";
+        foreach (var t in _tunnels)
+        {
+            int users = _tunnelManager.UsersOf(t.Id);
+            t.StatusText = (t.UseKeyFile ? "金鑰檔" : "密碼") + (users > 0 ? $"　● 使用中（{users}）" : "");
+        }
         ServerList.ItemsSource = _servers.Cast<object>().Append(AddServerItem.Instance).ToList();
+        TunnelList.ItemsSource = _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList();
+    }
+
+    void AddTunnel_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new TunnelDialog(null) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        _tunnels.Add(dlg.Profile);
+        TunnelStore.Save(_tunnels);
+        RefreshServers();
+    }
+
+    void TunnelEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not TunnelProfile t) return;
+        var dlg = new TunnelDialog(t, _servers.Count(s => s.TunnelId == t.Id)) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        if (dlg.Deleted)
+        {
+            _tunnels.Remove(t);
+            foreach (var s in _servers.Where(s => s.TunnelId == t.Id)) s.TunnelId = null; // 改為直接連線
+            ServerStore.Save(_servers);
+        }
+        TunnelStore.Save(_tunnels);
+        RefreshServers();
+    }
+
+    /// <summary>SSH tunnel 需要密碼（或金鑰密語）時詢問；可能從背景執行緒呼叫。</summary>
+    (string secret, bool remember)? AskTunnelSecret(TunnelProfile t, bool passphrase) => Dispatcher.Invoke(() =>
+    {
+        string prompt = passphrase
+            ? $"SSH tunnel「{t.DisplayName}」的金鑰檔需要密語"
+            : $"SSH tunnel「{t.DisplayName}」（{t.Address}）的密碼";
+        var dlg = new PasswordDialog(prompt, t.RememberPassword, showRemember: !passphrase) { Owner = this, Title = "SSH tunnel" };
+        return dlg.ShowDialog() == true ? (dlg.Password, dlg.Remember) : ((string, bool)?)null;
+    });
 
     void AddServer_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new ServerDialog(null) { Owner = this };
+        var dlg = new ServerDialog(null, _tunnels) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         _servers.Add(dlg.Profile);
         ServerStore.Save(_servers);
@@ -279,7 +360,7 @@ public partial class MainWindow : Window
     void ServerEdit_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is not ServerProfile p) return;
-        var dlg = new ServerDialog(p) { Owner = this };
+        var dlg = new ServerDialog(p, _tunnels) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         if (dlg.Deleted) _servers.Remove(p);
         ServerStore.Save(_servers);
@@ -387,9 +468,13 @@ public partial class MainWindow : Window
         _client.RequestDesktopSize(w, h);
     }
 
-    /// <summary>第一次連線詢問是否信任憑證並記錄指紋；之後指紋不同就拒絕（同 SSH known_hosts）。</summary>
-    bool CheckFingerprint(string key, string fp)
+    /// <summary>
+    /// 第一次連線詢問是否信任憑證（或 SSH 主機金鑰）並記錄指紋；之後指紋不同就拒絕（同 SSH known_hosts）。
+    /// key 是 known_hosts 裡的鍵，label 是顯示給使用者看的名稱。
+    /// </summary>
+    bool CheckFingerprint(string key, string fp, string what = "伺服器憑證", string? label = null)
     {
+        label ??= key;
         var known = File.Exists(KnownHostsPath)
             ? File.ReadAllLines(KnownHostsPath).Select(l => l.Split(' ', 2)).FirstOrDefault(p => p.Length == 2 && p[0] == key)
             : null;
@@ -398,15 +483,15 @@ public partial class MainWindow : Window
         {
             if (known[1] == fp) return true;
             Dispatcher.Invoke(() => MessageBox.Show(this,
-                $"{key} 的憑證指紋和上次記錄的不同，已拒絕連線。\n\n記錄：{known[1]}\n目前：{fp}\n\n" +
-                $"如果確定 Pi 換過憑證，請刪除 {KnownHostsPath} 裡對應的那一行。",
-                "憑證不符", MessageBoxButton.OK, MessageBoxImage.Warning));
+                $"{label} 的{what}指紋和上次記錄的不同，已拒絕連線。\n\n記錄：{known[1]}\n目前：{fp}\n\n" +
+                $"如果確定對方換過{what}，請刪除 {KnownHostsPath} 裡「{key}」那一行。",
+                $"{what}不符", MessageBoxButton.OK, MessageBoxImage.Warning));
             return false;
         }
 
         bool trust = Dispatcher.Invoke(() => MessageBox.Show(this,
-            $"第一次連線到 {key}。\n\n伺服器憑證 SHA-256 指紋：\n{fp}\n\n要信任這張憑證嗎？",
-            "確認伺服器憑證", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+            $"第一次連線到 {label}。\n\n{what} SHA-256 指紋：\n{fp}\n\n要信任嗎？",
+            $"確認{what}", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
         if (trust)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(KnownHostsPath)!);

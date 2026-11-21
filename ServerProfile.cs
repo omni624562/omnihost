@@ -14,6 +14,17 @@ public sealed class ServerProfile
     public bool PreferTight { get; set; } = true;
     public bool RememberPassword { get; set; }
     public DateTime? LastConnected { get; set; }
+    /// <summary>經由哪條 SSH tunnel（null = 直接連線）；主機與 Port 從跳板的角度看。</summary>
+    public Guid? TunnelId { get; set; }
+
+    /// <summary>卡片上顯示的「經由」文字，由主視窗依 tunnel 名稱填入。</summary>
+    [JsonIgnore] public string ViaText { get; set; } = "直接連線";
+
+    /// <summary>
+    /// 認證管理員與 known_hosts 用的主機鍵。經由 tunnel 時主機常是 localhost，
+    /// 加上 tunnel 識別碼，避免不同跳板後面的伺服器互相衝突。
+    /// </summary>
+    [JsonIgnore] public string KeyHost => TunnelId is { } t ? $"{Host}~{t:N}" : Host;
 
     [JsonIgnore] public string DisplayName => Name.Length > 0 ? Name : Host;
     [JsonIgnore] public string Address => (User.Length > 0 ? User + "@" : "") + Host + (Port == 5900 ? "" : ":" + Port);

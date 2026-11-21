@@ -1,0 +1,50 @@
+<Window x:Class="VncPiViewer.TunnelDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SSH tunnel" Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="20">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+            </Grid.RowDefinitions>
+            <Grid.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                    <Setter Property="Margin" Value="0,0,12,10"/>
+                </Style>
+            </Grid.Resources>
+            <TextBlock Text="名稱"/>
+            <TextBox x:Name="NameBox" Grid.Column="1" Margin="0,0,0,10" ToolTip="留白則顯示主機位址"/>
+            <TextBlock Grid.Row="1" Text="主機"/>
+            <TextBox x:Name="HostBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,10"/>
+            <TextBlock Grid.Row="2" Text="Port"/>
+            <TextBox x:Name="PortBox" Grid.Row="2" Grid.Column="1" Width="90" HorizontalAlignment="Left" Margin="0,0,0,10" Text="22"/>
+            <TextBlock Grid.Row="3" Text="帳號"/>
+            <TextBox x:Name="UserBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,10"/>
+            <TextBlock Grid.Row="4" Text="驗證"/>
+            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
+                <RadioButton x:Name="PasswordRadio" Content="密碼" IsChecked="True" Margin="0,0,16,0" Checked="Auth_Changed"/>
+                <RadioButton x:Name="KeyRadio" Content="金鑰檔" Checked="Auth_Changed"/>
+            </StackPanel>
+            <CheckBox x:Name="RememberBox" Grid.Row="5" Grid.Column="1" Content="記住密碼（連線成功後儲存）" Margin="0,0,0,10"/>
+            <DockPanel x:Name="KeyPanel" Grid.Row="6" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed">
+                <Button Content="瀏覽…" DockPanel.Dock="Right" Margin="8,0,0,0" Click="Browse_Click"/>
+                <TextBox x:Name="KeyFileBox" ToolTip="OpenSSH 格式私鑰，例如 C:\Users\你\.ssh\id_ed25519"/>
+            </DockPanel>
+        </Grid>
+        <TextBlock x:Name="ErrorText" Foreground="#E24B4A" Margin="0,0,0,8" Visibility="Collapsed"/>
+        <DockPanel Margin="0,8,0,0">
+            <Button x:Name="DeleteButton" Content="刪除" DockPanel.Dock="Left" MinWidth="72" Visibility="Collapsed" Click="Delete_Click"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="取消" MinWidth="72" IsCancel="True"/>
+                <Button Content="儲存" MinWidth="72" Margin="8,0,0,0" IsDefault="True"
+                        Style="{DynamicResource AccentButtonStyle}" Click="Save_Click"/>
+            </StackPanel>
+        </DockPanel>
+    </StackPanel>
+</Window>

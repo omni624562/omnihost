@@ -22,6 +22,8 @@
                     <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{Binding Address}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{Binding ViaText}" Margin="0,2,0,0" FontSize="12" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <TextBlock Text="{Binding LastConnectedText}" Margin="0,2,0,0" FontSize="12"
                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
@@ -34,8 +36,28 @@
             </Border>
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:AddServerItem}">
-            <Button Width="250" Height="128" Margin="0,0,14,14" Background="Transparent"
+            <Button Width="250" Height="146" Margin="0,0,14,14" Background="Transparent"
                     Content="＋ 新增伺服器" AutomationProperties.Name="新增伺服器" Click="AddServer_Click"/>
+        </DataTemplate>
+        <!-- SSH tunnel 卡片 -->
+        <DataTemplate DataType="{x:Type local:TunnelProfile}">
+            <Border Width="250" Margin="0,0,14,14" Padding="16,14" CornerRadius="8" BorderThickness="1"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <StackPanel>
+                    <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Address}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{Binding StatusText}" Margin="0,2,0,0" FontSize="12"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                    <Button Content="編輯" MinWidth="60" Margin="0,12,0,0" HorizontalAlignment="Left"
+                            AutomationProperties.Name="{Binding DisplayName, StringFormat=編輯 tunnel {0}}" Click="TunnelEdit_Click"/>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type local:AddTunnelItem}">
+            <Button Width="250" Height="110" Margin="0,0,14,14" Background="Transparent"
+                    Content="＋ 新增 SSH tunnel" AutomationProperties.Name="新增 SSH tunnel" Click="AddTunnel_Click"/>
         </DataTemplate>
     </Window.Resources>
     <DockPanel>
@@ -67,9 +89,9 @@
             </StackPanel>
             <Grid VerticalAlignment="Center">
                 <!-- 未連線：標題與新增按鈕（伺服器卡片在下方畫面區） -->
+                <!-- 未連線：首頁標題（新增按鈕在各區的卡片裡） -->
                 <StackPanel x:Name="ConnectForm" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="伺服器" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,14,0"/>
-                    <Button Content="＋ 新增" MinWidth="72" Style="{DynamicResource AccentButtonStyle}" Click="AddServer_Click"/>
+                    <TextBlock Text="首頁" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,14,0"/>
                 </StackPanel>
                 <!-- 已連線：一行精簡資訊 -->
                 <StackPanel x:Name="ConnectedInfo" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
@@ -89,15 +111,28 @@
                        MouseMove="Screen_MouseMove" MouseDown="Screen_MouseDown"
                        MouseUp="Screen_MouseUp" MouseWheel="Screen_MouseWheel"/>
             </Border>
-            <!-- 未連線：伺服器卡片 -->
+            <!-- 未連線：首頁，上方伺服器、下方 SSH tunnel -->
             <ScrollViewer x:Name="HomePage" VerticalScrollBarVisibility="Auto">
-                <ItemsControl x:Name="ServerList" Margin="24,20,10,10">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
+                <StackPanel Margin="24,12,10,10">
+                    <TextBlock Text="伺服器" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                    <ItemsControl x:Name="ServerList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <TextBlock Text="SSH tunnel" FontSize="18" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                    <TextBlock Text="跳板主機：伺服器可以選擇經由 tunnel 連線，同一條 tunnel 可供多台伺服器共用。"
+                               Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <ItemsControl x:Name="TunnelList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
             </ScrollViewer>
             <!-- 全螢幕時，滑鼠移到最上緣才浮出 -->
             <Border x:Name="FullScreenBar" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
