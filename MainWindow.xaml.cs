@@ -1,0 +1,450 @@
+﻿using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace VncPiViewer;
+
+public partial class MainWindow : Window
+{
+    static readonly string KnownHostsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VncPiViewer", "known_hosts.txt");
+
+    RfbClient? _client;
+    CancellationTokenSource? _cts;
+    readonly Dictionary<Key, uint> _pressed = [];
+
+    string? _lastRemoteClipboard; // 最近一次從 Pi 收到的剪貼簿，用來避免回送造成迴圈
+
+    static readonly string SettingsPath = Path.Combine(Path.GetDirectoryName(KnownHostsPath)!, "settings.txt");
+
+    // 視窗拖曳縮放時會連續觸發，停下 0.5 秒後才要求 Pi 改解析度
+    readonly System.Windows.Threading.DispatcherTimer _resizeTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    bool _fullScreen;
+    WindowState _stateBeforeFullScreen;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        // 設定檔每行一項：主機、Port、帳號、是否同步剪貼簿、編碼（0 = Tight、1 = ZRLE）、記住密碼、解析度跟隨視窗。
+        // 密碼不寫在這裡，存在 Windows 認證管理員
+        try
+        {
+            var s = File.Exists(SettingsPath) ? File.ReadAllLines(SettingsPath) : [];
+            if (s.Length >= 4)
+            {
+                HostBox.Text = s[0];
+                PortBox.Text = s[1];
+                UserBox.Text = s[2];
+                ClipboardSync.IsChecked = s[3] == "1";
+            }
+            if (s.Length >= 5) EncodingBox.SelectedIndex = s[4] == "1" ? 1 : 0;
+            if (s.Length >= 6) RememberPassword.IsChecked = s[5] == "1";
+            if (s.Length >= 7) FollowWindowSize.IsChecked = s[6] == "1";
+        }
+        catch (IOException) { }
+
+        if (RememberPassword.IsChecked == true && int.TryParse(PortBox.Text, out int port) &&
+            CredentialStore.Load(HostBox.Text.Trim(), port) is string saved)
+            PassBox.Password = saved;
+
+        _resizeTimer.Tick += (_, _) => { _resizeTimer.Stop(); ApplyWindowSizeToPi(); };
+    }
+
+    void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            File.WriteAllLines(SettingsPath,
+                [HostBox.Text.Trim(), PortBox.Text.Trim(), UserBox.Text, ClipboardSync.IsChecked == true ? "1" : "0",
+                 EncodingBox.SelectedIndex == 1 ? "1" : "0", RememberPassword.IsChecked == true ? "1" : "0",
+                 FollowWindowSize.IsChecked == true ? "1" : "0"]);
+        }
+        catch (IOException) { }
+    }
+
+    // ── 剪貼簿 ───────────────────────────────────────────
+
+    [DllImport("user32.dll")]
+    static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+    const int WM_CLIPBOARDUPDATE = 0x031D;
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var source = (HwndSource)PresentationSource.FromVisual(this);
+        AddClipboardFormatListener(source.Handle);
+        source.AddHook((IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+        {
+            if (msg == WM_CLIPBOARDUPDATE) SendLocalClipboard();
+            return IntPtr.Zero;
+        });
+    }
+
+    void SendLocalClipboard()
+    {
+        if (_client == null || ClipboardSync.IsChecked != true) return;
+        string? text = null;
+        try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); }
+        catch (ExternalException) { } // 剪貼簿被其他程式鎖住時略過
+        if (text != null && text != _lastRemoteClipboard) _client.SendClipboard(text);
+    }
+
+    void SetLocalClipboard(string text)
+    {
+        _lastRemoteClipboard = text;
+        try { Clipboard.SetText(text); }
+        catch (ExternalException) { }
+    }
+
+    // ── 連線 ─────────────────────────────────────────────
+
+    async void ConnectButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_client != null)
+        {
+            Disconnect();
+            StatusText.Text = "已中斷連線";
+            return;
+        }
+        if (!int.TryParse(PortBox.Text, out int port))
+        {
+            StatusText.Text = "Port 格式錯誤";
+            return;
+        }
+
+        string host = HostBox.Text.Trim(), user = UserBox.Text, pass = PassBox.Password;
+        var client = new RfbClient
+        {
+            VerifyCertificate = fp => CheckFingerprint($"{host}:{port}", fp),
+            PreferTight = EncodingBox.SelectedIndex == 0,
+        };
+        var cts = new CancellationTokenSource();
+        _client = client;
+        _cts = cts;
+        ConnectButton.Content = "中斷";
+        StatusText.Text = "連線中…";
+
+        try
+        {
+            await Task.Run(() => client.ConnectAsync(host, port, user, pass, cts.Token));
+
+            // 登入成功才儲存密碼，避免存到打錯的密碼
+            if (RememberPassword.IsChecked == true) CredentialStore.Save(host, port, user, pass);
+
+            WriteableBitmap NewBitmap(int w, int h)
+            {
+                var b = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr32, null);
+                Screen.Source = b;
+                return b;
+            }
+
+            string encoding = "";
+            void UpdateStatus()
+            {
+                if (_client == client)
+                    StatusText.Text = $"已連線：{client.DesktopName}（{client.Width}×{client.Height}）" +
+                                      (encoding == "" ? "" : $"　編碼：{encoding}");
+            }
+
+            var bmp = NewBitmap(client.Width, client.Height);
+            UpdateStatus();
+            client.RectReceived += (x, y, w, h, px) =>
+                Dispatcher.Invoke(() => bmp.WritePixels(new Int32Rect(x, y, w, h), px, w * 4, 0));
+            client.DesktopResized += (w, h) =>
+                Dispatcher.Invoke(() => { bmp = NewBitmap(w, h); UpdateStatus(); });
+            client.EncodingChanged += enc =>
+                Dispatcher.Invoke(() => { encoding = enc; UpdateStatus(); });
+            client.ClipboardReceived += text => Dispatcher.Invoke(() =>
+            {
+                if (ClipboardSync.IsChecked == true) SetLocalClipboard(text);
+            });
+            client.ResizeSupported += () => Dispatcher.Invoke(ScheduleResize);
+            client.ResizeRejected += code => Dispatcher.Invoke(() =>
+            {
+                if (_client == client) StatusText.Text = $"Pi 拒絕調整解析度（代碼 {code}），可取消勾選「解析度跟隨視窗」";
+            });
+            Screen.Focus();
+
+            await Task.Run(() => client.RunAsync(cts.Token));
+        }
+        catch (Exception ex)
+        {
+            if (_client == client) StatusText.Text = "錯誤：" + ex.Message;
+        }
+        finally
+        {
+            if (_client == client) Disconnect();
+        }
+    }
+
+    void Disconnect()
+    {
+        _cts?.Cancel();
+        _client?.Dispose();
+        _client = null;
+        _cts = null;
+        _pressed.Clear();
+        ConnectButton.Content = "連線";
+    }
+
+    void RememberPassword_Unchecked(object sender, RoutedEventArgs e)
+    {
+        if (int.TryParse(PortBox.Text, out int port)) CredentialStore.Delete(HostBox.Text.Trim(), port);
+    }
+
+    // ── 全螢幕與解析度 ───────────────────────────────────
+
+    void ToggleFullScreen_Click(object sender, RoutedEventArgs e) => ToggleFullScreen();
+
+    void FullScreenDisconnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (_client != null)
+        {
+            Disconnect();
+            StatusText.Text = "已中斷連線";
+        }
+        if (_fullScreen) ToggleFullScreen();
+    }
+
+    void ToggleFullScreen()
+    {
+        _fullScreen = !_fullScreen;
+        if (_fullScreen)
+        {
+            _stateBeforeFullScreen = WindowState;
+            Toolbar.Visibility = Visibility.Collapsed;
+            WindowState = WindowState.Normal; // 先還原再最大化，無邊框視窗才會蓋住工作列
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            FullScreenBar.Visibility = Visibility.Collapsed;
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            ResizeMode = ResizeMode.CanResize;
+            WindowState = _stateBeforeFullScreen;
+            Toolbar.Visibility = Visibility.Visible;
+        }
+        Screen.Focus();
+    }
+
+    /// <summary>全螢幕時，滑鼠碰到最上緣浮出工具列，往下移開就收起。</summary>
+    void ScreenHost_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_fullScreen) return;
+        double y = e.GetPosition(ScreenHost).Y;
+        if (y < 2) FullScreenBar.Visibility = Visibility.Visible;
+        else if (y > FullScreenBar.ActualHeight + 20) FullScreenBar.Visibility = Visibility.Collapsed;
+    }
+
+    void FullScreenBar_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (e.GetPosition(ScreenHost).Y > 2) FullScreenBar.Visibility = Visibility.Collapsed;
+    }
+
+    void ScreenHost_SizeChanged(object sender, SizeChangedEventArgs e) => ScheduleResize();
+    void FollowWindowSize_Changed(object sender, RoutedEventArgs e) => ScheduleResize();
+
+    void ScheduleResize()
+    {
+        _resizeTimer.Stop();
+        _resizeTimer.Start();
+    }
+
+    /// <summary>以畫面區域的實際像素大小要求 Pi 改解析度，讓畫面 1:1 不縮放。</summary>
+    void ApplyWindowSizeToPi()
+    {
+        if (_client == null || FollowWindowSize.IsChecked != true || WindowState == WindowState.Minimized) return;
+        if (PresentationSource.FromVisual(this)?.CompositionTarget is not { } target) return;
+        var m = target.TransformToDevice;
+        int w = (int)Math.Round(ScreenHost.ActualWidth * m.M11);
+        int h = (int)Math.Round(ScreenHost.ActualHeight * m.M22);
+        if (w < 320 || h < 240) return;
+        _client.RequestDesktopSize(w, h);
+    }
+
+    /// <summary>第一次連線詢問是否信任憑證並記錄指紋；之後指紋不同就拒絕（同 SSH known_hosts）。</summary>
+    bool CheckFingerprint(string key, string fp)
+    {
+        var known = File.Exists(KnownHostsPath)
+            ? File.ReadAllLines(KnownHostsPath).Select(l => l.Split(' ', 2)).FirstOrDefault(p => p.Length == 2 && p[0] == key)
+            : null;
+
+        if (known != null)
+        {
+            if (known[1] == fp) return true;
+            Dispatcher.Invoke(() => MessageBox.Show(this,
+                $"{key} 的憑證指紋和上次記錄的不同，已拒絕連線。\n\n記錄：{known[1]}\n目前：{fp}\n\n" +
+                $"如果確定 Pi 換過憑證，請刪除 {KnownHostsPath} 裡對應的那一行。",
+                "憑證不符", MessageBoxButton.OK, MessageBoxImage.Warning));
+            return false;
+        }
+
+        bool trust = Dispatcher.Invoke(() => MessageBox.Show(this,
+            $"第一次連線到 {key}。\n\n伺服器憑證 SHA-256 指紋：\n{fp}\n\n要信任這張憑證嗎？",
+            "確認伺服器憑證", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+        if (trust)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(KnownHostsPath)!);
+            File.AppendAllLines(KnownHostsPath, [$"{key} {fp}"]);
+        }
+        return trust;
+    }
+
+    // ── 滑鼠 ─────────────────────────────────────────────
+
+    void Screen_MouseMove(object sender, MouseEventArgs e) => SendPointer(e, 0);
+
+    void Screen_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        Screen.Focus();
+        Screen.CaptureMouse();
+        SendPointer(e, 0);
+    }
+
+    void Screen_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        SendPointer(e, 0);
+        if (e.LeftButton == MouseButtonState.Released && e.RightButton == MouseButtonState.Released &&
+            e.MiddleButton == MouseButtonState.Released)
+            Screen.ReleaseMouseCapture();
+    }
+
+    void Screen_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        byte wheel = (byte)(e.Delta > 0 ? 8 : 16); // 按鈕 4 = 上捲、按鈕 5 = 下捲
+        SendPointer(e, wheel);
+        SendPointer(e, 0);
+    }
+
+    void SendPointer(MouseEventArgs e, byte extra)
+    {
+        if (_client == null || Screen.ActualWidth == 0 || _client.Width == 0) return;
+        var p = e.GetPosition(Screen);
+        int x = Math.Clamp((int)(p.X * _client.Width / Screen.ActualWidth), 0, _client.Width - 1);
+        int y = Math.Clamp((int)(p.Y * _client.Height / Screen.ActualHeight), 0, _client.Height - 1);
+        byte mask = (byte)((e.LeftButton == MouseButtonState.Pressed ? 1 : 0) |
+                           (e.MiddleButton == MouseButtonState.Pressed ? 2 : 0) |
+                           (e.RightButton == MouseButtonState.Pressed ? 4 : 0) | extra);
+        _client.SendPointer(x, y, mask);
+    }
+
+    // ── 鍵盤（只在畫面取得焦點時轉送）─────────────────────
+
+    /// <summary>視窗或畫面失去焦點時，把還按著的鍵全部放開，避免 Pi 端卡鍵。</summary>
+    void Screen_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_client != null)
+            foreach (uint sym in _pressed.Values) _client.SendKey(sym, false);
+        _pressed.Clear();
+    }
+
+    void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F11) // F11 保留給本機切換全螢幕，不送到 Pi
+        {
+            ToggleFullScreen();
+            e.Handled = true;
+            return;
+        }
+        ForwardKey(e, true);
+    }
+
+    void Window_PreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F11)
+        {
+            e.Handled = true;
+            return;
+        }
+        ForwardKey(e, false);
+    }
+
+    void ForwardKey(KeyEventArgs e, bool down)
+    {
+        if (_client == null || !Screen.IsKeyboardFocused) return;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        // 放開時送出按下時的同一個 keysym，避免中途放開 Shift 造成 Pi 端按鍵卡住
+        if (!down && _pressed.Remove(key, out uint pressedSym))
+        {
+            _client.SendKey(pressedSym, false);
+            e.Handled = true;
+            return;
+        }
+
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        bool caps = Keyboard.IsKeyToggled(Key.CapsLock);
+        if (ToKeysym(key, shift, caps) is uint sym)
+        {
+            if (down) _pressed[key] = sym;
+            _client.SendKey(sym, down);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// WPF Key 轉 X11 keysym（以美式鍵盤配置為準）。
+    /// RFB 要求送出實際產生的字元，所以 Shift／CapsLock 會改變字母與符號的 keysym。
+    /// </summary>
+    static uint? ToKeysym(Key k, bool shift, bool caps)
+    {
+        if (k >= Key.A && k <= Key.Z) return (shift ^ caps ? 'A' : 'a') + (uint)(k - Key.A);
+        if (k >= Key.D0 && k <= Key.D9) return shift ? ")!@#$%^&*("[k - Key.D0] : '0' + (uint)(k - Key.D0);
+        if (k >= Key.NumPad0 && k <= Key.NumPad9) return 0xFFB0 + (uint)(k - Key.NumPad0);
+        if (k >= Key.F1 && k <= Key.F12) return 0xFFBE + (uint)(k - Key.F1);
+        return k switch
+        {
+            Key.Space => 0x20,
+            Key.Enter => 0xFF0D,
+            Key.Back => 0xFF08,
+            Key.Tab => 0xFF09,
+            Key.Escape => 0xFF1B,
+            Key.Delete => 0xFFFF,
+            Key.Insert => 0xFF63,
+            Key.Home => 0xFF50,
+            Key.End => 0xFF57,
+            Key.PageUp => 0xFF55,
+            Key.PageDown => 0xFF56,
+            Key.Left => 0xFF51,
+            Key.Up => 0xFF52,
+            Key.Right => 0xFF53,
+            Key.Down => 0xFF54,
+            Key.LeftShift => 0xFFE1,
+            Key.RightShift => 0xFFE2,
+            Key.LeftCtrl => 0xFFE3,
+            Key.RightCtrl => 0xFFE4,
+            Key.LeftAlt => 0xFFE9,
+            Key.RightAlt => 0xFFEA,
+            Key.LWin => 0xFFEB,
+            Key.RWin => 0xFFEC,
+            Key.CapsLock => 0xFFE5,
+            Key.OemMinus => shift ? '_' : '-',
+            Key.OemPlus => shift ? '+' : '=',
+            Key.OemComma => shift ? '<' : ',',
+            Key.OemPeriod => shift ? '>' : '.',
+            Key.OemQuestion => shift ? '?' : '/',
+            Key.OemSemicolon => shift ? ':' : ';',
+            Key.OemQuotes => shift ? '"' : '\'',
+            Key.OemOpenBrackets => shift ? '{' : '[',
+            Key.OemCloseBrackets => shift ? '}' : ']',
+            Key.OemPipe => shift ? '|' : '\\',
+            Key.OemTilde => shift ? '~' : '`',
+            Key.Multiply => 0xFFAA,
+            Key.Add => 0xFFAB,
+            Key.Subtract => 0xFFAD,
+            Key.Decimal => 0xFFAE,
+            Key.Divide => 0xFFAF,
+            _ => null,
+        };
+    }
+}

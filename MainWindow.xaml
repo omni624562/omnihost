@@ -1,0 +1,51 @@
+﻿<Window x:Class="VncPiViewer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="VNC Pi Viewer" Height="800" Width="1200"
+        PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp"
+        Closing="Window_Closing">
+    <DockPanel>
+        <WrapPanel x:Name="Toolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="6">
+            <TextBlock Text="主機" VerticalAlignment="Center"/>
+            <TextBox x:Name="HostBox" Width="130" Margin="4,0,10,0" Text="raspi"/>
+            <TextBlock Text="Port" VerticalAlignment="Center"/>
+            <TextBox x:Name="PortBox" Width="50" Margin="4,0,10,0" Text="5900"/>
+            <TextBlock Text="帳號" VerticalAlignment="Center"/>
+            <TextBox x:Name="UserBox" Width="100" Margin="4,0,10,0"/>
+            <TextBlock Text="密碼" VerticalAlignment="Center"/>
+            <PasswordBox x:Name="PassBox" Width="120" Margin="4,0,4,0"/>
+            <CheckBox x:Name="RememberPassword" Content="記住密碼" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Unchecked="RememberPassword_Unchecked"/>
+            <TextBlock Text="編碼" VerticalAlignment="Center"/>
+            <ComboBox x:Name="EncodingBox" Width="110" Margin="4,0,10,0" SelectedIndex="0">
+                <ComboBoxItem Content="Tight（JPEG）"/>
+                <ComboBoxItem Content="ZRLE"/>
+            </ComboBox>
+            <Button x:Name="ConnectButton" Content="連線" Width="70" Click="ConnectButton_Click"/>
+            <CheckBox x:Name="ClipboardSync" Content="同步剪貼簿" IsChecked="True"
+                      VerticalAlignment="Center" Margin="10,0,0,0"/>
+            <CheckBox x:Name="FollowWindowSize" Content="解析度跟隨視窗" IsChecked="True"
+                      VerticalAlignment="Center" Margin="10,0,0,0" Checked="FollowWindowSize_Changed"/>
+            <Button Content="全螢幕 (F11)" Margin="10,0,0,0" Padding="6,0" Click="ToggleFullScreen_Click"/>
+            <TextBlock x:Name="StatusText" Margin="10,0" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <Grid>
+            <Border x:Name="ScreenHost" Background="Black" SizeChanged="ScreenHost_SizeChanged"
+                    MouseMove="ScreenHost_MouseMove">
+                <Image x:Name="Screen" Stretch="Uniform" Focusable="True"
+                       InputMethod.IsInputMethodEnabled="False"
+                       LostKeyboardFocus="Screen_LostKeyboardFocus"
+                       MouseMove="Screen_MouseMove" MouseDown="Screen_MouseDown"
+                       MouseUp="Screen_MouseUp" MouseWheel="Screen_MouseWheel"/>
+            </Border>
+            <!-- 全螢幕時，滑鼠移到最上緣才浮出 -->
+            <Border x:Name="FullScreenBar" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
+                    Background="#E0303030" CornerRadius="0,0,6,6" Padding="8,4" MouseLeave="FullScreenBar_MouseLeave">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="結束全螢幕 (F11)" Padding="8,2" Click="ToggleFullScreen_Click"/>
+                    <Button Content="中斷連線" Padding="8,2" Margin="8,0,0,0" Click="FullScreenDisconnect_Click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>
