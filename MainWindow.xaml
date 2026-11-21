@@ -102,6 +102,9 @@
             <MenuItem Header="檔案（SFTP）" Click="ServerFiles_Click"
                       Visibility="{Binding IsSsh, Converter={StaticResource BoolToVis}}"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat=檔案 {0}}"/>
+            <MenuItem Header="設定免密碼登入…" Click="ServerSetupKey_Click"
+                      Visibility="{Binding CanSetupKey, Converter={StaticResource BoolToVis}}"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat=免密碼 {0}}"/>
             <MenuItem Header="編輯" Click="ServerEdit_Click"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat=編輯 {0}}"/>
         </ContextMenu>

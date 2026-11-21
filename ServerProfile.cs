@@ -41,6 +41,8 @@ public sealed class ServerProfile : CardItem
     [JsonIgnore] public bool IsSsh => Kind == ServerKind.Ssh;
     /// <summary>SSH 用金鑰檔登入時不需要密碼。</summary>
     [JsonIgnore] public bool UsesKeyFile => Kind == ServerKind.Ssh && SshKeyFile.Length > 0;
+    /// <summary>用密碼登入的 SSH 伺服器可以設定免密碼登入（金鑰）。</summary>
+    [JsonIgnore] public bool CanSetupKey => Kind == ServerKind.Ssh && SshKeyFile.Length == 0;
     public bool RememberPassword { get; set; }
     public DateTime? LastConnected { get; set; }
     /// <summary>經由哪條 SSH tunnel（null = 直接連線）；主機與 Port 從跳板的角度看。</summary>

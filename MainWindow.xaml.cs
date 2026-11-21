@@ -561,6 +561,80 @@ public partial class MainWindow : Window
         if (((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p, files: true);
     }
 
+    /// <summary>
+    /// 設定免密碼登入：用密碼登入一次，把這台電腦的公鑰加進伺服器；
+    /// 再用金鑰重新登入確認成功，才改為金鑰登入並刪除已存的密碼。
+    /// </summary>
+    async void ServerSetupKey_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not ServerProfile p || !p.CanSetupKey) return;
+        string keyPath = SshKeySetup.KeyPath;
+        if (MessageBox.Show(this,
+                $"把這台電腦的 SSH 金鑰裝到「{p.DisplayName}」（{p.Address}），之後連線不必再輸入密碼。\n\n" +
+                $"金鑰：{keyPath}" + (File.Exists(keyPath) ? "（使用現有的）" : "（還沒有，會自動產生）") + "\n" +
+                "需要輸入一次這台伺服器的密碼；設定成功後會刪除已存的密碼。",
+                "設定免密碼登入", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+
+        TunnelProfile? tunnel = null;
+        if (p.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
+        {
+            SetStatus($"找不到「{p.DisplayName}」設定的 SSH tunnel，請編輯伺服器重新選擇", DotError);
+            return;
+        }
+        string? pass = p.RememberPassword ? CredentialStore.Load(p.KeyHost, p.Port) : null;
+        if (pass == null)
+        {
+            var dlg = new PasswordDialog($"「{p.DisplayName}」（{p.Address}）的密碼（只用這一次）", false, showRemember: false) { Owner = this };
+            if (dlg.ShowDialog() != true) return;
+            pass = dlg.Password;
+        }
+
+        SetStatus($"正在設定「{p.DisplayName}」的免密碼登入…", DotBusy);
+        Func<string, string, string, bool> verify = (key, label, fp) => Dispatcher.Invoke(() => CheckFingerprint(key, fp, "SSH 主機金鑰", label));
+        TunnelLease? lease = null;
+        try
+        {
+            string pub = await SshKeySetup.EnsureKeyAsync(keyPath);
+            string host = p.Host;
+            int port = p.Port;
+            if (tunnel != null)
+            {
+                lease = await _tunnelManager.ForwardAsync(tunnel, host, port, CancellationToken.None);
+                (host, port) = ("127.0.0.1", lease.LocalPort);
+            }
+            // 1. 用密碼登入，把公鑰加進 authorized_keys
+            using (var ssh = new Renci.SshNet.SshClient(SshLogin.Info(p, host, port, pass, null)))
+            {
+                await SshLogin.ConnectAsync(ssh, p, tunnel, verify);
+                var cmd = await Task.Run(() => ssh.RunCommand(SshKeySetup.InstallScript(pub)));
+                if (cmd.ExitStatus != 0) throw new IOException("伺服器上加入公鑰失敗：" + cmd.Error.Trim());
+            }
+            // 2. 改用金鑰重新登入，確認真的可以免密碼
+            var keyed = new ServerProfile
+            {
+                Kind = ServerKind.Ssh, Name = p.Name, Host = p.Host, Port = p.Port, User = p.User, TunnelId = p.TunnelId, SshKeyFile = keyPath,
+            };
+            using (var ssh = new Renci.SshNet.SshClient(SshLogin.Info(keyed, host, port, null, () => AskKeyPassphrase(p))))
+                await SshLogin.ConnectAsync(ssh, keyed, tunnel, verify);
+            // 3. 確認成功才改設定：改用金鑰、刪除已存的密碼
+            p.SshKeyFile = keyPath;
+            p.RememberPassword = false;
+            CredentialStore.Delete(p.KeyHost, p.Port);
+            ServerStore.Save(_servers);
+            RefreshServers();
+            SetStatus($"「{p.DisplayName}」已設定免密碼登入", DotOk);
+            MessageBox.Show(this, $"「{p.DisplayName}」已改用金鑰登入，之後連線不必再輸入密碼。\n已存的密碼已刪除。",
+                            "設定免密碼登入", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            string msg = ex is OperationCanceledException ? "已取消" : ex.Message;
+            SetStatus($"「{p.DisplayName}」免密碼登入設定失敗：{msg}", DotError);
+            MessageBox.Show(this, $"沒有變更任何設定。\n\n{msg}", "設定免密碼登入失敗", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { lease?.Dispose(); }
+    }
+
     void ServerConnect_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p);
