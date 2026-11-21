@@ -27,31 +27,44 @@ public partial class MainWindow : Window
     bool _fullScreen;
     WindowState _stateBeforeFullScreen;
 
+    readonly List<ServerProfile> _servers;
+
     public MainWindow()
     {
         InitializeComponent();
 
-        // 設定檔每行一項：主機、Port、帳號、是否同步剪貼簿、編碼（0 = Tight、1 = ZRLE）、記住密碼、解析度跟隨視窗。
-        // 密碼不寫在這裡，存在 Windows 認證管理員
+        // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗。伺服器清單另存 servers.json
+        // 舊格式（主機、Port、帳號、同步剪貼簿、編碼、記住密碼、解析度跟隨）會轉成第一台伺服器
+        _servers = ServerStore.Load();
         try
         {
             var s = File.Exists(SettingsPath) ? File.ReadAllLines(SettingsPath) : [];
-            if (s.Length >= 4)
+            if (s.Length >= 3 && s[0] == "v2")
             {
-                HostBox.Text = s[0];
-                PortBox.Text = s[1];
-                UserBox.Text = s[2];
-                ClipboardSync.IsChecked = s[3] == "1";
+                ClipboardSync.IsChecked = s[1] == "1";
+                FollowWindowSize.IsChecked = s[2] == "1";
             }
-            if (s.Length >= 5) EncodingBox.SelectedIndex = s[4] == "1" ? 1 : 0;
-            if (s.Length >= 6) RememberPassword.IsChecked = s[5] == "1";
-            if (s.Length >= 7) FollowWindowSize.IsChecked = s[6] == "1";
+            else if (s.Length >= 4)
+            {
+                ClipboardSync.IsChecked = s[3] == "1";
+                if (s.Length >= 7) FollowWindowSize.IsChecked = s[6] == "1";
+                if (_servers.Count == 0 && s[0].Trim().Length > 0)
+                {
+                    _servers.Add(new ServerProfile
+                    {
+                        Host = s[0].Trim(),
+                        Port = int.TryParse(s[1], out int p) ? p : 5900,
+                        User = s[2],
+                        PreferTight = !(s.Length >= 5 && s[4] == "1"),
+                        RememberPassword = s.Length >= 6 && s[5] == "1",
+                    });
+                    ServerStore.Save(_servers);
+                }
+            }
         }
         catch (IOException) { }
-
-        if (RememberPassword.IsChecked == true && int.TryParse(PortBox.Text, out int port) &&
-            CredentialStore.Load(HostBox.Text.Trim(), port) is string saved)
-            PassBox.Password = saved;
+        RefreshServers();
+        SetView(ViewState.Idle);
 
         _resizeTimer.Tick += (_, _) => { _resizeTimer.Stop(); ApplyWindowSizeToPi(); };
     }
@@ -62,9 +75,7 @@ public partial class MainWindow : Window
         {
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllLines(SettingsPath,
-                [HostBox.Text.Trim(), PortBox.Text.Trim(), UserBox.Text, ClipboardSync.IsChecked == true ? "1" : "0",
-                 EncodingBox.SelectedIndex == 1 ? "1" : "0", RememberPassword.IsChecked == true ? "1" : "0",
-                 FollowWindowSize.IsChecked == true ? "1" : "0"]);
+                ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0"]);
         }
         catch (IOException) { }
     }
@@ -106,41 +117,56 @@ public partial class MainWindow : Window
 
     // ── 連線 ─────────────────────────────────────────────
 
-    async void ConnectButton_Click(object sender, RoutedEventArgs e)
+    void DisconnectButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_client != null)
+        if (_client == null) return;
+        Disconnect();
+        SetStatus("已中斷連線", DotIdle);
+    }
+
+    /// <summary>連線到一台已儲存的伺服器；沒有記住密碼時先詢問。</summary>
+    async Task ConnectToAsync(ServerProfile profile)
+    {
+        if (_client != null) return;
+        string host = profile.Host, user = profile.User;
+        int port = profile.Port;
+
+        string? pass = profile.RememberPassword ? CredentialStore.Load(host, port) : null;
+        if (pass == null)
         {
-            Disconnect();
-            SetStatus("已中斷連線", DotIdle);
-            return;
-        }
-        if (!int.TryParse(PortBox.Text, out int port))
-        {
-            SetStatus("Port 格式錯誤", DotError);
-            return;
+            var dlg = new PasswordDialog(profile) { Owner = this };
+            if (dlg.ShowDialog() != true) return;
+            pass = dlg.Password;
+            if (profile.RememberPassword != dlg.Remember)
+            {
+                profile.RememberPassword = dlg.Remember;
+                ServerStore.Save(_servers);
+            }
         }
 
-        string host = HostBox.Text.Trim(), user = UserBox.Text, pass = PassBox.Password;
         var client = new RfbClient
         {
             VerifyCertificate = fp => CheckFingerprint($"{host}:{port}", fp),
-            PreferTight = EncodingBox.SelectedIndex == 0,
+            PreferTight = profile.PreferTight,
         };
         var cts = new CancellationTokenSource();
         _client = client;
         _cts = cts;
-        ConnectButton.Content = "取消";
-        SetStatus("連線中…", DotBusy);
+        SetView(ViewState.Connecting);
+        SetStatus($"連線到 {profile.DisplayName}…", DotBusy);
 
         try
         {
             await Task.Run(() => client.ConnectAsync(host, port, user, pass, cts.Token));
 
             // 登入成功才儲存密碼，避免存到打錯的密碼
-            if (RememberPassword.IsChecked == true) CredentialStore.Save(host, port, user, pass);
+            if (profile.RememberPassword) CredentialStore.Save(host, port, user, pass);
+            profile.LastConnected = DateTime.Now;
+            ServerStore.Save(_servers);
+            RefreshServers();
 
-            ConnTitle.Text = $"{user}@{host}";
-            ShowConnected(true);
+            ConnTitle.Text = profile.DisplayName;
+            SetView(ViewState.Connected);
 
             WriteableBitmap NewBitmap(int w, int h)
             {
@@ -153,7 +179,7 @@ public partial class MainWindow : Window
             void UpdateStatus()
             {
                 if (_client == client)
-                    ConnDetail.Text = $"{client.DesktopName} · {client.Width}×{client.Height}" +
+                    ConnDetail.Text = $"{profile.Address} · {client.DesktopName} · {client.Width}×{client.Height}" +
                                       (encoding == "" ? "" : $" · {encoding}");
             }
 
@@ -210,21 +236,64 @@ public partial class MainWindow : Window
         _client = null;
         _cts = null;
         _pressed.Clear();
-        ConnectButton.Content = "連線";
-        ShowConnected(false);
+        SetView(ViewState.Idle);
     }
 
-    /// <summary>未連線顯示連線表單；已連線收成一行精簡資訊，讓出空間給遠端畫面。</summary>
-    void ShowConnected(bool connected)
+    enum ViewState { Idle, Connecting, Connected }
+
+    /// <summary>
+    /// 未連線：伺服器卡片＋標題列；連線中：卡片仍在，右上角可取消；
+    /// 已連線：收成一行精簡資訊，讓出空間給遠端畫面。
+    /// </summary>
+    void SetView(ViewState state)
     {
-        var show = connected ? Visibility.Collapsed : Visibility.Visible;
-        var hide = connected ? Visibility.Visible : Visibility.Collapsed;
-        ConnectForm.Visibility = show;
-        IdleStatus.Visibility = show;
-        ConnectedInfo.Visibility = hide;
-        DisconnectButton.Visibility = hide;
-        FullScreenButton.Visibility = hide;
+        bool connected = state == ViewState.Connected;
+        var notConnected = connected ? Visibility.Collapsed : Visibility.Visible;
+        var onlyConnected = connected ? Visibility.Visible : Visibility.Collapsed;
+        ConnectForm.Visibility = notConnected;
+        IdleStatus.Visibility = notConnected;
+        HomePage.Visibility = notConnected;
+        // 未連線時藏起黑色畫面區（用 Hidden 保留大小，連線後調整解析度要用）
+        ScreenHost.Visibility = connected ? Visibility.Visible : Visibility.Hidden;
+        ConnectedInfo.Visibility = onlyConnected;
+        FullScreenButton.Visibility = onlyConnected;
+        DisconnectButton.Visibility = state == ViewState.Idle ? Visibility.Collapsed : Visibility.Visible;
+        DisconnectButton.Content = state == ViewState.Connecting ? "取消" : "中斷";
         Toolbar.Margin = connected ? new Thickness(10, 4, 10, 4) : new Thickness(10, 8, 10, 8);
+    }
+
+    // ── 伺服器清單 ───────────────────────────────────────
+
+    void RefreshServers() =>
+        ServerList.ItemsSource = _servers.Cast<object>().Append(AddServerItem.Instance).ToList();
+
+    void AddServer_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new ServerDialog(null) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        _servers.Add(dlg.Profile);
+        ServerStore.Save(_servers);
+        RefreshServers();
+    }
+
+    void ServerEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not ServerProfile p) return;
+        var dlg = new ServerDialog(p) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        if (dlg.Deleted) _servers.Remove(p);
+        ServerStore.Save(_servers);
+        RefreshServers();
+    }
+
+    void ServerConnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p);
+    }
+
+    void ServerCard_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 && ((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p);
     }
 
     // 未連線時的狀態點：灰 = 未連線、琥珀 = 連線中、紅 = 錯誤（已連線的綠點在精簡列裡）
@@ -244,11 +313,6 @@ public partial class MainWindow : Window
         menu.PlacementTarget = SettingsButton;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
-    }
-
-    void RememberPassword_Unchecked(object sender, RoutedEventArgs e)
-    {
-        if (int.TryParse(PortBox.Text, out int port)) CredentialStore.Delete(HostBox.Text.Trim(), port);
     }
 
     // ── 全螢幕與解析度 ───────────────────────────────────

@@ -1,0 +1,58 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace VncPiViewer;
+
+/// <summary>一台已儲存的伺服器。密碼不在這裡，存在 Windows 認證管理員（以主機:Port 為鍵）。</summary>
+public sealed class ServerProfile
+{
+    public string Name { get; set; } = "";
+    public string Host { get; set; } = "";
+    public int Port { get; set; } = 5900;
+    public string User { get; set; } = "";
+    public bool PreferTight { get; set; } = true;
+    public bool RememberPassword { get; set; }
+    public DateTime? LastConnected { get; set; }
+
+    [JsonIgnore] public string DisplayName => Name.Length > 0 ? Name : Host;
+    [JsonIgnore] public string Address => (User.Length > 0 ? User + "@" : "") + Host + (Port == 5900 ? "" : ":" + Port);
+    [JsonIgnore] public string LastConnectedText =>
+        LastConnected is { } t ? "上次連線：" + t.ToString("yyyy/MM/dd HH:mm") : "尚未連線";
+}
+
+/// <summary>卡片清單最後的「新增伺服器」項目。</summary>
+public sealed class AddServerItem
+{
+    public static readonly AddServerItem Instance = new();
+}
+
+/// <summary>伺服器清單存在 %APPDATA%\VncPiViewer\servers.json。</summary>
+static class ServerStore
+{
+    static readonly string Dir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VncPiViewer");
+    static readonly string FilePath = Path.Combine(Dir, "servers.json");
+    static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public static List<ServerProfile> Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<List<ServerProfile>>(File.ReadAllText(FilePath)) ?? [];
+        }
+        catch (Exception e) when (e is IOException or JsonException) { }
+        return [];
+    }
+
+    public static void Save(List<ServerProfile> servers)
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(servers, Options));
+        }
+        catch (IOException) { }
+    }
+}
