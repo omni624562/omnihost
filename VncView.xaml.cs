@@ -18,8 +18,10 @@ public partial class VncView : UserControl
     public ServerProfile Profile { get; }
     public TunnelProfile? Tunnel { get; }
     public SessionState State { get; private set; } = SessionState.Connecting;
-    /// <summary>工具列顯示的連線細節（位址、桌面名稱、解析度、編碼）。</summary>
+    /// <summary>完整的連線細節（位址、桌面名稱、解析度、編碼），顯示在分頁提示。</summary>
     public string Detail { get; private set; } = "";
+    /// <summary>標題列右側的精簡細節（解析度、編碼、經由）。</summary>
+    public string ShortDetail { get; private set; } = "";
 
     /// <summary>狀態或細節改變（主視窗據此更新分頁標籤與工具列）。</summary>
     public event Action? Changed;
@@ -143,6 +145,8 @@ public partial class VncView : UserControl
             if (_client != client) return;
             Detail = Profile.Address + (Tunnel != null ? $"（經由 {Tunnel.DisplayName}）" : "") +
                      $" · {client.DesktopName} · {client.Width}×{client.Height}" + (encoding == "" ? "" : $" · {encoding}");
+            ShortDetail = $"{client.Width}×{client.Height}" + (encoding == "" ? "" : $" · {encoding}") +
+                          (Tunnel != null ? $" · 經由 {Tunnel.DisplayName}" : "");
             Changed?.Invoke();
         }
 
@@ -172,7 +176,7 @@ public partial class VncView : UserControl
         client.ResizeRejected += code => Dispatcher.Invoke(() =>
         {
             if (_client != client) return;
-            Detail = $"Pi 拒絕調整解析度（代碼 {code}），可在 ⚙ 取消「解析度跟隨視窗」";
+            Detail = ShortDetail = $"Pi 拒絕調整解析度（代碼 {code}），可在 ⚙ 取消「解析度跟隨視窗」";
             Changed?.Invoke();
         });
     }

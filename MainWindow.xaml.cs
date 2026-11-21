@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 
 namespace VncPiViewer;
 
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
         public Ellipse? Dot;
         public required FrameworkElement Content;
         public VncView? View;
+        public required Button Select;
     }
 
     readonly List<Tab> _tabs = [];
@@ -82,7 +84,7 @@ public partial class MainWindow : Window
 
         ServerList.ItemsSource = _serverCards;
         TunnelList.ItemsSource = _tunnelCards;
-        _home = AddTab("首頁", HomePage, closable: false, icon: "");
+        _home = AddTab("首頁", HomePage, closable: false, icon: "", iconOnly: true);
         _active = _home;
         SelectTab(_home);
         RefreshServers();
@@ -104,7 +106,8 @@ public partial class MainWindow : Window
 
     IEnumerable<VncView> Views => _tabs.Where(t => t.View != null).Select(t => t.View!);
 
-    Tab AddTab(string title, FrameworkElement content, bool closable, string? icon = null)
+    /// <param name="iconOnly">只顯示圖示（首頁），名稱放在提示裡。</param>
+    Tab AddTab(string title, FrameworkElement content, bool closable, string? icon = null, bool iconOnly = false)
     {
         var titleText = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 180,
                                         TextTrimming = TextTrimming.CharacterEllipsis };
@@ -112,42 +115,44 @@ public partial class MainWindow : Window
         Ellipse? dot = null;
         if (icon != null)
             row.Children.Add(new TextBlock { Text = icon, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                                             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+                                             FontSize = 14, VerticalAlignment = VerticalAlignment.Center,
+                                             Margin = new Thickness(0, 0, iconOnly ? 0 : 8, 0) });
         else
         {
             dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(dot);
         }
-        row.Children.Add(titleText);
+        if (!iconOnly) row.Children.Add(titleText);
 
-        // 標題用透明按鈕，滑鼠、鍵盤與協助工具都能選取分頁
+        // 標題用透明按鈕，滑鼠、鍵盤與協助工具都能選取分頁；在標題列裡要設 IsHitTestVisibleInChrome 才點得到
         var select = new Button
         {
-            Content = row, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            Padding = new Thickness(10, 4, 4, 4), MinWidth = 0, MinHeight = 0,
+            Content = row, Style = (Style)FindResource("TitleButton"),
+            Padding = new Thickness(iconOnly ? 10 : 12, 0, closable ? 4 : (iconOnly ? 10 : 12), 0),
+            ToolTip = title,
         };
         AutomationProperties.SetName(select, "分頁 " + title);
         var headerRow = new StackPanel { Orientation = Orientation.Horizontal };
         headerRow.Children.Add(select);
         var header = new Border
         {
-            Padding = new Thickness(2, 2, closable ? 4 : 8, 2),
-            Margin = new Thickness(0, 0, 4, 0),
-            CornerRadius = new CornerRadius(6, 6, 0, 0),
-            BorderThickness = new Thickness(1, 1, 1, 0),
+            Margin = new Thickness(0, 0, 2, 0),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
             Child = headerRow,
+            VerticalAlignment = VerticalAlignment.Center,
         };
 
-        var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as VncView };
+        var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as VncView, Select = select };
         select.Click += (_, _) => SelectTab(tab);
         if (closable)
         {
             var close = new Button
             {
-                Content = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 10,
-                Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(8, 0, 0, 0), MinWidth = 0, MinHeight = 0,
-                Background = Brushes.Transparent, BorderThickness = new Thickness(0), ToolTip = "關閉分頁",
-                VerticalAlignment = VerticalAlignment.Center,
+                Content = "", Style = (Style)FindResource("TitleButton"),
+                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 9,
+                Padding = new Thickness(6, 0, 6, 0), Height = 22, Margin = new Thickness(0, 0, 4, 0), ToolTip = "關閉分頁",
+                Foreground = (Brush)FindResource("TextFillColorSecondaryBrush"),
             };
             AutomationProperties.SetName(close, "關閉 " + title);
             close.Click += (_, _) => CloseTab(tab);
@@ -197,23 +202,22 @@ public partial class MainWindow : Window
         _ => DotError,
     };
 
-    /// <summary>依目前分頁切換工具列：首頁顯示狀態；連線分頁顯示連線資訊、中斷、全螢幕。</summary>
+    /// <summary>依目前分頁切換標題列右側：首頁顯示狀態；連線分頁顯示精簡細節、中斷、全螢幕。</summary>
     void UpdateToolbar()
     {
         var v = _active.View;
         IdleStatus.Visibility = v == null ? Visibility.Visible : Visibility.Collapsed;
-        ConnectedInfo.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
+        ConnDetail.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         FullScreenButton.Visibility = v?.State == VncView.SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         if (v == null) return;
-        ConnDot.Fill = StateBrush(v);
-        ConnTitle.Text = v.Profile.DisplayName;
         ConnDetail.Text = v.State switch
         {
             VncView.SessionState.Connecting => "連線中…",
             VncView.SessionState.Ended => "連線已結束",
-            _ => v.Detail,
+            _ => v.ShortDetail,
         };
+        ConnDetail.ToolTip = v.Detail.Length > 0 ? v.Detail : null;
         DisconnectButton.Content = v.State switch
         {
             VncView.SessionState.Connecting => "取消",
@@ -307,6 +311,7 @@ public partial class MainWindow : Window
         view.Changed += () =>
         {
             tab.Dot!.Fill = StateBrush(view);
+            tab.Select.ToolTip = view.Detail.Length > 0 ? view.Detail : profile.DisplayName;
             if (_active == tab) UpdateToolbar();
             if (view.State != VncView.SessionState.Connecting) { RefreshServers(); UpdateHomeStatus(); }
         };
@@ -460,11 +465,13 @@ public partial class MainWindow : Window
     void ToggleFullScreen()
     {
         _fullScreen = !_fullScreen;
+        var chrome = WindowChrome.GetWindowChrome(this);
         if (_fullScreen)
         {
             _stateBeforeFullScreen = WindowState;
-            TabBar.Visibility = Visibility.Collapsed;
-            Toolbar.Visibility = Visibility.Collapsed;
+            TitleBar.Visibility = Visibility.Collapsed;
+            chrome.CaptionHeight = 0;               // 全螢幕時畫面最上方不能被當成拖曳區
+            chrome.ResizeBorderThickness = new Thickness(0);
             WindowState = WindowState.Normal; // 先還原再最大化，無邊框視窗才會蓋住工作列
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
@@ -476,10 +483,48 @@ public partial class MainWindow : Window
             WindowStyle = WindowStyle.SingleBorderWindow;
             ResizeMode = ResizeMode.CanResize;
             WindowState = _stateBeforeFullScreen;
-            TabBar.Visibility = Visibility.Visible;
-            Toolbar.Visibility = Visibility.Visible;
+            TitleBar.Visibility = Visibility.Visible;
+            chrome.CaptionHeight = TitleBar.Height;
+            chrome.ResizeBorderThickness = new Thickness(6);
         }
+        UpdateMaximizedLayout();
         _active.View?.FocusScreen();
+    }
+
+    // ── 自訂標題列的視窗控制 ─────────────────────────────
+
+    void NewTab_Click(object sender, RoutedEventArgs e) => SelectTab(_home);
+    void Minimize_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    void Maximize_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+    void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
+
+    void Window_StateChanged(object? sender, EventArgs e) => UpdateMaximizedLayout();
+
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetrics(int index);
+
+    /// <summary>
+    /// 自訂標題列的視窗最大化時，視窗會超出螢幕邊緣一圈（縮放框＋外框），內容要內縮才不會被切掉。
+    /// 全螢幕（無邊框）時不需要。最大化／還原鈕的圖示也在這裡切換。
+    /// </summary>
+    void UpdateMaximizedLayout()
+    {
+        bool max = WindowState == WindowState.Maximized;
+        MaximizeButton.Content = max ? "" : "";
+        MaximizeButton.ToolTip = max ? "還原" : "最大化";
+        AutomationProperties.SetName(MaximizeButton, max ? "還原" : "最大化");
+        if (max && !_fullScreen && PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
+        {
+            const int SM_CXSIZEFRAME = 32, SM_CXPADDEDBORDER = 92;
+            double px = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+            double dip = px / target.TransformToDevice.M11;
+            Root.Margin = new Thickness(dip);
+        }
+        else Root.Margin = new Thickness(0);
     }
 
     /// <summary>全螢幕時，滑鼠碰到最上緣浮出工具列，往下移開就收起。</summary>
