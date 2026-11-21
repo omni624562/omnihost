@@ -6,25 +6,101 @@
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="8,5"/>
-            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
         </Style>
-        <!-- 檔案清單的欄位：圖示＋名稱、大小、修改時間 -->
-        <GridView x:Key="FileColumns" x:Shared="False">
-            <GridViewColumn Header="名稱" Width="260">
-                <GridViewColumn.CellTemplate>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                       Foreground="{Binding IconBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </GridViewColumn.CellTemplate>
-            </GridViewColumn>
-            <GridViewColumn Header="大小" Width="90" DisplayMemberBinding="{Binding SizeText}"/>
-            <GridViewColumn Header="修改時間" Width="140" DisplayMemberBinding="{Binding TimeText}"/>
-        </GridView>
+
+        <!-- 路徑列的每一段 -->
+        <Style x:Key="CrumbButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="Padding" Value="5,3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 清單的一列：選取時以強調色底標示 -->
+        <Style x:Key="FileRowItem" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Margin" Value="4,1"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListViewItem">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedRowBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 欄位：名稱（填滿）、大小、修改時間；標題列與每一列共用寬度 -->
+        <DataTemplate x:Key="FileRow">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="80"/>
+                    <ColumnDefinition Width="140"/>
+                </Grid.ColumnDefinitions>
+                <DockPanel>
+                    <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
+                               Foreground="{Binding IconBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               ToolTip="{Binding Name}"/>
+                </DockPanel>
+                <TextBlock Grid.Column="1" Text="{Binding SizeText}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Grid.Column="2" Text="{Binding TimeText}" Margin="20,0,0,0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </Grid>
+        </DataTemplate>
+
+        <Style x:Key="FileList" TargetType="ListView" BasedOn="{StaticResource {x:Type ListView}}">
+            <Setter Property="ItemTemplate" Value="{StaticResource FileRow}"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource FileRowItem}"/>
+            <Setter Property="SelectionMode" Value="Extended"/>
+            <Setter Property="AllowDrop" Value="True"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0,2"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+        </Style>
+
+        <Style x:Key="ColumnHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </Style>
+
+        <Style x:Key="Pane" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
     </UserControl.Resources>
+
     <Grid>
         <Grid Margin="10">
             <Grid.RowDefinitions>
@@ -33,74 +109,169 @@
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="10"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <!-- 本機 -->
-            <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                    <TextBlock Text="本機" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button Style="{StaticResource PaneIcon}" Content="&#xE74A;" ToolTip="上一層（Backspace）"
-                                AutomationProperties.Name="本機上一層" Click="LocalUp_Click"/>
-                        <Button Style="{StaticResource PaneIcon}" Content="&#xE72C;" ToolTip="重新整理（F5）"
-                                AutomationProperties.Name="本機重新整理" Click="LocalRefresh_Click"/>
-                        <Button Style="{StaticResource PaneIcon}" Content="&#xE8F4;" ToolTip="新增資料夾"
-                                AutomationProperties.Name="本機新增資料夾" Click="LocalNewFolder_Click"/>
-                        <Button Style="{StaticResource PaneIcon}" Content="&#xE74D;" ToolTip="刪除（移到資源回收筒）"
-                                AutomationProperties.Name="本機刪除" Click="LocalDelete_Click"/>
-                    </StackPanel>
-                    <TextBox x:Name="LocalPathBox" VerticalContentAlignment="Center" KeyDown="LocalPath_KeyDown"
-                             ToolTip="輸入路徑後按 Enter"/>
+            <Border Style="{StaticResource Pane}">
+                <DockPanel>
+                    <!-- 標題列：位置＋路徑＋上傳 -->
+                    <Grid DockPanel.Dock="Top" Margin="12,8,8,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Grid Grid.Column="1" Margin="0,0,8,0">
+                            <Border Background="Transparent" Cursor="IBeam" ToolTip="點空白處可直接輸入路徑"
+                                    MouseLeftButtonDown="LocalCrumbArea_MouseDown">
+                                <ScrollViewer x:Name="LocalCrumbScroll" HorizontalScrollBarVisibility="Hidden"
+                                              VerticalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="LocalCrumbs" Orientation="Horizontal"/>
+                                </ScrollViewer>
+                            </Border>
+                            <TextBox x:Name="LocalPathBox" Visibility="Collapsed" VerticalContentAlignment="Center"
+                                     AutomationProperties.Name="本機路徑"
+                                     KeyDown="LocalPath_KeyDown" LostKeyboardFocus="LocalPath_LostFocus"/>
+                        </Grid>
+                        <Button x:Name="UploadButton" Grid.Column="2" Content="上傳 →" MinWidth="88"
+                                AutomationProperties.Name="上傳"
+                                ToolTip="把左邊選取的項目上傳到右邊目前的資料夾" Click="Upload_Click"/>
+                    </Grid>
+                    <!-- 工具列：刪除與其他按鈕分開 -->
+                    <DockPanel DockPanel.Dock="Top" Margin="8,0,8,4">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PaneIcon}" Margin="0" Content="&#xE74D;"
+                                ToolTip="刪除（移到資源回收筒）" AutomationProperties.Name="本機刪除" Click="LocalDelete_Click"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource PaneIcon}" Content="&#xE74A;" ToolTip="上一層（Backspace）"
+                                    AutomationProperties.Name="本機上一層" Click="LocalUp_Click"/>
+                            <Button Style="{StaticResource PaneIcon}" Content="&#xE72C;" ToolTip="重新整理（F5）"
+                                    AutomationProperties.Name="本機重新整理" Click="LocalRefresh_Click"/>
+                            <Button Style="{StaticResource PaneIcon}" Content="&#xE8F4;" ToolTip="新增資料夾"
+                                    AutomationProperties.Name="本機新增資料夾" Click="LocalNewFolder_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <!-- 欄位標題 -->
+                    <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                        <Grid x:Name="LocalHeader" Margin="12,4,12,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="140"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="名稱" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="1" Text="大小" HorizontalAlignment="Right" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="2" Text="修改時間" Margin="20,0,0,0" Style="{StaticResource ColumnHeader}"/>
+                        </Grid>
+                    </Border>
+                    <ListView x:Name="LocalList" Style="{StaticResource FileList}"
+                              MouseDoubleClick="LocalList_DoubleClick" KeyDown="LocalList_KeyDown"
+                              SelectionChanged="List_SelectionChanged" PreviewMouseRightButtonDown="List_PreviewMouseRightDown"
+                              PreviewMouseLeftButtonDown="List_PreviewMouseDown" PreviewMouseMove="List_PreviewMouseMove"
+                              DragOver="LocalList_DragOver" Drop="LocalList_Drop">
+                        <ListView.ContextMenu>
+                            <ContextMenu Opened="LocalMenu_Opened">
+                                <MenuItem x:Name="LocalMenuOpen" Header="開啟" Click="LocalOpen_Click"/>
+                                <MenuItem x:Name="LocalMenuUpload" Header="上傳到右邊" Click="Upload_Click"/>
+                                <MenuItem x:Name="LocalMenuRename" Header="重新命名" Click="LocalRename_Click"/>
+                                <MenuItem Header="新增資料夾" Click="LocalNewFolder_Click"/>
+                                <Separator x:Name="LocalMenuSep"/>
+                                <MenuItem x:Name="LocalMenuDelete" Header="刪除（移到資源回收筒）" Click="LocalDelete_Click"/>
+                            </ContextMenu>
+                        </ListView.ContextMenu>
+                    </ListView>
                 </DockPanel>
-                <ListView x:Name="LocalList" View="{StaticResource FileColumns}" SelectionMode="Extended" AllowDrop="True"
-                          MouseDoubleClick="LocalList_DoubleClick" KeyDown="LocalList_KeyDown"
-                          PreviewMouseLeftButtonDown="List_PreviewMouseDown" PreviewMouseMove="List_PreviewMouseMove"
-                          DragOver="LocalList_DragOver" Drop="LocalList_Drop"/>
-            </DockPanel>
-
-            <!-- 中間：傳輸按鈕 -->
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0">
-                <Button x:Name="UploadButton" Content="上傳 →" MinWidth="88" Style="{DynamicResource AccentButtonStyle}"
-                        ToolTip="把左邊選取的項目上傳到右邊目前的資料夾" Click="Upload_Click"/>
-                <Button x:Name="DownloadButton" Content="← 下載" MinWidth="88" Margin="0,10,0,0"
-                        ToolTip="把右邊選取的項目下載到左邊目前的資料夾" Click="Download_Click"/>
-            </StackPanel>
+            </Border>
 
             <!-- 遠端 -->
-            <DockPanel Grid.Column="2">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                    <TextBlock x:Name="RemoteTitle" Text="遠端" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button Style="{StaticResource PaneIcon}" Content="&#xE74A;" ToolTip="上一層（Backspace）"
-                                AutomationProperties.Name="遠端上一層" Click="RemoteUp_Click"/>
-                        <Button Style="{StaticResource PaneIcon}" Content="&#xE72C;" ToolTip="重新整理（F5）"
-                                AutomationProperties.Name="遠端重新整理" Click="RemoteRefresh_Click"/>
-                        <Button Style="{StaticResource PaneIcon}" Content="&#xE8F4;" ToolTip="新增資料夾"
-                                AutomationProperties.Name="遠端新增資料夾" Click="RemoteNewFolder_Click"/>
-                        <Button Style="{StaticResource PaneIcon}" Content="&#xE74D;" ToolTip="刪除（無法復原）"
-                                AutomationProperties.Name="遠端刪除" Click="RemoteDelete_Click"/>
-                    </StackPanel>
-                    <TextBox x:Name="RemotePathBox" VerticalContentAlignment="Center" KeyDown="RemotePath_KeyDown"
-                             ToolTip="輸入路徑後按 Enter"/>
+            <Border Grid.Column="2" Style="{StaticResource Pane}">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="12,8,8,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE839;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Grid Grid.Column="1" Margin="0,0,8,0">
+                            <Border Background="Transparent" Cursor="IBeam" ToolTip="點空白處可直接輸入路徑"
+                                    MouseLeftButtonDown="RemoteCrumbArea_MouseDown">
+                                <ScrollViewer x:Name="RemoteCrumbScroll" HorizontalScrollBarVisibility="Hidden"
+                                              VerticalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="RemoteCrumbs" Orientation="Horizontal"/>
+                                </ScrollViewer>
+                            </Border>
+                            <TextBox x:Name="RemotePathBox" Visibility="Collapsed" VerticalContentAlignment="Center"
+                                     AutomationProperties.Name="遠端路徑"
+                                     KeyDown="RemotePath_KeyDown" LostKeyboardFocus="RemotePath_LostFocus"/>
+                        </Grid>
+                        <Button x:Name="DownloadButton" Grid.Column="2" Content="← 下載" MinWidth="88"
+                                AutomationProperties.Name="下載"
+                                ToolTip="把右邊選取的項目下載到左邊目前的資料夾" Click="Download_Click"/>
+                    </Grid>
+                    <DockPanel DockPanel.Dock="Top" Margin="8,0,8,4">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PaneIcon}" Margin="0" Content="&#xE74D;"
+                                ToolTip="刪除（無法復原）" AutomationProperties.Name="遠端刪除" Click="RemoteDelete_Click"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource PaneIcon}" Content="&#xE74A;" ToolTip="上一層（Backspace）"
+                                    AutomationProperties.Name="遠端上一層" Click="RemoteUp_Click"/>
+                            <Button Style="{StaticResource PaneIcon}" Content="&#xE72C;" ToolTip="重新整理（F5）"
+                                    AutomationProperties.Name="遠端重新整理" Click="RemoteRefresh_Click"/>
+                            <Button Style="{StaticResource PaneIcon}" Content="&#xE8F4;" ToolTip="新增資料夾"
+                                    AutomationProperties.Name="遠端新增資料夾" Click="RemoteNewFolder_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                        <Grid x:Name="RemoteHeader" Margin="12,4,12,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="140"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="名稱" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="1" Text="大小" HorizontalAlignment="Right" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="2" Text="修改時間" Margin="20,0,0,0" Style="{StaticResource ColumnHeader}"/>
+                        </Grid>
+                    </Border>
+                    <ListView x:Name="RemoteList" Style="{StaticResource FileList}"
+                              MouseDoubleClick="RemoteList_DoubleClick" KeyDown="RemoteList_KeyDown"
+                              SelectionChanged="List_SelectionChanged" PreviewMouseRightButtonDown="List_PreviewMouseRightDown"
+                              PreviewMouseLeftButtonDown="List_PreviewMouseDown" PreviewMouseMove="List_PreviewMouseMove"
+                              DragOver="RemoteList_DragOver" Drop="RemoteList_Drop">
+                        <ListView.ContextMenu>
+                            <ContextMenu Opened="RemoteMenu_Opened">
+                                <MenuItem x:Name="RemoteMenuOpen" Header="開啟" Click="RemoteOpen_Click"/>
+                                <MenuItem x:Name="RemoteMenuDownload" Header="下載到左邊" Click="Download_Click"/>
+                                <MenuItem x:Name="RemoteMenuRename" Header="重新命名" Click="RemoteRename_Click"/>
+                                <MenuItem Header="新增資料夾" Click="RemoteNewFolder_Click"/>
+                                <Separator x:Name="RemoteMenuSep"/>
+                                <MenuItem x:Name="RemoteMenuDelete" Header="刪除（無法復原）" Click="RemoteDelete_Click"/>
+                            </ContextMenu>
+                        </ListView.ContextMenu>
+                    </ListView>
                 </DockPanel>
-                <ListView x:Name="RemoteList" View="{StaticResource FileColumns}" SelectionMode="Extended" AllowDrop="True"
-                          MouseDoubleClick="RemoteList_DoubleClick" KeyDown="RemoteList_KeyDown"
-                          PreviewMouseLeftButtonDown="List_PreviewMouseDown" PreviewMouseMove="List_PreviewMouseMove"
-                          DragOver="RemoteList_DragOver" Drop="RemoteList_Drop"/>
-            </DockPanel>
+            </Border>
 
-            <!-- 傳輸狀態 -->
-            <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,10,0,0">
-                <Button x:Name="CancelTransferButton" DockPanel.Dock="Right" Content="取消傳輸" Visibility="Collapsed"
-                        Margin="10,0,0,0" Click="CancelTransfer_Click"/>
-                <ProgressBar x:Name="TransferProgress" DockPanel.Dock="Right" Width="220" Height="6" Visibility="Collapsed"
-                             VerticalAlignment="Center" Margin="10,0,0,0"/>
-                <TextBlock x:Name="TransferText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                           Text="選取檔案後按「上傳」「下載」，或直接在兩欄之間拖曳；也可以從檔案總管拖進右邊上傳"/>
-            </DockPanel>
+            <!-- 傳輸列 -->
+            <Border Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,0" Padding="12,6" Style="{StaticResource Pane}">
+                <DockPanel MinHeight="28">
+                    <TextBlock x:Name="TransferIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
+                               VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed"/>
+                    <Button x:Name="CancelTransferButton" DockPanel.Dock="Right" Content="取消" Visibility="Collapsed"
+                            Margin="12,0,0,0" Click="CancelTransfer_Click"/>
+                    <TextBlock x:Name="TransferStats" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <ProgressBar x:Name="TransferProgress" DockPanel.Dock="Right" Width="200" Height="6" Visibility="Collapsed"
+                                 VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <TextBlock x:Name="TransferText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Text="選取檔案後按「上傳」「下載」或按右鍵，也可以在兩欄之間拖曳；從檔案總管拖進右欄也能上傳"/>
+                </DockPanel>
+            </Border>
         </Grid>
 
         <!-- 連線中／已結束 -->
