@@ -25,8 +25,10 @@ public partial class RdpView : UserControl, ISessionView
 
     // IMsTscAxEvents（來源介面）與用到的事件 DispId，取自 mstscax.dll 型別庫
     static readonly Guid EventsIid = new("336D5562-EFA8-482E-8CB3-C5C0FC7A7DB6");
-    const int DispLoginComplete = 3, DispDisconnected = 4, DispFatalError = 10, DispRemoteDesktopSizeChange = 12,
-              DispRequestContainerMinimize = 14;
+    const int DispLoginComplete = 3, DispDisconnected = 4, DispEnterFullScreenMode = 5, DispLeaveFullScreenMode = 6,
+              DispFatalError = 10, DispRemoteDesktopSizeChange = 12, DispRequestContainerMinimize = 14;
+
+    bool _inFullScreen; // 元件目前是否在原生全螢幕
 
     public ServerProfile Profile { get; }
     public TunnelProfile? Tunnel { get; }
@@ -149,6 +151,9 @@ public partial class RdpView : UserControl, ISessionView
         // 原生連線列的「最小化」：把整個程式最小化
         ComEventsHelper.Combine(ocx, EventsIid, DispRequestContainerMinimize,
             new Action(() => { if (Window.GetWindow(this) is { } w) w.WindowState = WindowState.Minimized; }));
+        // 進出全螢幕時，遠端解析度跟著改成整個螢幕／分頁大小，避免上下（或左右）黑邊
+        ComEventsHelper.Combine(ocx, EventsIid, DispEnterFullScreenMode, new Action(() => { _inFullScreen = true; ScheduleResize(); }));
+        ComEventsHelper.Combine(ocx, EventsIid, DispLeaveFullScreenMode, new Action(() => { _inFullScreen = false; ScheduleResize(); }));
     }
 
     void OnLoginComplete()
@@ -250,11 +255,19 @@ public partial class RdpView : UserControl, ISessionView
         return (Math.Clamp(w, 640, 8192), Math.Clamp(h, 480, 8192));
     }
 
+    /// <summary>全螢幕時的目標大小：程式所在螢幕的實際像素（寬度取偶數）。</summary>
+    (int w, int h) ScreenSize()
+    {
+        var hwnd = Window.GetWindow(this) is { } win ? new System.Windows.Interop.WindowInteropHelper(win).Handle : IntPtr.Zero;
+        var b = System.Windows.Forms.Screen.FromHandle(hwnd).Bounds;
+        return (Math.Clamp(b.Width & ~1, 640, 8192), Math.Clamp(b.Height, 480, 8192));
+    }
+
     void ApplySizeToRemote()
     {
         if (State != SessionState.Connected || !Profile.RdpFollowSize || !FollowWindowSize() || !IsVisible) return;
         if (Window.GetWindow(this)?.WindowState == WindowState.Minimized || _ax?.Ocx is not { } ocx) return;
-        var (w, h) = TargetSize();
+        var (w, h) = _inFullScreen ? ScreenSize() : TargetSize();
         if (w == _requestedW && h == _requestedH) return;
         try
         {
