@@ -161,6 +161,7 @@ public sealed class TunnelManager
 
     async Task<SshClient> ConnectWithAsync(ConnectionInfo info, TunnelProfile t, CancellationToken ct, Action? onSuccess)
     {
+        SshLogin.PreferFastCiphers(info); // tunnel 也用較快的加密（經由 tunnel 的資料都要經過它）
         var ssh = new SshClient(info) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
         string key = $"ssh:{t.Host}:{t.Port}";
         bool rejected = false;

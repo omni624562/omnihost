@@ -29,7 +29,24 @@ static class SshLogin
             kbd.AuthenticationPrompt += (_, e) => { foreach (var q in e.Prompts) q.Response = pw; };
             methods = [new PasswordAuthenticationMethod(p.User, pw), kbd];
         }
-        return new ConnectionInfo(host, port, p.User, methods) { Timeout = TimeSpan.FromSeconds(15) };
+        var info = new ConnectionInfo(host, port, p.User, methods) { Timeout = TimeSpan.FromSeconds(15) };
+        PreferFastCiphers(info);
+        return info;
+    }
+
+    /// <summary>
+    /// 加密演算法改為 chacha20-poly1305、aes-gcm 優先（與 OpenSSH 用戶端預設相同）。
+    /// SSH.NET 預設 aes-ctr＋hmac 要加密、驗證各算一次；Raspberry Pi 4 沒有 AES 硬體加速，
+    /// 這兩種一次完成的演算法在 Pi 上快很多。協商以清單順序為準。
+    /// </summary>
+    public static void PreferFastCiphers(ConnectionInfo info)
+    {
+        string[] first = ["chacha20-poly1305@openssh.com", "aes128-gcm@openssh.com", "aes256-gcm@openssh.com"];
+        var all = info.Encryptions.ToList();
+        info.Encryptions.Clear();
+        foreach (var name in first)
+            if (all.FirstOrDefault(e => e.Key == name) is { Key: not null } e) info.Encryptions.Add(e.Key, e.Value);
+        foreach (var e in all.Where(e => !first.Contains(e.Key))) info.Encryptions.Add(e.Key, e.Value);
     }
 
     /// <summary>

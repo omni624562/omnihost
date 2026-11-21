@@ -464,14 +464,19 @@ public partial class SftpView : UserControl, ISessionView
     {
         _transferCts = new CancellationTokenSource();
         _doneBytes = _totalBytes = 0;
+        _lastUiTick = -1000;
         UploadButton.IsEnabled = DownloadButton.IsEnabled = false;
         TransferProgress.Value = 0;
         TransferProgress.Visibility = CancelTransferButton.Visibility = Visibility.Visible;
         string result;
         try
         {
+            _transferClock.Restart();
             await work(_transferCts.Token);
-            result = $"{what}完成";
+            double secs = _transferClock.Elapsed.TotalSeconds;
+            result = _doneBytes > 0 && secs > 0
+                ? $"{what}完成：{FileItem.FormatSize(_doneBytes)}，{secs:0.0} 秒，平均 {FileItem.FormatSize((long)(_doneBytes / secs))}/s"
+                : $"{what}完成";
         }
         catch (OperationCanceledException) { result = $"已取消{what}"; }
         catch (Exception ex) { result = $"{what}失敗：{ex.Message}"; }
@@ -487,11 +492,19 @@ public partial class SftpView : UserControl, ISessionView
         await ShowRemoteAsync(_remotePath);
     }
 
+    // 進度每 32KB 回報一次，高速時每秒上千次；畫面只需每秒更新約 8 次
+    readonly System.Diagnostics.Stopwatch _transferClock = new();
+    long _lastUiTick = -1000;
+
     void ReportProgress(string name, long done)
     {
+        long now = _transferClock.ElapsedMilliseconds;
+        if (now - _lastUiTick < 120) return;
+        _lastUiTick = now;
         double pct = _totalBytes > 0 ? 100.0 * done / _totalBytes : 0;
+        double speed = now > 0 ? done / (now / 1000.0) : 0;
         TransferProgress.Value = pct;
-        SetTransferText($"傳輸中：{name}　{FileItem.FormatSize(done)} / {FileItem.FormatSize(_totalBytes)}（{pct:0}%）");
+        SetTransferText($"傳輸中：{name}　{FileItem.FormatSize(done)} / {FileItem.FormatSize(_totalBytes)}（{pct:0}%）　{FileItem.FormatSize((long)speed)}/s");
     }
 
     void SetTransferText(string text) => TransferText.Text = text;
