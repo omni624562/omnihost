@@ -28,7 +28,9 @@ public partial class ServerDialog : Window
         RdpFollowBox.IsChecked = Profile.RdpFollowSize;
         RdpAudioBox.IsChecked = Profile.RdpAudio;
         RdpDrivesBox.IsChecked = Profile.RdpDrives;
-        KindBox.SelectedIndex = Profile.Kind == ServerKind.Rdp ? 1 : 0;
+        SshKeyBox.Text = Profile.SshKeyFile;
+        (Profile.SshKeyFile.Length > 0 ? SshKeyRadio : SshPasswordRadio).IsChecked = true;
+        KindBox.SelectedIndex = (int)Profile.Kind;
         ApplyKind();
         RememberBox.IsChecked = Profile.RememberPassword;
         DeleteButton.Visibility = existing == null ? Visibility.Collapsed : Visibility.Visible;
@@ -40,6 +42,9 @@ public partial class ServerDialog : Window
         string host = HostBox.Text.Trim();
         if (host.Length == 0) { ShowError("請輸入主機位址"); return; }
         if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError("Port 必須是 1～65535"); return; }
+        bool useKey = SelectedKind == ServerKind.Ssh && SshKeyRadio.IsChecked == true;
+        if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError("找不到金鑰檔"); return; }
+        if (SelectedKind == ServerKind.Ssh && UserBox.Text.Trim().Length == 0) { ShowError("SSH 需要帳號"); return; }
 
         // 主機、Port、經由的 tunnel 改了，或取消記住密碼，舊位址存的密碼就刪掉
         var tunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id;
@@ -57,12 +62,13 @@ public partial class ServerDialog : Window
         Profile.RdpFollowSize = RdpFollowBox.IsChecked == true;
         Profile.RdpAudio = RdpAudioBox.IsChecked == true;
         Profile.RdpDrives = RdpDrivesBox.IsChecked == true;
+        Profile.SshKeyFile = useKey ? SshKeyBox.Text.Trim() : "";
         Profile.RememberPassword = RememberBox.IsChecked == true;
         Profile.TunnelId = tunnelId;
         DialogResult = true;
     }
 
-    ServerKind SelectedKind => KindBox.SelectedIndex == 1 ? ServerKind.Rdp : ServerKind.Vnc;
+    ServerKind SelectedKind => KindBox.SelectedIndex switch { 1 => ServerKind.Rdp, 2 => ServerKind.Ssh, _ => ServerKind.Vnc };
     ServerKind _shownKind = ServerKind.Vnc;
 
     void KindBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -78,10 +84,33 @@ public partial class ServerDialog : Window
     void ApplyKind()
     {
         _shownKind = SelectedKind;
-        bool rdp = _shownKind == ServerKind.Rdp;
-        EncodingLabel.Visibility = EncodingBox.Visibility = rdp ? Visibility.Collapsed : Visibility.Visible;
+        bool rdp = _shownKind == ServerKind.Rdp, ssh = _shownKind == ServerKind.Ssh, vnc = !rdp && !ssh;
+        EncodingLabel.Visibility = EncodingBox.Visibility = vnc ? Visibility.Visible : Visibility.Collapsed;
         RdpLabel.Visibility = RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
+        SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? "Windows 帳號，網域帳號可填「網域\\帳號」" : null;
+        ApplySshAuth();
+    }
+
+    void SshAuth_Changed(object sender, RoutedEventArgs e) => ApplySshAuth();
+
+    /// <summary>SSH 用金鑰檔時顯示金鑰路徑，並隱藏「記住密碼」。</summary>
+    void ApplySshAuth()
+    {
+        if (SshKeyPanel == null || RememberBox == null) return; // InitializeComponent 期間
+        bool key = _shownKind == ServerKind.Ssh && SshKeyRadio.IsChecked == true;
+        SshKeyPanel.Visibility = key ? Visibility.Visible : Visibility.Collapsed;
+        RememberBox.Visibility = key ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void BrowseKey_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "選擇 SSH 私鑰",
+            InitialDirectory = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"),
+        };
+        if (dlg.ShowDialog(this) == true) SshKeyBox.Text = dlg.FileName;
     }
 
     void Delete_Click(object sender, RoutedEventArgs e)

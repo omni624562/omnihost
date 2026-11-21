@@ -24,6 +24,7 @@
                       SelectionChanged="KindBox_SelectionChanged">
                 <ComboBoxItem Content="VNC（Raspberry Pi 等）"/>
                 <ComboBoxItem Content="RDP（Windows 遠端桌面）"/>
+                <ComboBoxItem Content="SSH（終端機）"/>
             </ComboBox>
             <TextBlock Grid.Row="1" Text="名稱"/>
             <TextBox x:Name="NameBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,10" ToolTip="留白則顯示主機位址"/>
@@ -46,6 +47,18 @@
                 <CheckBox x:Name="RdpFollowBox" Content="解析度跟隨分頁"/>
                 <CheckBox x:Name="RdpAudioBox" Content="遠端音效在本機播放"/>
                 <CheckBox x:Name="RdpDrivesBox" Content="分享本機磁碟（遠端可存取這台電腦的磁碟）"/>
+            </StackPanel>
+            <!-- SSH：驗證方式 -->
+            <TextBlock x:Name="SshLabel" Grid.Row="5" Text="驗證" VerticalAlignment="Top" Margin="0,2,12,10" Visibility="Collapsed"/>
+            <StackPanel x:Name="SshOptions" Grid.Row="5" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="SshPasswordRadio" Content="密碼" IsChecked="True" Margin="0,0,16,0" Checked="SshAuth_Changed"/>
+                    <RadioButton x:Name="SshKeyRadio" Content="金鑰檔" Checked="SshAuth_Changed"/>
+                </StackPanel>
+                <DockPanel x:Name="SshKeyPanel" Margin="0,6,0,0" Visibility="Collapsed">
+                    <Button Content="瀏覽…" DockPanel.Dock="Right" Margin="8,0,0,0" Click="BrowseKey_Click"/>
+                    <TextBox x:Name="SshKeyBox" ToolTip="OpenSSH 格式私鑰，例如 C:\Users\你\.ssh\id_ed25519"/>
+                </DockPanel>
             </StackPanel>
             <CheckBox x:Name="RememberBox" Grid.Row="6" Grid.Column="1" Content="記住密碼（連線成功後儲存）" Margin="0,0,0,10"/>
             <TextBlock Grid.Row="7" Text="經由"/>

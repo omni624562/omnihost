@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <Resource Include="Assets\AppIcon.ico" />
+    <!-- SSH 終端機頁面（xterm.js 5.5.0、addon-fit 0.10.0，MIT），隨程式複製，離線可用 -->
+    <Content Include="Assets\terminal\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- 開了 WinForms 會自動 using 這兩個命名空間，和 WPF 同名類別衝突；需要時寫完整名稱 -->
@@ -24,6 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
     <PackageReference Include="SSH.NET" Version="2026.0.1" />
   </ItemGroup>
 

@@ -295,7 +295,7 @@ public partial class MainWindow : Window
         string keyHost = profile.KeyHost;
         int port = profile.Port;
         string? pass = profile.RememberPassword ? CredentialStore.Load(keyHost, port) : null;
-        if (pass == null)
+        if (pass == null && !profile.UsesKeyFile) // SSH 用金鑰檔登入時不需要密碼
         {
             var dlg = new PasswordDialog($"連線到「{profile.DisplayName}」（{profile.Address}）", profile.RememberPassword) { Owner = this };
             if (dlg.ShowDialog() != true) return;
@@ -307,21 +307,36 @@ public partial class MainWindow : Window
             }
         }
 
-        // 依伺服器類型開出 VNC 或 RDP 分頁
+        // 依伺服器類型開出 VNC、RDP 或 SSH 分頁
         ISessionView view;
         Func<Task> run;
         if (profile.Kind == ServerKind.Rdp)
         {
             var rdp = new RdpView(profile, tunnel) { FollowWindowSize = () => FollowWindowSize.IsChecked == true };
             view = rdp;
-            run = () => rdp.RunAsync(pass, _tunnelManager);
+            run = () => rdp.RunAsync(pass!, _tunnelManager);
+        }
+        else if (profile.Kind == ServerKind.Ssh)
+        {
+            var ssh = new SshView(profile, tunnel)
+            {
+                VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰", label),
+                AskPassphrase = () => Dispatcher.Invoke(() =>
+                {
+                    var dlg = new PasswordDialog($"金鑰檔「{System.IO.Path.GetFileName(profile.SshKeyFile)}」需要密語",
+                                                 false, showRemember: false) { Owner = this, Title = "SSH 金鑰" };
+                    return dlg.ShowDialog() == true ? dlg.Password : null;
+                }),
+            };
+            view = ssh;
+            run = () => ssh.RunAsync(pass, _tunnelManager);
         }
         else
         {
             var vnc = new VncView(profile, tunnel) { FollowWindowSize = () => FollowWindowSize.IsChecked == true };
             vnc.RemoteClipboard += SetLocalClipboard;
             view = vnc;
-            run = () => vnc.RunAsync(pass, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
+            run = () => vnc.RunAsync(pass!, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
                 label: tunnel == null ? $"{profile.Host}:{port}" : $"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）"));
         }
         var tab = AddTab(profile.DisplayName, (FrameworkElement)view, closable: true);
@@ -335,7 +350,7 @@ public partial class MainWindow : Window
         view.LoggedIn += () =>
         {
             // 登入成功才儲存密碼，避免存到打錯的密碼
-            if (profile.RememberPassword) CredentialStore.Save(keyHost, port, profile.User, pass);
+            if (profile.RememberPassword && pass != null) CredentialStore.Save(keyHost, port, profile.User, pass);
             profile.LastConnected = DateTime.Now;
             ServerStore.Save(_servers);
             if (tunnel != null) TunnelStore.Save(_tunnels); // 可能更新了 tunnel 的「記住密碼」

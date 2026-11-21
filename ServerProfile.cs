@@ -14,7 +14,7 @@ public abstract class CardItem : System.ComponentModel.INotifyPropertyChanged
     public void Notify() => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(string.Empty));
 }
 
-public enum ServerKind { Vnc, Rdp }
+public enum ServerKind { Vnc, Rdp, Ssh }
 
 /// <summary>一台已儲存的伺服器。密碼不在這裡，存在 Windows 認證管理員（以主機:Port 為鍵）。</summary>
 public sealed class ServerProfile : CardItem
@@ -32,8 +32,13 @@ public sealed class ServerProfile : CardItem
     public bool RdpAudio { get; set; } = true;
     public bool RdpDrives { get; set; } = true;
 
-    public static int DefaultPort(ServerKind kind) => kind == ServerKind.Rdp ? 3389 : 5900;
-    [JsonIgnore] public string KindText => Kind == ServerKind.Rdp ? "RDP" : "VNC";
+    // SSH 選項：有金鑰檔就用金鑰登入，否則用密碼
+    public string SshKeyFile { get; set; } = "";
+
+    public static int DefaultPort(ServerKind kind) => kind switch { ServerKind.Rdp => 3389, ServerKind.Ssh => 22, _ => 5900 };
+    [JsonIgnore] public string KindText => Kind switch { ServerKind.Rdp => "RDP", ServerKind.Ssh => "SSH", _ => "VNC" };
+    /// <summary>SSH 用金鑰檔登入時不需要密碼。</summary>
+    [JsonIgnore] public bool UsesKeyFile => Kind == ServerKind.Ssh && SshKeyFile.Length > 0;
     public bool RememberPassword { get; set; }
     public DateTime? LastConnected { get; set; }
     /// <summary>經由哪條 SSH tunnel（null = 直接連線）；主機與 Port 從跳板的角度看。</summary>
