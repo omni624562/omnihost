@@ -100,8 +100,8 @@ public partial class RdpView : UserControl, ISessionView
             adv.RedirectDrives = Profile.RdpDrives;
             adv.EnableAutoReconnect = true;
             adv.SmartSizing = !Profile.RdpFollowSize; // 不跟隨時改為縮放顯示
-            adv.ContainerHandledFullScreen = 0;      // 全螢幕交給元件，用 Windows 原生的全螢幕與連線列
-            adv.DisplayConnectionBar = true;
+            adv.ContainerHandledFullScreen = 0;      // 全螢幕交給元件（Windows 原生全螢幕）
+            adv.DisplayConnectionBar = false;        // 不顯示連線列，用 Ctrl+Alt+Enter 進出全螢幕
             adv.HotKeyFullScreen = 0x0D;             // 全螢幕快速鍵改為 Ctrl+Alt+Enter（預設的 Break 鍵很多筆電沒有）
             rdp.SecuredSettings3.AudioRedirectionMode = Profile.RdpAudio ? 0 : 2; // 0 = 本機播放，2 = 不播放
 
@@ -223,7 +223,7 @@ public partial class RdpView : UserControl, ISessionView
 
     public void FocusScreen() => _ax?.Focus();
 
-    /// <summary>進入 Windows 原生的遠端桌面全螢幕（有原生連線列，按「還原」回到分頁）。</summary>
+    /// <summary>進入 Windows 原生的遠端桌面全螢幕（沒有連線列，按 Ctrl+Alt+Enter 回到分頁）。</summary>
     public void EnterFullScreen()
     {
         if (State != SessionState.Connected || _ax?.Ocx is not { } ocx) return;

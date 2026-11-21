@@ -478,7 +478,7 @@ public partial class MainWindow : Window
 
     void ToggleFullScreen()
     {
-        // RDP 分頁用 Windows 原生的全螢幕（有原生連線列），不走本程式的全螢幕
+        // RDP 分頁用 Windows 原生的全螢幕（無連線列，Ctrl+Alt+Enter 進出），不走本程式的全螢幕
         if (!_fullScreen && _active.View is RdpView rdp) { rdp.EnterFullScreen(); return; }
         _fullScreen = !_fullScreen;
         var chrome = WindowChrome.GetWindowChrome(this);
