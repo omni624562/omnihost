@@ -367,6 +367,7 @@ public partial class MainWindow : Window
         view.ReconnectRequested += () => { CloseTab(tab); _ = ConnectToAsync(profile, files); };
         tab.Dot!.Fill = StateBrush(view);
         SelectTab(tab);
+        RefreshServers(); // 磚顯示「連線中」
 
         await run();
     }
@@ -398,6 +399,7 @@ public partial class MainWindow : Window
             s.ViaText = s.KindText + " · " + (s.TunnelId is { } id
                 ? "經由：" + (_tunnels.FirstOrDefault(t => t.Id == id)?.DisplayName ?? "（已刪除的 tunnel）")
                 : "直接連線");
+        foreach (var s in _servers) SetTileStatus(s);
         foreach (var t in _tunnels)
         {
             int users = _tunnelManager.UsersOf(t.Id);
@@ -407,6 +409,26 @@ public partial class MainWindow : Window
         foreach (var t in _tunnels) t.Notify();
         Sync(_serverCards, _servers.Cast<object>().Append(AddServerItem.Instance).ToList());
         Sync(_tunnelCards, _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList());
+    }
+
+    /// <summary>
+    /// 依開著的分頁決定磚的狀態：已連線（綠）、連線中（琥珀）、連線中斷（紅）。
+    /// 每台伺服器只會有一個分頁，已連線時點磚是切換過去，中斷時點磚是重連。
+    /// </summary>
+    void SetTileStatus(ServerProfile s)
+    {
+        var views = _tabs.Select(t => t.View).Where(v => v?.Profile == s).Select(v => v!).ToList();
+        var live = views.Where(v => v.State == SessionState.Connected).ToList();
+        if (live.Count > 0)
+        {
+            s.TileStatus = "Connected";
+            s.TileText = s.IsSsh
+                ? "已連線（" + string.Join("、", live.Select(v => v is SftpView ? "檔案" : "終端機")) + "）"
+                : "已連線 · 點一下切換";
+        }
+        else if (views.Any(v => v.State == SessionState.Connecting)) (s.TileStatus, s.TileText) = ("Connecting", "連線中…");
+        else if (views.Count > 0) (s.TileStatus, s.TileText) = ("Ended", "連線中斷 · 點一下重連");
+        else (s.TileStatus, s.TileText) = ("", "");
     }
 
     readonly System.Collections.ObjectModel.ObservableCollection<object> _serverCards = [];

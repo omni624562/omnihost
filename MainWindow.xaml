@@ -23,19 +23,19 @@
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
             <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,18,10,12"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Top"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}"/>
@@ -91,6 +91,10 @@
         <SolidColorBrush x:Key="SshBack" Color="#7F77DD" Opacity="0.15"/>
         <SolidColorBrush x:Key="TunnelBrush" Color="#BA7517"/>
         <SolidColorBrush x:Key="TunnelBack" Color="#BA7517" Opacity="0.15"/>
+        <!-- 磚的連線狀態：已連線綠、連線中琥珀、中斷紅（中間色，淺色深色主題都看得清楚） -->
+        <SolidColorBrush x:Key="StateOk" Color="#1D9E75"/>
+        <SolidColorBrush x:Key="StateBusy" Color="#BA7517"/>
+        <SolidColorBrush x:Key="StateError" Color="#E24B4A"/>
 
         <!-- 伺服器磚的選單（右鍵或「⋯」） -->
         <ContextMenu x:Key="ServerMenu" x:Shared="False">
@@ -124,15 +128,34 @@
                         </Border>
                         <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,0"
                                    TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding ViaText}" FontSize="12" Margin="0,2,0,0" TextAlignment="Center"
+                        <TextBlock x:Name="Sub" Text="{Binding SubText}" FontSize="12" Margin="0,2,0,0" TextAlignment="Center"
                                    TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
                 </Button>
+                <!-- 連線狀態亮點（有分頁時才顯示） -->
+                <Ellipse x:Name="StateDot" Width="9" Height="9" Margin="10,10,0,0" HorizontalAlignment="Left"
+                         VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed"/>
                 <Button Style="{StaticResource TileMore}" Content="&#xE712;" Click="TileMore_Click"
                         AutomationProperties.Name="{Binding DisplayName, StringFormat=更多 {0}}"/>
             </Grid>
             <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Kind}" Value="Rdp">
+                <DataTrigger Binding="{Binding TileStatus}" Value="Connecting">
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{StaticResource StateBusy}"/>
+                    <Setter TargetName="Sub" Property="Foreground" Value="{StaticResource StateBusy}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TileStatus}" Value="Connected">
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{StaticResource StateOk}"/>
+                    <Setter TargetName="Sub" Property="Foreground" Value="{StaticResource StateOk}"/>
+                    <Setter TargetName="Tile" Property="BorderBrush" Value="{StaticResource StateOk}"/>
+                    <Setter TargetName="Tile" Property="BorderThickness" Value="1.5"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TileStatus}" Value="Ended">
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{StaticResource StateError}"/>
+                    <Setter TargetName="Sub" Property="Foreground" Value="{StaticResource StateError}"/>
+                </DataTrigger>                <DataTrigger Binding="{Binding Kind}" Value="Rdp">
                     <Setter TargetName="Glyph" Property="Text" Value="&#xE977;"/>
                     <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource RdpBrush}"/>
                     <Setter TargetName="IconBack" Property="Background" Value="{StaticResource RdpBack}"/>

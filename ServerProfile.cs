@@ -49,6 +49,12 @@ public sealed class ServerProfile : CardItem
     /// <summary>卡片上顯示的「經由」文字，由主視窗依 tunnel 名稱填入。</summary>
     [JsonIgnore] public string ViaText { get; set; } = "直接連線";
 
+    /// <summary>磚上的連線狀態（""、Connecting、Connected、Ended），由主視窗依開著的分頁填入。</summary>
+    [JsonIgnore] public string TileStatus { get; set; } = "";
+    /// <summary>有分頁時磚上顯示的狀態文字（取代「經由」那一行）。</summary>
+    [JsonIgnore] public string TileText { get; set; } = "";
+    [JsonIgnore] public string SubText => TileText.Length > 0 ? TileText : ViaText;
+
     /// <summary>
     /// 認證管理員與 known_hosts 用的主機鍵。經由 tunnel 時主機常是 localhost，
     /// 加上 tunnel 識別碼，避免不同跳板後面的伺服器互相衝突。
