@@ -9,7 +9,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Shell;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 public partial class MainWindow : Window
 {

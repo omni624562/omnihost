@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>輸入一個名稱（例如新資料夾），不可空白或含路徑分隔符號。</summary>
 public partial class NameDialog : Window

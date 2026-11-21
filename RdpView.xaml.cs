@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>
 /// 一個 RDP 連線分頁：內嵌 Windows 內建的遠端桌面元件（mstscax.dll，MsRdpClient9NotSafeForScripting），

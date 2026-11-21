@@ -1,4 +1,4 @@
-namespace VncPiViewer;
+namespace RemoteHub;
 
 public enum SessionState { Connecting, Connected, Ended }
 

@@ -1,4 +1,4 @@
-<Window x:Class="VncPiViewer.NameDialog"
+<Window x:Class="RemoteHub.NameDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="名稱" Width="360" SizeToContent="Height" ResizeMode="NoResize"

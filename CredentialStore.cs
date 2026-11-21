@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>以 Windows 認證管理員（一般認證）儲存密碼，可在「控制台 → 認證管理員」查看或刪除。</summary>
 static class CredentialStore
@@ -38,19 +38,30 @@ static class CredentialStore
     static extern void CredFree(IntPtr buffer);
 
     static string Target(string host, int port) => $"{AppPaths.CredentialPrefix}:{host}:{port}";
+    static string LegacyTarget(string host, int port) => $"{AppPaths.LegacyCredentialPrefix}:{host}:{port}";
 
     public static string? Load(string host, int port)
     {
-        if (!CredRead(Target(host, port), CredTypeGeneric, 0, out IntPtr p)) return null;
+        if (Read(Target(host, port)) is { } found) return found.password;
+        // 改名前存的密碼：搬到新名稱並刪掉舊項目（避免使用者取消「記住」後舊密碼又被讀回來）
+        if (Read(LegacyTarget(host, port)) is not { } old) return null;
+        if (Save(host, port, old.user, old.password)) CredDelete(LegacyTarget(host, port), CredTypeGeneric, 0);
+        return old.password;
+    }
+
+    static (string user, string password)? Read(string target)
+    {
+        if (!CredRead(target, CredTypeGeneric, 0, out IntPtr p)) return null;
         try
         {
             var c = Marshal.PtrToStructure<Credential>(p);
-            return c.CredentialBlob == IntPtr.Zero ? "" : Marshal.PtrToStringUni(c.CredentialBlob, (int)c.CredentialBlobSize / 2);
+            string pw = c.CredentialBlob == IntPtr.Zero ? "" : Marshal.PtrToStringUni(c.CredentialBlob, (int)c.CredentialBlobSize / 2);
+            return (c.UserName ?? "", pw);
         }
         finally { CredFree(p); }
     }
 
-    public static void Save(string host, int port, string user, string password)
+    public static bool Save(string host, int port, string user, string password)
     {
         IntPtr blob = Marshal.StringToCoTaskMemUni(password);
         try
@@ -64,10 +75,14 @@ static class CredentialStore
                 CredentialBlobSize = (uint)password.Length * 2,
                 Persist = CredPersistLocalMachine,
             };
-            CredWrite(ref c, 0);
+            return CredWrite(ref c, 0);
         }
         finally { Marshal.ZeroFreeCoTaskMemUnicode(blob); }
     }
 
-    public static void Delete(string host, int port) => CredDelete(Target(host, port), CredTypeGeneric, 0);
+    public static void Delete(string host, int port)
+    {
+        CredDelete(Target(host, port), CredTypeGeneric, 0);
+        CredDelete(LegacyTarget(host, port), CredTypeGeneric, 0);
+    }
 }

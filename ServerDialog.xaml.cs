@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>新增或編輯一台伺服器。按「刪除」時 Deleted = true。</summary>
 public partial class ServerDialog : Window

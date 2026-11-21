@@ -2,7 +2,7 @@ using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>新增或編輯一條 SSH tunnel（跳板）。按「刪除」時 Deleted = true。</summary>
 public partial class TunnelDialog : Window

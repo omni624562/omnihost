@@ -2,7 +2,7 @@ using System.IO;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>SSH 終端機與 SFTP 共用的登入：驗證方式、主機金鑰確認、錯誤訊息。</summary>
 static class SshLogin

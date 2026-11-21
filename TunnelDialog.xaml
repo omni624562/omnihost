@@ -1,4 +1,4 @@
-<Window x:Class="VncPiViewer.TunnelDialog"
+<Window x:Class="RemoteHub.TunnelDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SSH tunnel" Width="460" SizeToContent="Height" ResizeMode="NoResize"

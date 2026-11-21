@@ -2,7 +2,7 @@
 using System.Data;
 using System.Windows;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>
 /// Interaction logic for App.xaml

@@ -1,17 +1,18 @@
 using System.IO;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>
-/// 設定檔存放位置：預設 %APPDATA%\VncPiViewer。
-/// 設定環境變數 VNCPIVIEWER_DATA 可改到其他資料夾（自動化測試用，避免碰到使用者的真實設定）。
+/// 設定檔存放位置：預設 %APPDATA%\RemoteHub。
+/// 設定環境變數 REMOTEHUB_DATA 可改到其他資料夾（自動化測試用，避免碰到使用者的真實設定）。
+/// 舊名稱 VNC Pi Viewer 的設定（%APPDATA%\VncPiViewer）第一次執行時會複製過來，舊資料夾保留不動。
 /// </summary>
 static class AppPaths
 {
-    public static readonly string DataDir =
-        Environment.GetEnvironmentVariable("VNCPIVIEWER_DATA") is { Length: > 0 } dir
-            ? dir
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VncPiViewer");
+    static readonly string? Override =
+        Environment.GetEnvironmentVariable("REMOTEHUB_DATA") is { Length: > 0 } d ? d : null;
+
+    public static readonly string DataDir = Override ?? DefaultDataDir();
 
     public static string File(string name) => Path.Combine(DataDir, name);
 
@@ -19,9 +20,34 @@ static class AppPaths
     /// 認證管理員的項目前綴。改用其他資料夾時加上該資料夾的雜湊，
     /// 測試建立或刪除的密碼不會碰到使用者真正存的密碼。
     /// </summary>
-    public static readonly string CredentialPrefix =
-        Environment.GetEnvironmentVariable("VNCPIVIEWER_DATA") is { Length: > 0 } dir
-            ? "VncPiViewer-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                  System.Text.Encoding.UTF8.GetBytes(dir.ToLowerInvariant())))[..8]
-            : "VncPiViewer";
+    public static readonly string CredentialPrefix = Prefix("RemoteHub");
+
+    /// <summary>改名前的前綴；讀不到新項目時改讀舊項目並搬過來。</summary>
+    public static readonly string LegacyCredentialPrefix = Prefix("VncPiViewer");
+
+    static string Prefix(string name) =>
+        Override == null ? name
+            : name + "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                  System.Text.Encoding.UTF8.GetBytes(Override.ToLowerInvariant())))[..8];
+
+    static string DefaultDataDir()
+    {
+        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string dir = Path.Combine(appData, "RemoteHub");
+        MigrateDir(Path.Combine(appData, "VncPiViewer"), dir);
+        return dir;
+    }
+
+    /// <summary>新資料夾還不存在、舊資料夾存在時，複製舊的設定檔（伺服器、tunnel、主機金鑰、設定）。</summary>
+    static void MigrateDir(string oldDir, string newDir)
+    {
+        if (Directory.Exists(newDir) || !Directory.Exists(oldDir)) return;
+        try
+        {
+            Directory.CreateDirectory(newDir);
+            foreach (var f in Directory.EnumerateFiles(oldDir)) // 只複製設定檔；WebView2 快取會自動重建
+                System.IO.File.Copy(f, Path.Combine(newDir, Path.GetFileName(f)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
 }

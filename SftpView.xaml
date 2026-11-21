@@ -1,4 +1,4 @@
-<UserControl x:Class="VncPiViewer.SftpView"
+<UserControl x:Class="RemoteHub.SftpView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>

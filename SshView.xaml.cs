@@ -8,7 +8,7 @@ using Microsoft.Web.WebView2.Core;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>
 /// 一個 SSH 終端機分頁：WebView2 顯示 xterm.js（隨程式附帶，離線可用），SSH.NET 開互動式 shell，
@@ -121,10 +121,10 @@ public partial class SshView : UserControl, ISessionView
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.IsZoomControlEnabled = false;
-        core.SetVirtualHostNameToFolderMapping("vncpiviewer.terminal",
+        core.SetVirtualHostNameToFolderMapping("remotehub.terminal",
             Path.Combine(AppContext.BaseDirectory, "Assets", "terminal"), CoreWebView2HostResourceAccessKind.Deny);
         core.WebMessageReceived += OnWebMessage;
-        core.Navigate("https://vncpiviewer.terminal/terminal.html");
+        core.Navigate("https://remotehub.terminal/terminal.html");
         return await _ready.Task;
     }
 

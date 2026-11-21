@@ -10,7 +10,7 @@ using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace VncPiViewer;
+namespace RemoteHub;
 
 /// <summary>
 /// 最精簡的 RFB 3.8 client：VeNCrypt X509Plain（TLS + 帳密）登入、Raw 編碼、滑鼠鍵盤輸入。

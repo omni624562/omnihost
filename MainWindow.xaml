@@ -1,8 +1,8 @@
-<Window x:Class="VncPiViewer.MainWindow"
+<Window x:Class="RemoteHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:VncPiViewer"
-        Title="VNC Pi Viewer" Height="800" Width="1200" Icon="Assets/AppIcon.ico"
+        xmlns:local="clr-namespace:RemoteHub"
+        Title="Remote Hub" Height="800" Width="1200" Icon="Assets/AppIcon.ico"
         PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp"
         Closing="Window_Closing" StateChanged="Window_StateChanged">
     <!-- 自訂標題列：分頁放在標題列裡；CaptionHeight 範圍可拖曳，互動元件需設 IsHitTestVisibleInChrome -->
