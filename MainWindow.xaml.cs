@@ -48,7 +48,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗。伺服器清單另存 servers.json
+        // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗、視窗位置大小（可省略）。伺服器清單另存 servers.json
         // 舊格式（主機、Port、帳號、同步剪貼簿、編碼、記住密碼、解析度跟隨）會轉成第一台伺服器
         _servers = ServerStore.Load();
         _tunnels = TunnelStore.Load();
@@ -65,6 +65,7 @@ public partial class MainWindow : Window
             {
                 ClipboardSync.IsChecked = s[1] == "1";
                 FollowWindowSize.IsChecked = s[2] == "1";
+                if (s.Length >= 4) RestorePlacement(s[3]);
             }
             else if (s.Length >= 4)
             {
@@ -102,9 +103,38 @@ public partial class MainWindow : Window
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllLines(SettingsPath,
-                ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0"]);
+                ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0", SavePlacement()]);
         }
         catch (IOException) { }
+    }
+
+    /// <summary>視窗位置大小存成「左,上,寬,高,是否最大化」；全螢幕時存進入全螢幕前的狀態。</summary>
+    string SavePlacement()
+    {
+        var r = WindowState == WindowState.Normal && !_fullScreen ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+        bool max = _fullScreen ? _stateBeforeFullScreen == WindowState.Maximized : WindowState == WindowState.Maximized;
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        return string.Join(",", ((double[])[r.Left, r.Top, r.Width, r.Height]).Select(v => Math.Round(v).ToString(c))) + (max ? ",1" : ",0");
+    }
+
+    /// <summary>還原上次的位置大小；位置不在任何螢幕上（例如螢幕拔掉了）就用預設位置。</summary>
+    void RestorePlacement(string line)
+    {
+        var f = line.Split(',');
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        if (f.Length != 5 || !f.Take(4).All(x => double.TryParse(x, System.Globalization.NumberStyles.Float, c, out _))) return;
+        double[] v = f.Take(4).Select(x => double.Parse(x, c)).ToArray();
+        var r = new Rect(v[0], v[1], Math.Max(v[2], 480), Math.Max(v[3], 320)); // 太小的數值當成異常
+        // 標題列至少要有一段落在螢幕範圍內，才拖得到
+        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+                              SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        var title = new Rect(r.Left + 40, r.Top, Math.Max(r.Width - 180, 1), 32);
+        title.Intersect(screen);
+        if (title.IsEmpty || title.Width < 100 || title.Height < 20) return;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        (Left, Top, Width, Height) = (r.Left, r.Top, r.Width, r.Height);
+        // 視窗建立並放到該位置後才最大化，才會在原本那個螢幕上最大化（先設定會跑到主螢幕）
+        if (f[4] == "1") SourceInitialized += (_, _) => WindowState = WindowState.Maximized;
     }
 
     // ── 分頁 ─────────────────────────────────────────────
