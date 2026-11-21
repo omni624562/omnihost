@@ -34,6 +34,8 @@ public partial class MainWindow : Window
         public required FrameworkElement Content;
         public ISessionView? View;
         public required Button Select;
+        /// <summary>作用中分頁底下的一條線。</summary>
+        public required FrameworkElement Underline;
     }
 
     readonly List<Tab> _tabs = [];
@@ -108,7 +110,9 @@ public partial class MainWindow : Window
     IEnumerable<ISessionView> Views => _tabs.Where(t => t.View != null).Select(t => t.View!);
 
     /// <param name="iconOnly">只顯示圖示（首頁），名稱放在提示裡。</param>
-    Tab AddTab(string title, FrameworkElement content, bool closable, string? icon = null, bool iconOnly = false)
+    /// <param name="kind">連線分頁的類型圖示與顏色（同首頁磚），右下角小點顯示連線狀態。</param>
+    Tab AddTab(string title, FrameworkElement content, bool closable, string? icon = null, bool iconOnly = false,
+               (string glyph, string brushKey)? kind = null)
     {
         var titleText = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 180,
                                         TextTrimming = TextTrimming.CharacterEllipsis };
@@ -120,8 +124,16 @@ public partial class MainWindow : Window
                                              Margin = new Thickness(0, 0, iconOnly ? 0 : 8, 0) });
         else
         {
-            dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(dot);
+            var badge = new Grid { Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            if (kind is { } k)
+                badge.Children.Add(new TextBlock { Text = k.glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                                                   FontSize = 15, Foreground = (Brush)FindResource(k.brushKey),
+                                                   Margin = new Thickness(0, 0, 3, 2) });
+            dot = kind == null
+                ? new Ellipse { Width = 8, Height = 8 }
+                : new Ellipse { Width = 7, Height = 7, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+            badge.Children.Add(dot);
+            row.Children.Add(badge);
         }
         if (!iconOnly) row.Children.Add(titleText);
 
@@ -135,16 +147,27 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(select, "分頁 " + title);
         var headerRow = new StackPanel { Orientation = Orientation.Horizontal };
         headerRow.Children.Add(select);
+        // 作用中分頁底下的藍線（與程式圖示同色），讓目前在哪個分頁一目了然
+        var underline = new Border
+        {
+            Height = 2, CornerRadius = new CornerRadius(1), Margin = new Thickness(8, 0, 8, 1),
+            VerticalAlignment = VerticalAlignment.Bottom, Background = TabUnderline, Visibility = Visibility.Hidden,
+            IsHitTestVisible = false,
+        };
+        var headerGrid = new Grid();
+        headerGrid.Children.Add(headerRow);
+        headerGrid.Children.Add(underline);
         var header = new Border
         {
             Margin = new Thickness(0, 0, 2, 0),
             CornerRadius = new CornerRadius(6),
             BorderThickness = new Thickness(1),
-            Child = headerRow,
+            Child = headerGrid,
             VerticalAlignment = VerticalAlignment.Center,
         };
 
-        var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView, Select = select };
+        var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView,
+                            Select = select, Underline = underline };
         select.Click += (_, _) => SelectTab(tab);
         if (closable)
         {
@@ -176,6 +199,7 @@ public partial class MainWindow : Window
             t.Header.SetResourceReference(Border.BackgroundProperty, on ? "CardBackgroundFillColorDefaultBrush" : "SubtleFillColorTransparentBrush");
             t.Header.SetResourceReference(Border.BorderBrushProperty, on ? "CardStrokeColorDefaultBrush" : "SubtleFillColorTransparentBrush");
             t.Title.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+            t.Underline.Visibility = on ? Visibility.Visible : Visibility.Hidden;
         }
         UpdateToolbar();
         tab.View?.FocusScreen();
@@ -195,6 +219,7 @@ public partial class MainWindow : Window
     }
 
     static readonly Brush DotOk = new SolidColorBrush(Color.FromRgb(0x1D, 0x9E, 0x75));
+    static readonly Brush TabUnderline = new SolidColorBrush(Color.FromRgb(0x37, 0x8A, 0xDD));
 
     static Brush StateBrush(ISessionView v) => v.State switch
     {
@@ -347,7 +372,7 @@ public partial class MainWindow : Window
             run = () => vnc.RunAsync(pass!, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
                 label: tunnel == null ? $"{profile.Host}:{port}" : $"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）"));
         }
-        var tab = AddTab(TabTitle(profile, files), (FrameworkElement)view, closable: true);
+        var tab = AddTab(TabTitle(profile, files), (FrameworkElement)view, closable: true, kind: TabKind(profile, files));
         view.Changed += () =>
         {
             tab.Dot!.Fill = StateBrush(view);
@@ -500,6 +525,14 @@ public partial class MainWindow : Window
         RefreshServers();
         foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Title.Text = TabTitle(p, t.View is SftpView); // 開著的分頁跟著改名
     }
+
+    /// <summary>分頁的類型圖示與顏色：與首頁磚相同；SFTP 檔案分頁用資料夾圖示。</summary>
+    static (string glyph, string brushKey) TabKind(ServerProfile p, bool files) => p.Kind switch
+    {
+        ServerKind.Ssh => (files ? "" : "", "SshBrush"),
+        ServerKind.Rdp => ("", "RdpBrush"),
+        _ => ("", "VncBrush"),
+    };
 
     static string TabTitle(ServerProfile p, bool files) => files ? $"{p.DisplayName}（檔案）" : p.DisplayName;
 
