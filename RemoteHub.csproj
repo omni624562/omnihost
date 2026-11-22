@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\AppIcon.ico" />
-    <!-- SSH 終端機頁面（xterm.js 5.5.0、addon-fit 0.10.0，MIT），隨程式複製，離線可用 -->
+    <!-- SSH 終端機頁面（xterm.js 5.5.0、addon-fit 0.10.0、addon-web-links 0.11.0，MIT），隨程式複製，離線可用 -->
     <Content Include="Assets\terminal\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

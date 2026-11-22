@@ -124,6 +124,7 @@ public partial class SshView : UserControl, ISessionView
         core.SetVirtualHostNameToFolderMapping("remotehub.terminal",
             Path.Combine(AppContext.BaseDirectory, "Assets", "terminal"), CoreWebView2HostResourceAccessKind.Deny);
         core.WebMessageReceived += OnWebMessage;
+        core.NewWindowRequested += (_, e) => e.Handled = true; // 頁面不開新視窗，網址一律由 OpenUrl 處理
         core.Navigate("https://remotehub.terminal/terminal.html");
         return await _ready.Task;
     }
@@ -154,7 +155,18 @@ public partial class SshView : UserControl, ISessionView
                 try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); } catch (ExternalException) { }
                 Send(text?.Replace("\r\n", "\r").Replace('\n', '\r')); // 終端機的換行是 CR
                 break;
+            case "openUrl":
+                OpenUrl(m.GetProperty("url").GetString());
+                break;
         }
+    }
+
+    /// <summary>終端機裡 Ctrl＋點一下的網址：只開 http／https，交給預設瀏覽器（遠端輸出不能叫本機執行其他東西）。</summary>
+    static void OpenUrl(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
     void Send(string? text)

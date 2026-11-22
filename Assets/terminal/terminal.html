@@ -15,6 +15,7 @@
 <div id="term"></div>
 <script src="xterm.js"></script>
 <script src="addon-fit.js"></script>
+<script src="addon-web-links.js"></script>
 <script>
   // 與主程式的溝通：postMessage 送出輸入／大小／複製貼上，主程式送來 output 寫進終端機
   const post = m => window.chrome.webview.postMessage(m);
@@ -35,7 +36,14 @@
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
-  term.open(document.getElementById('term'));
+  // 網址：Ctrl＋點一下用預設瀏覽器開啟（只接受 http／https，由主程式再檢查一次）
+  const termEl = document.getElementById('term');
+  term.loadAddon(new WebLinksAddon.WebLinksAddon(
+    (e, uri) => { if (e.ctrlKey) post({ type: 'openUrl', url: uri }); },
+    {
+      hover: (e, text) => { termEl.title = 'Ctrl＋點一下開啟：' + text; },
+      leave: () => { termEl.title = ''; }
+    }));  term.open(document.getElementById('term'));
   fit.fit();
 
   term.onData(d => post({ type: 'input', data: d }));
