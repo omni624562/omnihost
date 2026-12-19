@@ -55,7 +55,12 @@ public sealed class ServerProfile : CardItem
     [JsonIgnore] public string TileStatus { get; set; } = "";
     /// <summary>有分頁時磚上顯示的狀態文字（取代「經由」那一行）。</summary>
     [JsonIgnore] public string TileText { get; set; } = "";
-    [JsonIgnore] public string SubText => TileText.Length > 0 ? TileText : ViaText;
+    /// <summary>主機在不在線（null = 還沒檢查或經由 tunnel 不檢查），由主視窗定期填入。</summary>
+    [JsonIgnore] public bool? Online { get; set; }
+    /// <summary>磚上在線小點：""（不顯示）、Online、Offline；有連線狀態文字時不顯示。</summary>
+    [JsonIgnore] public string OnlineState => TileText.Length > 0 || Online is null ? "" : Online == true ? "Online" : "Offline";
+    [JsonIgnore] public string SubText =>
+        TileText.Length > 0 ? TileText : Online is { } on ? (on ? "在線 · " : "離線 · ") + KindText : ViaText;
 
     /// <summary>
     /// 認證管理員與 known_hosts 用的主機鍵。經由 tunnel 時主機常是 localhost，

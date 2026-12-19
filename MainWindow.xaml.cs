@@ -94,6 +94,55 @@ public partial class MainWindow : Window
         _active = _home;
         SelectTab(_home);
         RefreshServers();
+
+        _onlineTimer.Tick += (_, _) => _ = CheckOnlineAsync();
+        _onlineTimer.Start();
+        _ = CheckOnlineAsync();
+    }
+
+    // ── 磚上的在線狀態 ─────────────────────────────
+
+    readonly System.Windows.Threading.DispatcherTimer _onlineTimer = new() { Interval = TimeSpan.FromSeconds(20) };
+    bool _checkingOnline;
+
+    /// <summary>
+    /// 檢查直接連線的伺服器在不在線：先 ping，沒回應（例如 Windows 預設擋 ping）再試連接埠。
+    /// 能 ping 就不碰連接埠，避免在 SSH 伺服器的登入紀錄留下大量連線（也避免被 fail2ban 誤判）。
+    /// 經由 tunnel 的伺服器不檢查。
+    /// </summary>
+    async Task CheckOnlineAsync()
+    {
+        if (_checkingOnline) return;
+        _checkingOnline = true;
+        try
+        {
+            var targets = _servers.Where(s => s.TunnelId == null && s.Host.Length > 0).ToList();
+            var results = await Task.WhenAll(targets.Select(s => IsOnlineAsync(s.Host, s.Port)));
+            bool changed = false;
+            foreach (var (s, isOnline) in targets.Zip(results))
+                if (s.Online != isOnline) { s.Online = isOnline; changed = true; }
+            foreach (var s in _servers.Where(s => s.TunnelId != null && s.Online != null)) { s.Online = null; changed = true; }
+            if (changed) RefreshServers();
+        }
+        finally { _checkingOnline = false; }
+    }
+
+    static async Task<bool> IsOnlineAsync(string host, int port)
+    {
+        try
+        {
+            using var ping = new System.Net.NetworkInformation.Ping();
+            if ((await ping.SendPingAsync(host, 1500)).Status == System.Net.NetworkInformation.IPStatus.Success) return true;
+        }
+        catch (System.Net.NetworkInformation.PingException) { } // 名稱查不到等
+        try
+        {
+            using var cts = new CancellationTokenSource(2500);
+            using var tcp = new System.Net.Sockets.TcpClient();
+            await tcp.ConnectAsync(host, port, cts.Token);
+            return true;
+        }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or OperationCanceledException) { return false; }
     }
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -562,6 +611,7 @@ public partial class MainWindow : Window
         _servers.Add(dlg.Profile);
         ServerStore.Save(_servers);
         RefreshServers();
+        _ = CheckOnlineAsync();
     }
 
     void ServerEdit_Click(object sender, RoutedEventArgs e)
@@ -571,7 +621,9 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() != true) return;
         if (dlg.Deleted) _servers.Remove(p);
         ServerStore.Save(_servers);
+        p.Online = null; // 主機可能改了，重新檢查
         RefreshServers();
+        _ = CheckOnlineAsync();
         foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Title.Text = TabTitle(p, t.View is SftpView, t.Number); // 開著的分頁跟著改名
     }
 

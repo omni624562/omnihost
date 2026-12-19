@@ -131,8 +131,13 @@
                         </Border>
                         <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,0"
                                    TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="Sub" Text="{Binding SubText}" FontSize="12" Margin="0,2,0,0" TextAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
+                            <!-- 在線小點（O2）：綠 = 在線、灰 = 離線 -->
+                            <Ellipse x:Name="OnlineDot" Width="7" Height="7" Margin="0,1,5,0" VerticalAlignment="Center"
+                                     Visibility="Collapsed"/>
+                            <TextBlock x:Name="Sub" Text="{Binding SubText}" FontSize="12" MaxWidth="148"
+                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
                     </StackPanel>
                 </Button>
                 <!-- 連線狀態亮點（有分頁時才顯示） -->
@@ -158,7 +163,16 @@
                     <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="StateDot" Property="Fill" Value="{StaticResource StateError}"/>
                     <Setter TargetName="Sub" Property="Foreground" Value="{StaticResource StateError}"/>
-                </DataTrigger>                <DataTrigger Binding="{Binding Kind}" Value="Rdp">
+                </DataTrigger>
+                <DataTrigger Binding="{Binding OnlineState}" Value="Online">
+                    <Setter TargetName="OnlineDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="OnlineDot" Property="Fill" Value="{StaticResource StateOk}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding OnlineState}" Value="Offline">
+                    <Setter TargetName="OnlineDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="OnlineDot" Property="Fill" Value="{DynamicResource TextFillColorTertiaryBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Rdp">
                     <Setter TargetName="Glyph" Property="Text" Value="&#xE977;"/>
                     <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource RdpBrush}"/>
                     <Setter TargetName="IconBack" Property="Background" Value="{StaticResource RdpBack}"/>
