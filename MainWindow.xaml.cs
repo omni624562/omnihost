@@ -68,6 +68,7 @@ public partial class MainWindow : Window
                 if (s.Length >= 5) savedSort = s[4];
                 if (s.Length >= 6) RestoreHandlePosition(s[5]);
                 if (s.Length >= 7) _collapsedGroups.UnionWith(s[6].Split('\t', StringSplitOptions.RemoveEmptyEntries));
+                if (s.Length >= 8) RequireHello.IsChecked = s[7] == "1";
             }
             else if (s.Length >= 4)
             {
@@ -110,6 +111,13 @@ public partial class MainWindow : Window
             Activate();
             ConnectById(id);
         }));
+
+        // 啟動時用 Windows Hello 解鎖：先蓋住首頁，視窗顯示後跳出驗證
+        if (RequireHello.IsChecked)
+        {
+            Lock();
+            ContentRendered += (_, _) => _ = UnlockAsync();
+        }
 
         _onlineTimer.Tick += (_, _) => _ = CheckOnlineAsync();
         _onlineTimer.Start();
@@ -172,13 +180,18 @@ public partial class MainWindow : Window
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         foreach (var t in _tabs) t.View?.Close();
+        SaveSettings();
+    }
+
+    void SaveSettings()
+    {
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllLines(SettingsPath,
                 ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0", SavePlacement(), _sort,
                  string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###}", _handlePos.X, _handlePos.Y),
-                 string.Join("\t", _collapsedGroups)]);
+                 string.Join("\t", _collapsedGroups), RequireHello.IsChecked ? "1" : "0"]);
         }
         catch (IOException) { }
     }
@@ -1247,8 +1260,87 @@ public partial class MainWindow : Window
     /// <summary>工作列跳躍清單點選的伺服器（找不到就不做事，例如已刪除）。</summary>
     public void ConnectById(Guid id)
     {
+        if (_locked) { _pendingConnect = id; return; } // 解鎖後再連
         if (_servers.FirstOrDefault(s => s.Id == id) is { } p) ConnectServer(p);
     }
+
+    // ── 啟動時用 Windows Hello 解鎖 ───────────────────────
+
+    bool _locked;
+    Guid? _pendingConnect; // 鎖定時從工作列跳躍清單要求的連線，解鎖後再連
+
+    void Lock()
+    {
+        _locked = true;
+        LockScreen.Visibility = Visibility.Visible;
+        HomePage.IsEnabled = SettingsButton.IsEnabled = false; // 鎖定時不能操作首頁，也不能從設定關掉解鎖
+    }
+
+    void Unlock_Click(object sender, RoutedEventArgs e) => _ = UnlockAsync();
+
+    async Task UnlockAsync()
+    {
+        if (!_locked || !UnlockButton.IsEnabled) return;
+        UnlockButton.IsEnabled = false;
+        LockText.Text = "請在 Windows 安全性視窗完成驗證";
+        int result = await VerifyHelloAsync("解鎖 Remote Hub");
+        UnlockButton.IsEnabled = true;
+        if (result != WindowsHello.Verified)
+        {
+            LockText.Text = HelloResultText(result) + "\n按「解鎖」再試一次。";
+            return;
+        }
+        _locked = false;
+        LockScreen.Visibility = Visibility.Collapsed;
+        HomePage.IsEnabled = SettingsButton.IsEnabled = true;
+        if (_pendingConnect is { } id) { _pendingConnect = null; ConnectById(id); }
+    }
+
+    /// <summary>設定選單的開關：打開或關閉都要先通過 Windows Hello 驗證，通過後立刻存檔。</summary>
+    async void RequireHello_Click(object sender, RoutedEventArgs e)
+    {
+        bool want = RequireHello.IsChecked;
+        RequireHello.IsChecked = !want; // 驗證通過才改
+        if (want)
+        {
+            int available;
+            try { available = await WindowsHello.CheckAvailabilityAsync(); }
+            catch (Exception) { available = -1; }
+            if (available != 0)
+            {
+                MessageBox.Show(this, HelloResultText(available), "Windows Hello", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+        int result = await VerifyHelloAsync(want ? "開啟啟動時解鎖" : "關閉啟動時解鎖");
+        if (result != WindowsHello.Verified)
+        {
+            if (result != WindowsHello.Canceled)
+                MessageBox.Show(this, HelloResultText(result), "Windows Hello", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        RequireHello.IsChecked = want;
+        SaveSettings();
+        SetStatus(want ? "下次啟動時需要用 Windows Hello 解鎖" : "已關閉啟動時解鎖", DotOk);
+    }
+
+    /// <summary>跳出 Windows Hello 驗證視窗；出錯時回傳 -1。</summary>
+    async Task<int> VerifyHelloAsync(string message)
+    {
+        try { return await WindowsHello.VerifyAsync(new System.Windows.Interop.WindowInteropHelper(this).Handle, message); }
+        catch (Exception) { return -1; } // WinRT 回傳的錯誤可能是各種例外
+    }
+
+    static string HelloResultText(int code) => code switch
+    {
+        1 => "這台電腦沒有可用的 Windows Hello 裝置。",
+        2 => "尚未設定 Windows Hello。請到「設定 → 帳戶 → 登入選項」設定 PIN、臉部或指紋。",
+        3 => "Windows Hello 已被系統原則停用。",
+        4 => "Windows Hello 裝置忙碌中，請稍後再試。",
+        5 => "驗證失敗次數過多，請稍後再試。",
+        6 => "已取消驗證。",
+        _ => "無法使用 Windows Hello 驗證。",
+    };
 
     /// <summary>點磚連線。</summary>
     void ConnectServer(ServerProfile p)

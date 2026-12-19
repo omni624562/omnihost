@@ -379,6 +379,7 @@
                             <MenuItem x:Name="ClipboardSync" Header="同步剪貼簿" IsCheckable="True" IsChecked="True"/>
                             <MenuItem x:Name="FollowWindowSize" Header="解析度跟隨視窗" IsCheckable="True" IsChecked="True"
                                       Checked="FollowWindowSize_Changed"/>
+                            <MenuItem x:Name="RequireHello" Header="啟動時用 Windows Hello 解鎖" IsCheckable="True" Click="RequireHello_Click"/>
                             <Separator/>
                             <MenuItem Header="匯出伺服器清單…" Click="ExportServers_Click"/>
                             <MenuItem Header="匯入伺服器清單…" Click="ImportServers_Click"/>
@@ -475,6 +476,19 @@
                     </Button>
                 </StackPanel>
             </ScrollViewer>
+            <!-- 啟動時用 Windows Hello 解鎖：驗證通過前蓋住首頁 -->
+            <Grid x:Name="LockScreen" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" Visibility="Collapsed">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,40">
+                    <TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="40"
+                               HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="Remote Hub 已鎖定" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                    <TextBlock x:Name="LockText" Text="請用 Windows Hello 驗證身分" HorizontalAlignment="Center" TextAlignment="Center"
+                               TextWrapping="Wrap" MaxWidth="380" Margin="0,6,0,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <Button x:Name="UnlockButton" Content="解鎖" MinWidth="120" HorizontalAlignment="Center" Margin="0,20,0,0"
+                            Style="{DynamicResource AccentButtonStyle}" Click="Unlock_Click"/>
+                </StackPanel>
+            </Grid>
             <!-- 連線分頁最大化時標題列移到這裡，點浮動小按鈕才浮出（同全螢幕列，用 Popup 才能蓋在 RDP 上面） -->
             <Popup x:Name="TitleBarPopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
                    StaysOpen="True"/>
