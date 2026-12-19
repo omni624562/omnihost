@@ -586,6 +586,22 @@ public partial class MainWindow : Window
         if (IsLoaded) RefreshServers();
     }
 
+    /// <summary>搜尋框按 Enter 連線第一台符合的伺服器，Esc 清除搜尋。</summary>
+    void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && SearchBox.Text.Trim().Length > 0 && _serverCards.OfType<ServerProfile>().FirstOrDefault() is { } first)
+        {
+            e.Handled = true;
+            SearchBox.Clear();
+            _ = ConnectToAsync(first);
+        }
+        else if (e.Key == Key.Escape && SearchBox.Text.Length > 0)
+        {
+            e.Handled = true;
+            SearchBox.Clear();
+        }
+    }
+
     /// <summary>
     /// 依開著的分頁決定磚的狀態：已連線（綠）、連線中（琥珀）、連線中斷（紅）。
     /// VNC、RDP 只會有一個分頁，已連線時點磚是切換過去；SSH 點磚是再開一個；中斷時點磚是重連。
@@ -944,6 +960,14 @@ public partial class MainWindow : Window
         if (e.Key == Key.F11) // F11 保留給本機切換全螢幕，不送到 Pi
         {
             ToggleFullScreen();
+            e.Handled = true;
+            return;
+        }
+        // 首頁 Ctrl+F 跳到搜尋框（連線分頁的 Ctrl+F 照常送到遠端）
+        if (_active == _home && e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
             e.Handled = true;
             return;
         }

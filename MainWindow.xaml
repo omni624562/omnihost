@@ -367,12 +367,13 @@
                         <TextBlock x:Name="ServerSummary" Grid.Column="1" Margin="12,3,0,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         <Grid Grid.Column="2" Width="220">
-                            <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" Padding="30,5,10,5"
+                            <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
+                                     Padding="30,5,10,5" ToolTip="Ctrl+F 搜尋，Enter 連線第一台，Esc 清除"
                                      AutomationProperties.Name="搜尋伺服器"/>
                             <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
                                        Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                            <TextBlock x:Name="SearchHint" Text="搜尋名稱或位址" Margin="31,0,0,0" VerticalAlignment="Center"
+                            <TextBlock x:Name="SearchHint" Text="搜尋名稱或位址（Ctrl+F）" Margin="31,0,0,0" VerticalAlignment="Center"
                                        IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
                         </Grid>
                     </Grid>
