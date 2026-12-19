@@ -207,15 +207,33 @@ public partial class RdpView : UserControl, ISessionView
         }
         else if (reason is not (1 or 2 or 3) && _ax?.Ocx is { } ocx)
         {
+            // 元件給的說明是英文長文，收在「詳細資訊」裡；常見的原因改用簡短中文說明
+            string? raw = null;
             try
             {
                 dynamic rdp = ocx;
-                error = (string)rdp.GetErrorDescription((uint)reason, (uint)rdp.ExtendedDisconnectReason);
+                raw = (string)rdp.GetErrorDescription((uint)reason, (uint)rdp.ExtendedDisconnectReason);
             }
             catch (Exception) { }
-            if (string.IsNullOrWhiteSpace(error)) error = $"連線中斷（代碼 {reason}）";
+            _errorDetail = string.IsNullOrWhiteSpace(raw) ? null : raw.Trim() + $"\n（代碼 {reason}）";
+            error = reason switch
+            {
+                260 or 520 => "找不到這台電腦，請確認主機名稱是否正確。",
+                264 or 516 => "連不上這台電腦。它可能還沒開機、正在開機，或沒有開啟遠端桌面。",
+                2308 => "與遠端電腦的連線中斷了（網路斷線，或遠端電腦關機、重新開機）。",
+                _ => _errorDetail == null ? $"連線中斷（代碼 {reason}）" : "遠端桌面連線中斷。",
+            };
         }
         _ended?.TrySetResult(error);
+    }
+
+    string? _errorDetail;
+
+    void DetailToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool show = OverlayDetail.Visibility != Visibility.Visible;
+        OverlayDetail.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        DetailToggle.Content = show ? "隱藏詳細資訊" : "顯示詳細資訊";
     }
 
     void UpdateDetail()
@@ -254,8 +272,13 @@ public partial class RdpView : UserControl, ISessionView
     void ShowOverlay(string title, string text)
     {
         Host.Visibility = Visibility.Collapsed; // Win32 視窗會蓋住 WPF，先藏起來
+        OverlayLook.Apply(OverlayIcon, title);
         OverlayTitle.Text = title;
         OverlayText.Text = text;
+        OverlayDetail.Text = _errorDetail ?? "";
+        OverlayDetail.Visibility = Visibility.Collapsed;
+        DetailToggle.Content = "顯示詳細資訊";
+        DetailToggle.Visibility = _errorDetail != null ? Visibility.Visible : Visibility.Collapsed;
         Overlay.Visibility = Visibility.Visible;
     }
 

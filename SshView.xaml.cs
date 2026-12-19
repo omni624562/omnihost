@@ -96,7 +96,7 @@ public partial class SshView : UserControl, ISessionView
         }
         catch (Exception ex)
         {
-            error = ex is OperationCanceledException ? null : ex.Message;
+            error = ex is OperationCanceledException ? null : OverlayLook.Friendly(ex);
         }
         finally
         {
@@ -176,7 +176,7 @@ public partial class SshView : UserControl, ISessionView
     {
         if (string.IsNullOrEmpty(text) || _shell == null) return;
         try { _shell.Write(text); _shell.Flush(); }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or SshException) { _ended?.TrySetResult(ex.Message); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or SshException) { _ended?.TrySetResult(OverlayLook.Friendly(ex)); }
     }
 
     /// <summary>背景執行緒收到遠端輸出：解成文字累積起來，排程一次送進頁面。</summary>
@@ -236,6 +236,7 @@ public partial class SshView : UserControl, ISessionView
     void ShowOverlay(string title, string text)
     {
         Web.Visibility = Visibility.Collapsed; // Win32 視窗會蓋住 WPF，先藏起來
+        OverlayLook.Apply(OverlayIcon, title);
         OverlayTitle.Text = title;
         OverlayText.Text = text;
         Overlay.Visibility = Visibility.Visible;

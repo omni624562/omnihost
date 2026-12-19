@@ -29,3 +29,35 @@ public interface ISessionView
     /// <summary>結束畫面上顯示自動重連的倒數說明。</summary>
     void ShowRetry(string text) { }
 }
+
+/// <summary>遠端畫面分頁結束畫面的狀態圖示：連線中、連線中斷（琥珀色警告）、連線已結束。</summary>
+static class OverlayLook
+{
+    static readonly System.Windows.Media.Brush Warn = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEF, 0x9F, 0x27));
+    static readonly System.Windows.Media.Brush Gray = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD0, 0xD0, 0xD0));
+    /// <summary>常見的網路錯誤改用中文說明（系統給的是英文）；其他錯誤照原文。</summary>
+    public static string Friendly(Exception ex) => ex switch
+    {
+        System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionRefused }
+            => "對方拒絕連線：伺服器上的服務可能沒有執行，或 Port 不對。",
+        System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.TimedOut }
+            => "連線逾時：這台電腦可能沒開機，或不在網路上。",
+        System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.HostNotFound or System.Net.Sockets.SocketError.NoData or System.Net.Sockets.SocketError.TryAgain }
+            => "找不到這台電腦，請確認主機名稱是否正確。",
+        System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.HostUnreachable or System.Net.Sockets.SocketError.NetworkUnreachable }
+            => "連不到這台電腦所在的網路。",
+        System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionReset or System.Net.Sockets.SocketError.ConnectionAborted }
+            => "與伺服器的連線中斷了。",
+        System.IO.EndOfStreamException => "與伺服器的連線中斷了。",
+        System.IO.IOException { InnerException: System.Net.Sockets.SocketException se } => Friendly(se),
+        _ => ex.Message,
+    };
+
+
+    public static void Apply(System.Windows.Controls.TextBlock icon, string title)
+    {
+        bool broken = title.Contains("中斷");
+        icon.Text = broken ? "\uE7BA" : title.Contains("連線中") ? "\uE895" : "\uE7E8"; // 警告、同步、電源
+        icon.Foreground = broken ? Warn : Gray;
+    }
+}

@@ -83,7 +83,7 @@ public partial class VncView : UserControl, ISessionView
         }
         catch (Exception ex)
         {
-            error = ex is OperationCanceledException ? null : ex.Message;
+            error = ex is OperationCanceledException ? null : OverlayLook.Friendly(ex);
         }
         finally
         {
@@ -120,6 +120,7 @@ public partial class VncView : UserControl, ISessionView
 
     void ShowOverlay(string title, string text, bool buttons)
     {
+        OverlayLook.Apply(OverlayIcon, title);
         OverlayTitle.Text = title;
         OverlayText.Text = text;
         OverlayButtons.Visibility = buttons ? Visibility.Visible : Visibility.Collapsed;

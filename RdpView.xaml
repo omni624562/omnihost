@@ -7,15 +7,29 @@
         <Border x:Name="ScreenHost" Background="Black" SizeChanged="ScreenHost_SizeChanged">
             <wfi:WindowsFormsHost x:Name="Host"/>
         </Border>
-        <Border x:Name="Overlay" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" Visibility="Collapsed">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
-                <TextBlock x:Name="OverlayTitle" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                <TextBlock x:Name="OverlayText" Margin="0,8,0,0" TextWrapping="Wrap" TextAlignment="Center"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                <StackPanel x:Name="OverlayButtons" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
-                    <Button Content="重新連線" MinWidth="88" Style="{DynamicResource AccentButtonStyle}" Click="Reconnect_Click"/>
-                    <Button Content="關閉分頁" MinWidth="88" Margin="8,0,0,0" Click="CloseTab_Click"/>
+        <Border x:Name="Overlay" Background="Black" Visibility="Collapsed">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
+                <Border Style="{StaticResource OverlayIconCircle}">
+                    <TextBlock x:Name="OverlayIcon" Style="{StaticResource OverlayIcon}"/>
+                </Border>
+                <TextBlock x:Name="OverlayTitle" Style="{StaticResource OverlayTitleText}"/>
+                <TextBlock x:Name="OverlayText" Style="{StaticResource OverlayBodyText}"/>
+                <StackPanel x:Name="OverlayButtons" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,24,0,0">
+                    <Button Content="重新連線" Style="{StaticResource OverlayPrimaryButton}" Click="Reconnect_Click"/>
+                    <Button Content="關閉分頁" Style="{StaticResource OverlayButton}" Margin="8,0,0,0" Click="CloseTab_Click"/>
                 </StackPanel>
+                <!-- 遠端桌面元件原文的錯誤說明（英文長文），預設收起 -->
+                <Button x:Name="DetailToggle" Content="顯示詳細資訊" HorizontalAlignment="Center" Margin="0,18,0,0"
+                        Background="Transparent" BorderThickness="0" Foreground="#8A8A8A" Cursor="Hand" Padding="6,2"
+                        Visibility="Collapsed" Click="DetailToggle_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <TextBlock x:Name="OverlayDetail" FontSize="12" Foreground="#7A7A7A" TextWrapping="Wrap" TextAlignment="Center"
+                           Margin="0,8,0,0" Visibility="Collapsed"/>
             </StackPanel>
         </Border>
     </Grid>
