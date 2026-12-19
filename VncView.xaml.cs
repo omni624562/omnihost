@@ -91,7 +91,9 @@ public partial class VncView : UserControl, ISessionView
             if (!_closing)
             {
                 State = SessionState.Ended;
-                ShowOverlay(error == null ? "連線已結束" : "連線中斷", error ?? Profile.Address, buttons: true);
+                EndedWithError = error != null;
+                _endText = error ?? Profile.Address;
+                ShowOverlay(error == null ? "連線已結束" : "連線中斷", _endText, buttons: true);
                 Changed?.Invoke();
             }
         }
@@ -123,6 +125,10 @@ public partial class VncView : UserControl, ISessionView
         OverlayButtons.Visibility = buttons ? Visibility.Visible : Visibility.Collapsed;
         Overlay.Visibility = Visibility.Visible;
     }
+
+    public bool EndedWithError { get; private set; }
+    string _endText = "";
+    public void ShowRetry(string text) => OverlayText.Text = _endText + "\n" + text;
 
     void Reconnect_Click(object sender, RoutedEventArgs e) => ReconnectRequested?.Invoke();
     void CloseTab_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();

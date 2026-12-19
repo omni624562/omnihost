@@ -23,4 +23,9 @@ public interface ISessionView
     void FocusScreen();
     /// <summary>重新依分頁大小調整遠端解析度（設定改變時呼叫）。</summary>
     void ScheduleResize();
+
+    /// <summary>連線因錯誤而結束（不是使用者或伺服器正常結束）；自動重連依此判斷。</summary>
+    bool EndedWithError => false;
+    /// <summary>結束畫面上顯示自動重連的倒數說明。</summary>
+    void ShowRetry(string text) { }
 }

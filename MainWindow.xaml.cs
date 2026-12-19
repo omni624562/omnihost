@@ -385,8 +385,10 @@ public partial class MainWindow : Window
     /// 在新分頁連線到一台伺服器。沒有記住密碼時先詢問。
     /// VNC、RDP 一台只開一個分頁，已開著就切過去；SSH 終端機與檔案分頁可以開多個（有中斷的分頁先重用）。
     /// files = true 時開 SFTP 檔案分頁（SSH 伺服器）。retry：重問密碼時顯示在密碼視窗最上面的說明。
+    /// knownPass、attempt：自動重連用（沿用上次的密碼、第幾次重試）。
     /// </summary>
-    async Task ConnectToAsync(ServerProfile profile, bool files = false, string? retry = null)
+    async Task ConnectToAsync(ServerProfile profile, bool files = false, string? retry = null,
+                              string? knownPass = null, int attempt = 0)
     {
         var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
         var ended = same.FirstOrDefault(t => t.View!.State == SessionState.Ended);
@@ -402,7 +404,7 @@ public partial class MainWindow : Window
 
         string keyHost = profile.KeyHost;
         int port = profile.Port;
-        string? pass = profile.RememberPassword ? CredentialStore.Load(keyHost, port) : null;
+        string? pass = knownPass ?? (profile.RememberPassword ? CredentialStore.Load(keyHost, port) : null);
         if (pass == null && !profile.UsesKeyFile) // SSH 用金鑰檔登入時不需要密碼
         {
             var dlg = new PasswordDialog((retry != null ? retry + "\n" : "") + $"連線到「{profile.DisplayName}」（{profile.Address}）",
@@ -465,8 +467,10 @@ public partial class MainWindow : Window
             if (_active == tab) UpdateToolbar();
             if (view.State != SessionState.Connecting) { RefreshServers(); UpdateHomeStatus(); }
         };
+        bool loggedIn = false;
         view.LoggedIn += () =>
         {
+            loggedIn = true;
             // 登入成功才儲存密碼，避免存到打錯的密碼
             if (profile.RememberPassword && pass != null) CredentialStore.Save(keyHost, port, profile.User, pass);
             profile.LastConnected = DateTime.Now;
@@ -487,6 +491,30 @@ public partial class MainWindow : Window
             CredentialStore.Delete(keyHost, port);
             await ConnectToAsync(profile, files, "帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。");
         }
+        // VNC、SSH 終端機登入過後意外中斷（或自動重連中又失敗）：自動重新連線
+        else if (view is VncView or SshView && view.EndedWithError && (loggedIn || attempt > 0) && _tabs.Contains(tab))
+            _ = AutoReconnectAsync(tab, view, profile, files, pass, loggedIn ? 1 : attempt + 1);
+    }
+
+    static readonly int[] RetryDelays = [3, 5, 10, 20, 30]; // 秒；最多重試 5 次
+
+    /// <summary>在結束畫面倒數後重新連線；使用者關掉分頁或自己按了「重新連線」就停止。</summary>
+    async Task AutoReconnectAsync(Tab tab, ISessionView view, ServerProfile profile, bool files, string? pass, int attempt)
+    {
+        if (attempt > RetryDelays.Length)
+        {
+            view.ShowRetry("自動重新連線失敗，請按「重新連線」再試");
+            return;
+        }
+        for (int s = RetryDelays[attempt - 1]; s > 0; s--)
+        {
+            if (!_tabs.Contains(tab)) return;
+            view.ShowRetry($"{s} 秒後自動重新連線（第 {attempt} 次，共 {RetryDelays.Length} 次）");
+            await Task.Delay(1000);
+        }
+        if (!_tabs.Contains(tab)) return;
+        CloseTab(tab);
+        await ConnectToAsync(profile, files, knownPass: pass, attempt: attempt);
     }
 
     // 首頁的狀態點：灰 = 未連線、琥珀 = 連線中、紅 = 錯誤、綠 = 有連線

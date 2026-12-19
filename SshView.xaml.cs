@@ -84,7 +84,8 @@ public partial class SshView : UserControl, ISessionView
 
             _shell = ssh.CreateShellStream("xterm-256color", (uint)_cols, (uint)_rows, 0, 0, 65536);
             _shell.DataReceived += (_, e) => OnOutput(e.Data);
-            _shell.Closed += (_, _) => _ended.TrySetResult(null);
+            // 使用者 exit 時 shell 關閉但 SSH 連線還在；連線本身斷了才算意外中斷（會自動重連）
+            _shell.Closed += (_, _) => _ended.TrySetResult(ssh.IsConnected ? null : "與伺服器的連線中斷了");
             _shell.ErrorOccurred += (_, e) => _ended.TrySetResult(e.Exception.Message);
 
             State = SessionState.Connected;
@@ -103,7 +104,9 @@ public partial class SshView : UserControl, ISessionView
             if (!_closing)
             {
                 State = SessionState.Ended;
-                ShowOverlay(error == null ? "連線已結束" : "連線中斷", error ?? Profile.Address);
+                EndedWithError = error != null;
+                _endText = error ?? Profile.Address;
+                ShowOverlay(error == null ? "連線已結束" : "連線中斷", _endText);
                 Changed?.Invoke();
             }
         }
@@ -237,6 +240,10 @@ public partial class SshView : UserControl, ISessionView
         OverlayText.Text = text;
         Overlay.Visibility = Visibility.Visible;
     }
+
+    public bool EndedWithError { get; private set; }
+    string _endText = "";
+    public void ShowRetry(string text) => OverlayText.Text = _endText + "\n" + text;
 
     void Reconnect_Click(object sender, RoutedEventArgs e) => ReconnectRequested?.Invoke();
     void CloseTab_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
