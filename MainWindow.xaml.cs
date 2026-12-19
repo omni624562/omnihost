@@ -34,8 +34,6 @@ public partial class MainWindow : Window
         public required FrameworkElement Content;
         public ISessionView? View;
         public required Button Select;
-        /// <summary>作用中分頁底下的一條線。</summary>
-        public required FrameworkElement Underline;
         /// <summary>同一台伺服器的第幾個分頁（SSH 可開多個）。</summary>
         public int Number = 1;
     }
@@ -226,29 +224,20 @@ public partial class MainWindow : Window
             ToolTip = title,
         };
         AutomationProperties.SetName(select, "分頁 " + title);
-        var headerRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var headerRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         headerRow.Children.Add(select);
-        // 作用中分頁底下的藍線（與程式圖示同色），讓目前在哪個分頁一目了然
-        var underline = new Border
-        {
-            Height = 2, CornerRadius = new CornerRadius(1), Margin = new Thickness(8, 0, 8, 1),
-            VerticalAlignment = VerticalAlignment.Bottom, Background = TabUnderline, Visibility = Visibility.Hidden,
-            IsHitTestVisible = false,
-        };
-        var headerGrid = new Grid();
-        headerGrid.Children.Add(headerRow);
-        headerGrid.Children.Add(underline);
+        // 頁籤貼齊標題列底部、上方圓角；作用中的頁籤與下方內容同色，看起來連成一塊
         var header = new Border
         {
             Margin = new Thickness(0, 0, 2, 0),
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1),
-            Child = headerGrid,
-            VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(8, 8, 0, 0),
+            Height = 34,
+            Child = headerRow,
+            VerticalAlignment = VerticalAlignment.Bottom,
         };
 
         var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView,
-                            Select = select, Underline = underline };
+                            Select = select };
         select.Click += (_, _) => SelectTab(tab);
         if (closable)
         {
@@ -257,8 +246,8 @@ public partial class MainWindow : Window
                 Content = "", Style = (Style)FindResource("TitleButton"),
                 FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 9,
                 Padding = new Thickness(6, 0, 6, 0), Height = 22, Margin = new Thickness(0, 0, 4, 0), ToolTip = "關閉分頁",
-                Foreground = (Brush)FindResource("TextFillColorSecondaryBrush"),
             };
+            close.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush"); // 深色標題列時跟著變
             AutomationProperties.SetName(close, "關閉 " + title);
             close.Click += (_, _) => CloseTab(tab);
             headerRow.Children.Add(close);
@@ -277,14 +266,35 @@ public partial class MainWindow : Window
         {
             bool on = t == tab;
             t.Content.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            t.Header.SetResourceReference(Border.BackgroundProperty, on ? "CardBackgroundFillColorDefaultBrush" : "SubtleFillColorTransparentBrush");
-            t.Header.SetResourceReference(Border.BorderBrushProperty, on ? "CardStrokeColorDefaultBrush" : "SubtleFillColorTransparentBrush");
+            // 作用中頁籤與下方內容同色：遠端畫面是黑底（SSH 終端機 #0C0C0C），首頁與檔案是視窗底色
+            if (!on) t.Header.Background = Brushes.Transparent;
+            else if (t.View is SshView) t.Header.Background = TerminalBack;
+            else if (t.View is VncView or RdpView) t.Header.Background = Brushes.Black;
+            else t.Header.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
             t.Title.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
-            t.Underline.Visibility = on ? Visibility.Visible : Visibility.Hidden;
         }
+        // 遠端畫面分頁用深色標題列，跟畫面融為一體；首頁與檔案維持系統主題
+        bool dark = tab.View is VncView or RdpView or SshView;
+        if (dark) TitleBar.Background = DarkTitleBack;
+        else TitleBar.SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseAltBrush");
+        var merged = TitleBar.Resources.MergedDictionaries;
+        if (dark && merged.Count == 0) merged.Add(DarkTitleBrushes);
+        else if (!dark) merged.Clear();
         UpdateToolbar();
         tab.View?.FocusScreen();
     }
+
+    static readonly Brush TerminalBack = new SolidColorBrush(Color.FromRgb(0x0C, 0x0C, 0x0C));
+    static readonly Brush DarkTitleBack = new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20));
+
+    /// <summary>深色標題列上的文字與滑過底色（蓋過系統主題的同名資源）。</summary>
+    static readonly ResourceDictionary DarkTitleBrushes = new()
+    {
+        ["TextFillColorPrimaryBrush"] = new SolidColorBrush(Colors.White),
+        ["TextFillColorSecondaryBrush"] = new SolidColorBrush(Color.FromArgb(0xC5, 0xFF, 0xFF, 0xFF)),
+        ["SubtleFillColorSecondaryBrush"] = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+        ["SubtleFillColorTertiaryBrush"] = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
+    };
 
     void CloseTab(Tab tab)
     {
@@ -300,7 +310,6 @@ public partial class MainWindow : Window
     }
 
     static readonly Brush DotOk = new SolidColorBrush(Color.FromRgb(0x1D, 0x9E, 0x75));
-    static readonly Brush TabUnderline = new SolidColorBrush(Color.FromRgb(0x37, 0x8A, 0xDD));
 
     static Brush StateBrush(ISessionView v) => v.State switch
     {
@@ -314,23 +323,25 @@ public partial class MainWindow : Window
     {
         var v = _active.View;
         IdleStatus.Visibility = v == null ? Visibility.Visible : Visibility.Collapsed;
-        ConnDetail.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         FullScreenButton.Visibility = v?.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         if (v == null) return;
-        ConnDetail.Text = v.State switch
+        // 連線細節（例如「RDP · 1920×992」）放在作用中頁籤的提示裡，標題列只留圖示
+        var detail = v.State switch
         {
             SessionState.Connecting => "連線中…",
             SessionState.Ended => "連線已結束",
-            _ => v.ShortDetail,
+            _ => v.Detail.Length > 0 ? v.Detail : v.ShortDetail,
         };
-        ConnDetail.ToolTip = v.Detail.Length > 0 ? v.Detail : null;
-        DisconnectButton.Content = v.State switch
+        _active.Select.ToolTip = _active.Title.Text + (detail.Length > 0 ? "\n" + detail : "");
+        string action = v.State switch
         {
-            SessionState.Connecting => "取消",
-            SessionState.Ended => "關閉",
-            _ => "中斷",
+            SessionState.Connecting => "取消連線",
+            SessionState.Ended => "關閉分頁",
+            _ => "中斷連線",
         };
+        DisconnectButton.ToolTip = action;
+        AutomationProperties.SetName(DisconnectButton, action);
     }
 
     void UpdateHomeStatus()

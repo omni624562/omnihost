@@ -303,7 +303,7 @@
     <DockPanel x:Name="Root" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
         <!-- 標題列：程式圖示、分頁、右側資訊與按鈕、視窗控制鈕 -->
         <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="40"
-              Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}">
+              Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
@@ -312,8 +312,8 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <!-- 分頁：首頁固定在第一個，之後每個連線一個分頁 -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                <StackPanel x:Name="TabStrip" Orientation="Horizontal"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
+                <StackPanel x:Name="TabStrip" Orientation="Horizontal" VerticalAlignment="Bottom"/>
                 <Button Style="{StaticResource TitleIconButton}" Content="&#xE710;" FontSize="12" Margin="2,0,0,0"
                         ToolTip="回首頁開新連線" AutomationProperties.Name="新連線" Click="NewTab_Click"/>
             </StackPanel>
@@ -326,10 +326,7 @@
                                WindowChrome.IsHitTestVisibleInChrome="True"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </StackPanel>
-                <TextBlock x:Name="ConnDetail" VerticalAlignment="Center" Margin="10,0,8,0" MaxWidth="360"
-                           TextTrimming="CharacterEllipsis" FontSize="12" Visibility="Collapsed"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                <Button x:Name="DisconnectButton" Style="{StaticResource TitleButton}" Content="中斷" Visibility="Collapsed"
+                <Button x:Name="DisconnectButton" Style="{StaticResource TitleIconButton}" Content="&#xE7E8;" Visibility="Collapsed"
                         Click="DisconnectButton_Click"/>
                 <Button x:Name="SettingsButton" Style="{StaticResource TitleIconButton}" Content="&#xE713;"
                         ToolTip="設定" AutomationProperties.Name="設定" Click="SettingsButton_Click">
