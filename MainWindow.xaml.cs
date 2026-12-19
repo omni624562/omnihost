@@ -1131,6 +1131,23 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        // 首頁與檔案分頁：Ctrl+Tab／Ctrl+Shift+Tab 切換分頁、Ctrl+W 關閉分頁（遠端畫面分頁的按鍵照常送到遠端）
+        if ((_active == _home || _active.View is SftpView) && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            if (e.Key == Key.Tab)
+            {
+                int step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
+                SelectTab(_tabs[(_tabs.IndexOf(_active) + step + _tabs.Count) % _tabs.Count]);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.W && Keyboard.Modifiers == ModifierKeys.Control && _active != _home)
+            {
+                CloseTab(_active);
+                e.Handled = true;
+                return;
+            }
+        }
         // 首頁 Ctrl+F 跳到搜尋框（連線分頁的 Ctrl+F 照常送到遠端）
         if (_active == _home && e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
