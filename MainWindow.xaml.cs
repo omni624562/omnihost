@@ -280,6 +280,7 @@ public partial class MainWindow : Window
         var merged = TitleBar.Resources.MergedDictionaries;
         if (dark && merged.Count == 0) merged.Add(DarkTitleBrushes);
         else if (!dark) merged.Clear();
+        UpdateTitleAutoHide();
         UpdateToolbar();
         tab.View?.FocusScreen();
     }
@@ -892,6 +893,47 @@ public partial class MainWindow : Window
             Root.Margin = new Thickness(dip);
         }
         else Root.Margin = new Thickness(0);
+        UpdateTitleAutoHide();
+    }
+
+    bool _titleHidden;
+
+    /// <summary>
+    /// 遠端畫面分頁（VNC、RDP、SSH）在最大化時收起標題列：標題列移進 Popup，滑鼠碰到最上緣才浮出。
+    /// 遠端畫面多出標題列的高度，也不會跟遠端程式的視窗按鈕疊成兩排。
+    /// </summary>
+    void UpdateTitleAutoHide()
+    {
+        bool hide = !_fullScreen && WindowState == WindowState.Maximized && _active?.View is VncView or RdpView or SshView;
+        if (hide == _titleHidden) return;
+        _titleHidden = hide;
+        var chrome = WindowChrome.GetWindowChrome(this);
+        if (hide)
+        {
+            Root.Children.Remove(TitleBar);
+            TitleBarPopup.Child = TitleBar;
+            chrome.CaptionHeight = 0; // 畫面最上方不能被當成拖曳區
+            _edgeTimer.Start();
+        }
+        else
+        {
+            TitleBarPopup.IsOpen = false;
+            TitleBarPopup.Child = null;
+            TitleBar.Width = double.NaN;
+            Root.Children.Insert(0, TitleBar);
+            chrome.CaptionHeight = _fullScreen ? 0 : TitleBar.Height;
+            if (!_fullScreen) _edgeTimer.Stop();
+        }
+    }
+
+    /// <summary>收起狀態下浮出的標題列不能拖曳，空白處按兩下還原視窗。</summary>
+    void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_titleHidden && e.ClickCount == 2 && e.OriginalSource == TitleBar)
+        {
+            SystemCommands.RestoreWindow(this);
+            e.Handled = true;
+        }
     }
 
     // 全螢幕時定時看游標位置：游標在 RDP 元件上時 WPF 收不到滑鼠事件，只能主動查
@@ -900,6 +942,7 @@ public partial class MainWindow : Window
     /// <summary>全螢幕時，游標碰到最上緣浮出工具列，往下移開就收起。</summary>
     void EdgeTimer_Tick(object? sender, EventArgs e)
     {
+        if (_titleHidden) { TitleAutoHideTick(); return; }
         if (!_fullScreen) return;
         var cursor = System.Windows.Forms.Cursor.Position;
         var p = PointFromScreen(new Point(cursor.X, cursor.Y));
@@ -914,6 +957,25 @@ public partial class MainWindow : Window
         }
         else if (!inside || p.Y > FullScreenBarContent.ActualHeight + 40)
             FullScreenBar.IsOpen = false;
+    }
+
+    /// <summary>標題列收起時：游標碰到畫面最上緣浮出，往下移開就收回（設定選單開著時不收）。</summary>
+    void TitleAutoHideTick()
+    {
+        if (!IsActive && !TitleBarPopup.IsOpen) return;
+        var cursor = System.Windows.Forms.Cursor.Position;
+        var p = ContentHost.PointFromScreen(new Point(cursor.X, cursor.Y));
+        bool inside = p.X >= 0 && p.X <= ContentHost.ActualWidth && p.Y >= -2 && p.Y <= ContentHost.ActualHeight;
+        if (!TitleBarPopup.IsOpen)
+        {
+            if (!inside || p.Y > 2) return;
+            TitleBar.Width = ContentHost.ActualWidth;
+            TitleBarPopup.HorizontalOffset = 0;
+            TitleBarPopup.VerticalOffset = 0;
+            TitleBarPopup.IsOpen = true;
+        }
+        else if ((!inside || p.Y > TitleBar.ActualHeight + 30) && SettingsButton.ContextMenu?.IsOpen != true)
+            TitleBarPopup.IsOpen = false;
     }
 
     void FollowWindowSize_Changed(object sender, RoutedEventArgs e)

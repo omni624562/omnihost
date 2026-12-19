@@ -302,7 +302,7 @@
     <!-- 自訂標題列會停用 Mica 半透明背景，沒設背景的地方會變黑，所以整個視窗給實色底 -->
     <DockPanel x:Name="Root" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
         <!-- 標題列：程式圖示、分頁、右側資訊與按鈕、視窗控制鈕 -->
-        <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="40"
+        <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="40" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
               Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
@@ -410,6 +410,9 @@
                     </Button>
                 </StackPanel>
             </ScrollViewer>
+            <!-- 連線分頁最大化時標題列移到這裡，滑鼠碰到最上緣才浮出（同全螢幕列，用 Popup 才能蓋在 RDP 上面） -->
+            <Popup x:Name="TitleBarPopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
+                   StaysOpen="True"/>
             <!-- 全螢幕時，滑鼠移到最上緣才浮出。用 Popup（獨立小視窗）才能浮在 RDP 元件上面 -->
             <Popup x:Name="FullScreenBar" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
                    AllowsTransparency="True" StaysOpen="True">
