@@ -1,8 +1,7 @@
-﻿<Application x:Class="RemoteHub.App"
+<Application x:Class="RemoteHub.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:RemoteHub"
-             StartupUri="MainWindow.xaml"
              ThemeMode="System">
     <Application.Resources>
         <!-- 遠端畫面分頁（VNC、RDP、SSH）的連線中／結束畫面：深色底，跟深色標題列連成一塊 -->

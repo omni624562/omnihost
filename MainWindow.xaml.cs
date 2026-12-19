@@ -100,6 +100,16 @@ public partial class MainWindow : Window
         SelectTab(_home);
         SetSort(savedSort); // 也會更新磚
 
+        // 工作列跳躍清單：最近連線的伺服器；其他程式（點跳躍清單啟動的）交過來的連線要求在這裡處理
+        ServerStore.Saved += JumpListSupport.Update;
+        JumpListSupport.Update(_servers);
+        JumpListSupport.Listen(id => Dispatcher.BeginInvoke(() =>
+        {
+            if (WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(this);
+            Activate();
+            ConnectById(id);
+        }));
+
         _onlineTimer.Tick += (_, _) => _ = CheckOnlineAsync();
         _onlineTimer.Start();
         _ = CheckOnlineAsync();
@@ -1079,7 +1089,18 @@ public partial class MainWindow : Window
 
     void ServerConnect_Click(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is not ServerProfile p) return;
+        if (((FrameworkElement)sender).DataContext is ServerProfile p) ConnectServer(p);
+    }
+
+    /// <summary>工作列跳躍清單點選的伺服器（找不到就不做事，例如已刪除）。</summary>
+    public void ConnectById(Guid id)
+    {
+        if (_servers.FirstOrDefault(s => s.Id == id) is { } p) ConnectServer(p);
+    }
+
+    /// <summary>點磚連線。</summary>
+    void ConnectServer(ServerProfile p)
+    {
         // 虛擬機關機中：問要不要開機，好了自動連線
         if (p.VmCanBoot && !p.Booting && !_tabs.Any(t => t.View?.Profile == p))
         {

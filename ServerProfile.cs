@@ -19,6 +19,8 @@ public enum ServerKind { Vnc, Rdp, Ssh }
 /// <summary>一台已儲存的伺服器。密碼不在這裡，存在 Windows 認證管理員（以主機:Port 為鍵）。</summary>
 public sealed class ServerProfile : CardItem
 {
+    /// <summary>固定識別碼（工作列跳躍清單用）；舊設定檔沒有時載入後補上並存檔。</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
     public ServerKind Kind { get; set; } = ServerKind.Vnc;
     public string Name { get; set; } = "";
     public string Host { get; set; } = "";
@@ -133,11 +135,19 @@ static class ServerStore
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<List<ServerProfile>>(File.ReadAllText(FilePath)) ?? [];
+            {
+                string text = File.ReadAllText(FilePath);
+                var list = JsonSerializer.Deserialize<List<ServerProfile>>(text) ?? [];
+                if (list.Count > 0 && !text.Contains("""Id""")) Save(list); // 舊設定檔：存下剛產生的 Id
+                return list;
+            }
         }
         catch (Exception e) when (e is IOException or JsonException) { }
         return [];
     }
+
+    /// <summary>存檔後通知（更新工作列跳躍清單）。</summary>
+    public static event Action<List<ServerProfile>>? Saved;
 
     public static void Save(List<ServerProfile> servers)
     {
@@ -147,5 +157,6 @@ static class ServerStore
             File.WriteAllText(FilePath, JsonSerializer.Serialize(servers, Options));
         }
         catch (IOException) { }
+        Saved?.Invoke(servers);
     }
 }
