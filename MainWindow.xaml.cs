@@ -353,6 +353,7 @@ public partial class MainWindow : Window
         if (dark && merged.Count == 0) merged.Add(DarkTitleBrushes);
         else if (!dark) merged.Clear();
         UpdateTitleAutoHide();
+        UpdateResizeEdge();
         UpdateToolbar();
         tab.View?.FocusScreen();
     }
@@ -1320,6 +1321,20 @@ public partial class MainWindow : Window
         }
         else Root.Margin = new Thickness(0);
         UpdateTitleAutoHide();
+        UpdateResizeEdge();
+    }
+
+    /// <summary>
+    /// RDP、SSH 分頁的畫面是 Win32 子視窗（RDP 元件、WebView2），貼到視窗邊緣時滑鼠訊息送到子視窗，
+    /// 邊框就拉不動。一般大小時左、右、下各留出調整大小的邊框寬度，填上跟畫面同色的底。
+    /// </summary>
+    void UpdateResizeEdge()
+    {
+        if (_active == null) return;
+        bool edge = WindowState == WindowState.Normal && !_fullScreen && _active.View is RdpView or SshView;
+        double b = WindowChrome.GetWindowChrome(this).ResizeBorderThickness.Left;
+        foreach (var t in _tabs) t.Content.Margin = edge && t == _active ? new Thickness(b, 0, b, b) : new Thickness(0);
+        ContentHost.Background = !edge ? null : _active.View is SshView ? TerminalBack : Brushes.Black;
     }
 
     bool _titleHidden;
