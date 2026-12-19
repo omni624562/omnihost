@@ -120,6 +120,14 @@ public partial class MainWindow : Window
             foreach (var (s, isOnline) in targets.Zip(results))
                 if (s.Online != isOnline) { s.Online = isOnline; changed = true; }
             foreach (var s in _servers.Where(s => s.TunnelId != null && s.Online != null)) { s.Online = null; changed = true; }
+            // 連不上的虛擬機磚：查 Hyper-V 狀態，關機時磚上顯示「已關機 · 點一下開機」
+            var vms = _servers.Where(s => s.Online == false && s.CanStartVm).Select(s => s.VmTarget).Distinct().ToList();
+            var states = vms.Count > 0 ? await GetVmStatesAsync(vms) : [];
+            foreach (var s in _servers)
+            {
+                string? st = s.Online == false && s.CanStartVm ? states.GetValueOrDefault(s.VmTarget) : null;
+                if (s.VmState != st) { s.VmState = st; changed = true; }
+            }
             if (changed) RefreshServers();
         }
         finally { _checkingOnline = false; }
@@ -830,14 +838,28 @@ public partial class MainWindow : Window
 
     void ServerConnect_Click(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p);
+        if (((FrameworkElement)sender).DataContext is not ServerProfile p) return;
+        // 虛擬機關機中：問要不要開機，好了自動連線
+        if (p.VmCanBoot && !p.Booting && !_tabs.Any(t => t.View?.Profile == p))
+        {
+            if (MessageBox.Show(this, $"虛擬機「{p.VmTarget}」目前{(p.VmState == "Saved" ? "已儲存（休眠）" : "已關機")}。\n\n要開機，並在開機完成後自動連線嗎？",
+                                "啟動虛擬機", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                _ = StartVmAndConnectAsync(p);
+            return;
+        }
+        _ = ConnectToAsync(p);
     }
 
-    async void ServerStartVm_Click(object sender, RoutedEventArgs e)
+    void ServerStartVm_Click(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is not ServerProfile p || !p.CanStartVm) return;
+        if (((FrameworkElement)sender).DataContext is ServerProfile p && p.CanStartVm) _ = StartVmAndConnectAsync(p);
+    }
+
+    async Task StartVmAndConnectAsync(ServerProfile p)
+    {
         string name = p.VmTarget;
         if (p.Booting) return;
+        p.VmState = null;
         int code = await StartVmAsync(name);
         if (code == 0) { _ = ConnectWhenBootedAsync(p); return; } // 磚顯示「開機中」，好了自動連線
         if (code == 4) { _ = ConnectToAsync(p); return; }         // 原本就在執行：直接連線
@@ -906,6 +928,34 @@ public partial class MainWindow : Window
     /// 群組時就夠），沒權限再以系統管理員身分執行（會跳 UAC）。
     /// 回傳：0 已啟動、4 原本就在執行、2 找不到、1 其他失敗、-1 UAC 取消。
     /// </summary>
+    /// <summary>
+    /// 查詢 Hyper-V 虛擬機的狀態（一般權限；帳號不在 Hyper-V Administrators 群組時查不到，回傳空的）。
+    /// 回傳：虛擬機名稱 → 狀態（Off、Running、Saved、Paused…）。
+    /// </summary>
+    static async Task<Dictionary<string, string>> GetVmStatesAsync(IEnumerable<string> names)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string list = string.Join(",", names.Select(n => "'" + n.Replace("'", "''") + "'"));
+        string script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " +
+                        $"Get-VM -Name {list} -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Name + \"`t\" + $_.State }}";
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe",
+                "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script)))
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
+            };
+            using var proc = System.Diagnostics.Process.Start(psi)!;
+            string output = await proc.StandardOutput.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+            foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (line.Split('\t') is [var n, var st]) result[n] = st;
+        }
+        catch (System.ComponentModel.Win32Exception) { }
+        return result;
+    }
+
     static async Task<int> StartVmAsync(string name)
     {
         string n = name.Replace("'", "''");

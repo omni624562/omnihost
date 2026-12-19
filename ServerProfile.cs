@@ -70,7 +70,19 @@ public sealed class ServerProfile : CardItem
     /// <summary>磚上在線小點：""（不顯示）、Online、Offline；有連線狀態文字時不顯示。</summary>
     [JsonIgnore] public string OnlineState => TileText.Length > 0 || Online is null ? "" : Online == true ? "Online" : "Offline";
     [JsonIgnore] public string SubText =>
-        TileText.Length > 0 ? TileText : Online is { } on ? (on ? "在線 · " : "離線 · ") + KindText : ViaText;
+        TileText.Length > 0 ? TileText : VmStateText ?? (Online is { } on ? (on ? "在線 · " : "離線 · ") + KindText : ViaText);
+
+    /// <summary>連不上時查到的 Hyper-V 虛擬機狀態（Off、Saved、Paused…；null = 沒查或查不到），由主視窗定期填入。</summary>
+    [JsonIgnore] public string? VmState { get; set; }
+    /// <summary>虛擬機關機或已儲存時，點磚會先開機。</summary>
+    [JsonIgnore] public bool VmCanBoot => CanStartVm && VmState is "Off" or "Saved";
+    [JsonIgnore] string? VmStateText => VmState switch
+    {
+        "Off" => "已關機 · 點一下開機",
+        "Saved" => "已儲存 · 點一下開機",
+        "Paused" => "虛擬機已暫停",
+        _ => null,
+    };
 
     /// <summary>
     /// 認證管理員與 known_hosts 用的主機鍵。經由 tunnel 時主機常是 localhost，
