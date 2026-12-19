@@ -252,6 +252,13 @@ public partial class SshView : UserControl, ISessionView
         catch (Exception ex) when (ex is SshException or InvalidOperationException) { return "."; }
     }
 
+    /// <summary>送出一行指令並執行（指令片段）。</summary>
+    public void SendCommand(string command)
+    {
+        Send(command + "\r");
+        FocusScreen();
+    }
+
     void Send(string? text)
     {
         if (string.IsNullOrEmpty(text) || _shell == null) return;

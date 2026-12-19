@@ -331,6 +331,9 @@
                                WindowChrome.IsHitTestVisibleInChrome="True"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </StackPanel>
+                <!-- SSH 終端機分頁：常用指令片段 -->
+                <Button x:Name="SnippetButton" Style="{StaticResource TitleIconButton}" Content="&#xE943;" Visibility="Collapsed"
+                        ToolTip="指令片段" AutomationProperties.Name="指令片段" Click="SnippetButton_Click"/>
                 <Button x:Name="DisconnectButton" Style="{StaticResource TitleIconButton}" Content="&#xE7E8;" Visibility="Collapsed"
                         Click="DisconnectButton_Click"/>
                 <Button x:Name="SettingsButton" Style="{StaticResource TitleIconButton}" Content="&#xE713;"

@@ -392,6 +392,7 @@ public partial class MainWindow : Window
         IdleStatus.Visibility = v == null ? Visibility.Visible : Visibility.Collapsed;
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         FullScreenButton.Visibility = v?.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
         if (v == null) return;
         // 連線細節（例如「RDP · 1920×992」）放在作用中頁籤的提示裡，標題列只留圖示
         var detail = v.State switch
@@ -418,6 +419,33 @@ public partial class MainWindow : Window
     }
 
     void DisconnectButton_Click(object sender, RoutedEventArgs e) => CloseTab(_active);
+
+    /// <summary>指令片段選單：點一下送出並執行；最後一項編輯清單。</summary>
+    void SnippetButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_active.View is not SshView ssh) return;
+        var menu = new ContextMenu
+        {
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
+            PlacementTarget = SnippetButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
+        var snippets = SnippetStore.Load();
+        foreach (var cmd in snippets)
+        {
+            // 標題用 TextBlock，指令裡的底線才不會被當成快速鍵
+            var item = new MenuItem { Header = new TextBlock { Text = cmd, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis },
+                                      ToolTip = cmd };
+            AutomationProperties.SetName(item, cmd);
+            item.Click += (_, _) => ssh.SendCommand(cmd);
+            menu.Items.Add(item);
+        }
+        if (snippets.Count == 0) menu.Items.Add(new MenuItem { Header = "還沒有指令片段", IsEnabled = false });
+        menu.Items.Add(new Separator());
+        var edit = new MenuItem { Header = "編輯指令片段…" };
+        edit.Click += (_, _) => new SnippetsDialog { Owner = this }.ShowDialog();
+        menu.Items.Add(edit);
+        menu.IsOpen = true;
+    }
 
     // ── 剪貼簿 ───────────────────────────────────────────
 
