@@ -1334,9 +1334,11 @@ public partial class MainWindow : Window
             TitleBarPopup.Child = TitleBar;
             chrome.CaptionHeight = 0; // 畫面最上方不能被當成拖曳區
             _edgeTimer.Start();
+            CoverTaskbar(true);
         }
         else
         {
+            CoverTaskbar(false);
             TitleBarPopup.IsOpen = false;
             TitleBarPopup.Child = null;
             TitleBar.Width = double.NaN;
@@ -1344,6 +1346,64 @@ public partial class MainWindow : Window
             chrome.CaptionHeight = _fullScreen ? 0 : TitleBar.Height;
             if (!_fullScreen) _edgeTimer.Stop();
         }
+    }
+
+    [ComImport, Guid("602D4995-B13A-429b-A66E-1935E44F4317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITaskbarList2
+    {
+        void HrInit();
+        void AddTab(IntPtr hwnd);
+        void DeleteTab(IntPtr hwnd);
+        void ActivateTab(IntPtr hwnd);
+        void SetActiveAlt(IntPtr hwnd);
+        void MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fullscreen);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MonitorInfo { public int Size; public Int32Rect32 Monitor, Work; public int Flags; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Int32Rect32 { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, int flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, int flags);
+
+    [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+
+    /// <summary>
+    /// 遠端畫面分頁最大化時蓋住工作列：視窗撐到整個螢幕（加上最大化時超出邊緣的那圈），
+    /// 並告訴工作列這是全螢幕視窗，視窗在前景時工作列退到後面。cover = false 時回到一般最大化的範圍。
+    /// 有 WS_CAPTION 的視窗最大化時會被 Windows 限制在工作區域內，所以蓋住期間暫時拿掉。
+    /// </summary>
+    void CoverTaskbar(bool cover)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            var taskbar = (ITaskbarList2)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090"))!)!;
+            taskbar.HrInit();
+            taskbar.MarkFullscreenWindow(hwnd, cover);
+        }
+        catch (COMException) { }
+        const int GWL_STYLE = -16, WS_CAPTION = 0x00C00000;
+        const int SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20;
+        long style = GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
+        if (cover) style &= ~WS_CAPTION;
+        else if (WindowStyle != WindowStyle.None) style |= WS_CAPTION; // 全螢幕（無邊框）本來就沒有
+        SetWindowLongPtr(hwnd, GWL_STYLE, new IntPtr(style));
+        const int flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (WindowState != WindowState.Maximized || !GetMonitorInfo(MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */), ref info))
+        {
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, flags | SWP_NOMOVE | SWP_NOSIZE);
+            return;
+        }
+        var r = cover ? info.Monitor : info.Work;
+        const int SM_CXSIZEFRAME = 32, SM_CXPADDEDBORDER = 92;
+        int f = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER); // 同 UpdateMaximizedLayout 的內縮
+        SetWindowPos(hwnd, IntPtr.Zero, r.Left - f, r.Top - f, r.Right - r.Left + 2 * f, r.Bottom - r.Top + 2 * f, flags);
     }
 
     /// <summary>收起狀態下浮出的標題列不能拖曳，空白處按兩下還原視窗。</summary>
