@@ -11,7 +11,7 @@
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-                <RowDefinition/><RowDefinition/><RowDefinition/>
+                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
             </Grid.RowDefinitions>
             <Grid.Resources>
                 <Style TargetType="TextBlock">
@@ -66,6 +66,9 @@
             <TextBlock Grid.Row="8" Grid.Column="1" Text="經由 tunnel 時，主機與 Port 要從跳板的角度填（例如跳板本機就填 localhost）"
                        TextWrapping="Wrap" FontSize="12" Margin="0,0,0,10"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <TextBlock Grid.Row="9" Text="虛擬機"/>
+            <TextBox x:Name="VmBox" Grid.Row="9" Grid.Column="1" Margin="0,0,0,10"
+                     ToolTip="選填：這台電腦上的 Hyper-V 虛擬機名稱，磚的選單就能啟動它。主機是 *.mshome.net 時留白會用主機名稱"/>
         </Grid>
         <TextBlock x:Name="ErrorText" Foreground="#E24B4A" Margin="0,0,0,8" Visibility="Collapsed"/>
         <DockPanel Margin="0,8,0,0">

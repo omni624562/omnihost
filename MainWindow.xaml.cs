@@ -805,6 +805,62 @@ public partial class MainWindow : Window
         if (((FrameworkElement)sender).DataContext is ServerProfile p) _ = ConnectToAsync(p);
     }
 
+    async void ServerStartVm_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not ServerProfile p || !p.CanStartVm) return;
+        string name = p.VmTarget;
+        int code = await StartVmAsync(name);
+        string? text = code switch
+        {
+            0 => $"已啟動虛擬機「{name}」。開機需要一點時間，磚變成「在線」後就可以連線。",
+            4 => $"虛擬機「{name}」已經在執行了。",
+            2 => $"找不到名為「{name}」的 Hyper-V 虛擬機。\n\n請按磚的「編輯」，在「虛擬機」欄填入 Hyper-V 管理員裡顯示的名稱。",
+            -1 => null, // 使用者在 UAC 按了取消
+            _ => $"無法啟動虛擬機「{name}」。請確認 Hyper-V 已啟用，或在 Hyper-V 管理員裡手動啟動。",
+        };
+        if (text != null)
+            MessageBox.Show(this, text, "啟動虛擬機", MessageBoxButton.OK, code is 0 or 4 ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
+    /// <summary>
+    /// 用 PowerShell 的 Start-VM 啟動這台電腦上的 Hyper-V 虛擬機。先用一般權限試（帳號在 Hyper-V Administrators
+    /// 群組時就夠），沒權限再以系統管理員身分執行（會跳 UAC）。
+    /// 回傳：0 已啟動、4 原本就在執行、2 找不到、1 其他失敗、-1 UAC 取消。
+    /// </summary>
+    static async Task<int> StartVmAsync(string name)
+    {
+        string n = name.Replace("'", "''");
+        string script =
+            $"try {{ $vm = Get-VM -Name '{n}' -ErrorAction Stop }} " +
+            "catch { if ($_.CategoryInfo.Category -eq 'ObjectNotFound') { exit 2 } exit 3 } " +
+            "if (-not $vm) { exit 2 } " +
+            "if ($vm.State -eq 'Running') { exit 4 } " +
+            "try { Start-VM -VM $vm -ErrorAction Stop; exit 0 } catch { exit 1 }";
+        string args = "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+
+        static async Task<int> Run(string args, bool elevated)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", args)
+            {
+                UseShellExecute = elevated, CreateNoWindow = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+            };
+            if (elevated) psi.Verb = "runas";
+            using var proc = System.Diagnostics.Process.Start(psi)!;
+            await proc.WaitForExitAsync();
+            return proc.ExitCode;
+        }
+
+        try
+        {
+            int code = await Run(args, elevated: false);
+            if (code != 3) return code;
+            code = await Run(args, elevated: true); // 3 = 沒權限（或 Hyper-V 無法存取），改用系統管理員再試
+            return code == 3 ? 1 : code;
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { return -1; } // UAC 取消
+        catch (System.ComponentModel.Win32Exception) { return 1; }
+    }
+
     /// <summary>磚右上角「⋯」：在磚上打開與右鍵相同的選單。</summary>
     void TileMore_Click(object sender, RoutedEventArgs e)
     {

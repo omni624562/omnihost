@@ -33,6 +33,7 @@ public partial class ServerDialog : Window
         KindBox.SelectedIndex = (int)Profile.Kind;
         ApplyKind();
         RememberBox.IsChecked = Profile.RememberPassword;
+        VmBox.Text = Profile.VmName;
         DeleteButton.Visibility = existing == null ? Visibility.Collapsed : Visibility.Visible;
         Loaded += (_, _) => (existing == null ? HostBox : NameBox).Focus();
     }
@@ -65,6 +66,7 @@ public partial class ServerDialog : Window
         Profile.SshKeyFile = useKey ? SshKeyBox.Text.Trim() : "";
         Profile.RememberPassword = RememberBox.IsChecked == true;
         Profile.TunnelId = tunnelId;
+        Profile.VmName = VmBox.Text.Trim();
         DialogResult = true;
     }
 

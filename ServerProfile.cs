@@ -47,6 +47,14 @@ public sealed class ServerProfile : CardItem
     public DateTime? LastConnected { get; set; }
     /// <summary>經由哪條 SSH tunnel（null = 直接連線）；主機與 Port 從跳板的角度看。</summary>
     public Guid? TunnelId { get; set; }
+    /// <summary>這台電腦上的 Hyper-V 虛擬機名稱（選填）；有值時磚的選單可以啟動虛擬機。</summary>
+    public string VmName { get; set; } = "";
+
+    /// <summary>要啟動的虛擬機：有填就用填的；主機是 Hyper-V 預設交換器的 *.mshome.net 時，用主機名稱猜。</summary>
+    [JsonIgnore] public string VmTarget =>
+        VmName.Length > 0 ? VmName
+        : TunnelId == null && Host.EndsWith(".mshome.net", StringComparison.OrdinalIgnoreCase) ? Host[..Host.IndexOf('.')] : "";
+    [JsonIgnore] public bool CanStartVm => VmTarget.Length > 0;
 
     /// <summary>卡片上顯示的「經由」文字，由主視窗依 tunnel 名稱填入。</summary>
     [JsonIgnore] public string ViaText { get; set; } = "直接連線";

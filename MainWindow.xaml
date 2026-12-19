@@ -105,6 +105,9 @@
             <MenuItem Header="設定免密碼登入…" Click="ServerSetupKey_Click"
                       Visibility="{Binding CanSetupKey, Converter={StaticResource BoolToVis}}"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat=免密碼 {0}}"/>
+            <MenuItem Header="啟動虛擬機" Click="ServerStartVm_Click"
+                      Visibility="{Binding CanStartVm, Converter={StaticResource BoolToVis}}"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat=啟動虛擬機 {0}}"/>
             <MenuItem Header="編輯" Click="ServerEdit_Click"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat=編輯 {0}}"/>
         </ContextMenu>
