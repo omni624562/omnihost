@@ -55,6 +55,25 @@ public sealed class ServerProfile : CardItem
         VmName.Length > 0 ? VmName
         : TunnelId == null && Host.EndsWith(".mshome.net", StringComparison.OrdinalIgnoreCase) ? Host[..Host.IndexOf('.')] : "";
     [JsonIgnore] public bool CanStartVm => VmTarget.Length > 0;
+
+    /// <summary>SSH 的 Port 轉送（同 ssh -L）：「本機 Port:遠端主機:遠端 Port」，多組用逗號分開；終端機分頁連線期間有效。</summary>
+    public string Forwards { get; set; } = "";
+
+    /// <summary>解析 Port 轉送設定；「8080:80」等同 8080:localhost:80。格式錯誤回傳 null。</summary>
+    public static List<(int Local, string Host, int Port)>? ParseForwards(string text)
+    {
+        var list = new List<(int, string, int)>();
+        foreach (var entry in text.Split([',', '，', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var f = entry.Split(':');
+            if (f.Length == 2) f = [f[0], "localhost", f[1]];
+            if (f.Length != 3 || f[1].Length == 0 ||
+                !int.TryParse(f[0], out int local) || local is < 1 or > 65535 ||
+                !int.TryParse(f[2], out int port) || port is < 1 or > 65535) return null;
+            list.Add((local, f[1], port));
+        }
+        return list;
+    }
     /// <summary>剛啟動虛擬機、等它開機完成後自動連線。</summary>
     [JsonIgnore] public bool Booting { get; set; }
 

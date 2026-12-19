@@ -34,6 +34,7 @@ public partial class ServerDialog : Window
         ApplyKind();
         RememberBox.IsChecked = Profile.RememberPassword;
         VmBox.Text = Profile.VmName;
+        ForwardBox.Text = Profile.Forwards;
         Loaded += async (_, _) => // 列出這台電腦的 Hyper-V 虛擬機（查不到就維持可直接打字）
         {
             var vms = await MainWindow.GetVmStatesAsync([]);
@@ -53,6 +54,8 @@ public partial class ServerDialog : Window
         bool useKey = SelectedKind == ServerKind.Ssh && SshKeyRadio.IsChecked == true;
         if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError("找不到金鑰檔"); return; }
         if (SelectedKind == ServerKind.Ssh && UserBox.Text.Trim().Length == 0) { ShowError("SSH 需要帳號"); return; }
+        string forwards = SelectedKind == ServerKind.Ssh ? ForwardBox.Text.Trim() : "";
+        if (ServerProfile.ParseForwards(forwards) is null) { ShowError("Port 轉送格式：本機 Port:遠端主機:遠端 Port，多組用逗號分開"); return; }
 
         // 主機、Port、經由的 tunnel 改了，或取消記住密碼，舊位址存的密碼就刪掉
         var tunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id;
@@ -74,6 +77,7 @@ public partial class ServerDialog : Window
         Profile.RememberPassword = RememberBox.IsChecked == true;
         Profile.TunnelId = tunnelId;
         Profile.VmName = VmBox.Text.Trim();
+        Profile.Forwards = forwards;
         DialogResult = true;
     }
 
@@ -97,6 +101,7 @@ public partial class ServerDialog : Window
         EncodingLabel.Visibility = EncodingBox.Visibility = vnc ? Visibility.Visible : Visibility.Collapsed;
         RdpLabel.Visibility = RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
         SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
+        ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? "Windows 帳號，網域帳號可填「網域\\帳號」" : null;
         ApplySshAuth();
     }

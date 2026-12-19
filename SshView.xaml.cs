@@ -91,6 +91,7 @@ public partial class SshView : UserControl, ISessionView
 
             State = SessionState.Connected;
             LoggedIn?.Invoke();
+            StartForwards(ssh);
             UpdateDetail();
             FocusScreen();
             error = await _ended.Task;
@@ -175,6 +176,37 @@ public partial class SshView : UserControl, ISessionView
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return;
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+
+    readonly List<string> _forwards = []; // 已開始的 Port 轉送（顯示用）
+
+    /// <summary>
+    /// 開始這台伺服器設定的 Port 轉送（只聽本機 127.0.0.1）；Port 被占用等失敗的列在提示裡。
+    /// 轉送跟著 SSH 連線，分頁關閉或斷線就停止。
+    /// </summary>
+    void StartForwards(SshClient ssh)
+    {
+        _forwards.Clear();
+        var failed = new List<string>();
+        foreach (var (local, host, port) in ServerProfile.ParseForwards(Profile.Forwards) ?? [])
+        {
+            string label = $"localhost:{local} → {host}:{port}";
+            try
+            {
+                var fwd = new ForwardedPortLocal("127.0.0.1", (uint)local, host, (uint)port);
+                ssh.AddForwardedPort(fwd);
+                fwd.Start();
+                _forwards.Add(label);
+            }
+            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or SshException or InvalidOperationException)
+            {
+                failed.Add(ex is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.AddressAlreadyInUse }
+                    ? $"本機 Port {local} 已被其他程式（或另一個分頁）使用" : $"{label}：{ex.Message}");
+            }
+        }
+        if (_forwards.Count == 0 && failed.Count == 0) return;
+        Toast((_forwards.Count > 0 ? "Port 轉送：" + string.Join("、", _forwards) : "") +
+              (failed.Count > 0 ? (_forwards.Count > 0 ? "\n" : "") + "無法轉送：" + string.Join("、", failed) : ""));
     }
 
     string _host = "";
@@ -296,7 +328,8 @@ public partial class SshView : UserControl, ISessionView
     void UpdateDetail()
     {
         if (State != SessionState.Connected) return;
-        Detail = Profile.Address + (Tunnel != null ? $"（經由 {Tunnel.DisplayName}）" : "") + $" · SSH · {_cols}×{_rows}";
+        Detail = Profile.Address + (Tunnel != null ? $"（經由 {Tunnel.DisplayName}）" : "") + $" · SSH · {_cols}×{_rows}" +
+                 (_forwards.Count > 0 ? "\nPort 轉送：" + string.Join("、", _forwards) : "");
         ShortDetail = $"SSH · {_cols}×{_rows}" + (Tunnel != null ? $" · 經由 {Tunnel.DisplayName}" : "");
         Changed?.Invoke();
     }
