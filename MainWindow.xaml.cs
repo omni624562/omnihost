@@ -402,6 +402,7 @@ public partial class MainWindow : Window
     async Task ConnectToAsync(ServerProfile profile, bool files = false, string? retry = null,
                               string? knownPass = null, int attempt = 0)
     {
+        profile.Booting = false; // 自己按了連線，就不用等開機後自動連線
         var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
         var ended = same.FirstOrDefault(t => t.View!.State == SessionState.Ended);
         if (!profile.IsSsh && same.FirstOrDefault(t => t.View!.State != SessionState.Ended) is { } open) { SelectTab(open); return; }
@@ -626,6 +627,7 @@ public partial class MainWindow : Window
         }
         else if (views.Any(v => v.State == SessionState.Connecting)) (s.TileStatus, s.TileText) = ("Connecting", "連線中…");
         else if (views.Count > 0) (s.TileStatus, s.TileText) = ("Ended", "連線中斷 · 點一下重連");
+        else if (s.Booting) (s.TileStatus, s.TileText) = ("Connecting", "開機中，好了自動連線");
         else (s.TileStatus, s.TileText) = ("", "");
     }
 
@@ -809,17 +811,51 @@ public partial class MainWindow : Window
     {
         if (((FrameworkElement)sender).DataContext is not ServerProfile p || !p.CanStartVm) return;
         string name = p.VmTarget;
+        if (p.Booting) return;
         int code = await StartVmAsync(name);
+        if (code == 0) { _ = ConnectWhenBootedAsync(p); return; } // 磚顯示「開機中」，好了自動連線
+        if (code == 4) { _ = ConnectToAsync(p); return; }         // 原本就在執行：直接連線
         string? text = code switch
         {
-            0 => $"已啟動虛擬機「{name}」。開機需要一點時間，磚變成「在線」後就可以連線。",
-            4 => $"虛擬機「{name}」已經在執行了。",
             2 => $"找不到名為「{name}」的 Hyper-V 虛擬機。\n\n請按磚的「編輯」，在「虛擬機」欄填入 Hyper-V 管理員裡顯示的名稱。",
             -1 => null, // 使用者在 UAC 按了取消
             _ => $"無法啟動虛擬機「{name}」。請確認 Hyper-V 已啟用，或在 Hyper-V 管理員裡手動啟動。",
         };
         if (text != null)
-            MessageBox.Show(this, text, "啟動虛擬機", MessageBoxButton.OK, code is 0 or 4 ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            MessageBox.Show(this, text, "啟動虛擬機", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    /// <summary>
+    /// 虛擬機啟動後每 3 秒看一次連線的 Port 有沒有開（Ping 通時遠端桌面服務常還沒好），
+    /// 開了再等幾秒讓服務就緒，然後自動連線；3 分鐘都沒開就放棄。
+    /// </summary>
+    async Task ConnectWhenBootedAsync(ServerProfile p)
+    {
+        p.Booting = true;
+        RefreshServers();
+        var deadline = DateTime.Now.AddMinutes(3);
+        bool up = false;
+        while (DateTime.Now < deadline && p.Booting && _servers.Contains(p))
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(2000);
+                using var tcp = new System.Net.Sockets.TcpClient();
+                await tcp.ConnectAsync(p.Host, p.Port, cts.Token);
+                up = true;
+                break;
+            }
+            catch (Exception e) when (e is System.Net.Sockets.SocketException or OperationCanceledException) { }
+            await Task.Delay(3000);
+        }
+        if (up) await Task.Delay(5000);
+        bool wasBooting = p.Booting;
+        p.Booting = false;
+        if (up) p.Online = true;
+        RefreshServers();
+        if (!_servers.Contains(p) || !wasBooting) return;
+        if (up) await ConnectToAsync(p);
+        else SetStatus($"「{p.DisplayName}」開機 3 分鐘仍無法連線，請稍後再試", DotError);
     }
 
     /// <summary>

@@ -55,6 +55,8 @@ public sealed class ServerProfile : CardItem
         VmName.Length > 0 ? VmName
         : TunnelId == null && Host.EndsWith(".mshome.net", StringComparison.OrdinalIgnoreCase) ? Host[..Host.IndexOf('.')] : "";
     [JsonIgnore] public bool CanStartVm => VmTarget.Length > 0;
+    /// <summary>剛啟動虛擬機、等它開機完成後自動連線。</summary>
+    [JsonIgnore] public bool Booting { get; set; }
 
     /// <summary>卡片上顯示的「經由」文字，由主視窗依 tunnel 名稱填入。</summary>
     [JsonIgnore] public string ViaText { get; set; } = "直接連線";
