@@ -10,7 +10,7 @@ public partial class ServerDialog : Window
 
     public sealed record TunnelChoice(Guid? Id, string Label); // 需為 public，WPF 繫結才讀得到 Label
 
-    public ServerDialog(ServerProfile? existing, IEnumerable<TunnelProfile> tunnels)
+    public ServerDialog(ServerProfile? existing, IEnumerable<TunnelProfile> tunnels, IEnumerable<string> groups)
     {
         InitializeComponent();
         var choices = new List<TunnelChoice> { new(null, "直接連線") };
@@ -36,6 +36,8 @@ public partial class ServerDialog : Window
         RememberBox.IsChecked = Profile.RememberPassword;
         VmBox.Text = Profile.VmName;
         MacBox.Text = Profile.MacAddress;
+        GroupBox.ItemsSource = groups.ToList();
+        GroupBox.Text = Profile.Group;
         ForwardBox.Text = Profile.Forwards;
         StartupBox.Text = Profile.StartupCommand;
         ThemeBox.ItemsSource = ServerProfile.TerminalThemes.Select(t => t.Name).ToList();
@@ -85,6 +87,7 @@ public partial class ServerDialog : Window
         Profile.RememberPassword = RememberBox.IsChecked == true;
         Profile.TunnelId = tunnelId;
         Profile.VmName = VmBox.Text.Trim();
+        Profile.Group = GroupBox.Text.Trim();
         Profile.MacAddress = mac.Length > 0 ? WakeOnLan.Format(WakeOnLan.ParseMac(mac)!) : "";
         Profile.Forwards = forwards;
         Profile.StartupCommand = SelectedKind == ServerKind.Ssh ? StartupBox.Text.Trim() : "";

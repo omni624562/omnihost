@@ -11,7 +11,7 @@
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
             </Grid.RowDefinitions>
             <Grid.Resources>
                 <Style TargetType="TextBlock">
@@ -72,6 +72,11 @@
             <ComboBox x:Name="VmBox" Grid.Row="9" Grid.Column="1" Margin="0,0,0,10" IsEditable="True" HorizontalAlignment="Stretch"
                       AutomationProperties.Name="虛擬機"
                       ToolTip="選填：這台電腦上的 Hyper-V 虛擬機名稱，磚的選單就能啟動它。主機是 *.mshome.net 時留白會用主機名稱"/>
+            <!-- 首頁磚的群組：可直接打字建立新群組，或選已有的 -->
+            <TextBlock Grid.Row="14" Text="群組"/>
+            <ComboBox x:Name="GroupBox" Grid.Row="14" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10"
+                      IsEditable="True" AutomationProperties.Name="群組"
+                      ToolTip="選填：首頁依群組分區顯示，群組可收合。打新名稱就建立新群組，留白則不分組"/>
             <!-- Wake-on-LAN：實體電腦的網路卡位址 -->
             <TextBlock Grid.Row="13" Text="網路卡位址"/>
             <TextBox x:Name="MacBox" Grid.Row="13" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10"

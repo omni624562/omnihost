@@ -24,6 +24,8 @@ public sealed class ServerProfile : CardItem
     public ServerKind Kind { get; set; } = ServerKind.Vnc;
     public string Name { get; set; } = "";
     public string Host { get; set; } = "";
+    /// <summary>首頁磚的群組（空白 = 不分組）。</summary>
+    public string Group { get; set; } = "";
     public int Port { get; set; } = 5900;
     public string User { get; set; } = "";
     public bool PreferTight { get; set; } = true;
@@ -146,6 +148,15 @@ public sealed class ServerProfile : CardItem
 }
 
 /// <summary>卡片清單最後的「新增伺服器」項目。</summary>
+/// <summary>首頁的群組標題：按一下收合或展開，把磚拖上去可移進這個群組。</summary>
+public sealed class GroupHeader(string name) : CardItem
+{
+    public string Name { get; } = name;
+    public bool Collapsed { get; set; }
+    public string CountText { get; set; } = "";
+    public string Glyph => Collapsed ? "\uE76C" : "\uE70D"; // 收合：向右箭頭；展開：向下箭頭
+}
+
 public sealed class AddServerItem
 {
     public static readonly AddServerItem Instance = new();

@@ -191,6 +191,34 @@
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+        <!-- 群組標題：占滿一整行，按一下收合或展開；磚拖到這裡可移進群組 -->
+        <DataTemplate DataType="{x:Type local:GroupHeader}">
+            <Button Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,4,0,8"
+                    Click="GroupHeader_Click" AllowDrop="True" DragOver="Tile_DragOver" Drop="Tile_Drop"
+                    AutomationProperties.Name="{Binding Name, StringFormat=群組 {0}}"
+                    ToolTip="按一下收合或展開；把磚拖到這裡可移進這個群組">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="Transparent" CornerRadius="4" Padding="6,5" Margin="-6,0,22,0">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
+                               Width="14" VerticalAlignment="Center" Margin="0,1,6,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding CountText}" Margin="10,1,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+            </Button>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type local:AddServerItem}">
             <Button Width="170" Height="136" Margin="0,0,12,12" Style="{StaticResource TileButton}"
                     AllowDrop="True" DragOver="Tile_DragOver" Drop="Tile_Drop"

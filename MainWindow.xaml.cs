@@ -67,6 +67,7 @@ public partial class MainWindow : Window
                 if (s.Length >= 4) RestorePlacement(s[3]);
                 if (s.Length >= 5) savedSort = s[4];
                 if (s.Length >= 6) RestoreHandlePosition(s[5]);
+                if (s.Length >= 7) _collapsedGroups.UnionWith(s[6].Split('\t', StringSplitOptions.RemoveEmptyEntries));
             }
             else if (s.Length >= 4)
             {
@@ -176,7 +177,8 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllLines(SettingsPath,
                 ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0", SavePlacement(), _sort,
-                 string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###}", _handlePos.X, _handlePos.Y)]);
+                 string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###}", _handlePos.X, _handlePos.Y),
+                 string.Join("\t", _collapsedGroups)]);
         }
         catch (IOException) { }
     }
@@ -800,13 +802,8 @@ public partial class MainWindow : Window
         foreach (var t in _tunnels) t.Notify();
         // 搜尋時只列符合的伺服器，不顯示「新增伺服器」磚
         string q = SearchBox.Text.Trim();
-        var sorted = _sort switch
-        {
-            "name" => _servers.OrderBy(s => s.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList(),
-            "recent" => _servers.OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).ToList(),
-            _ => _servers,
-        };
-        var shown = q.Length == 0 ? sorted.Cast<object>().Append(AddServerItem.Instance).ToList()
+        var sorted = SortedServers();
+        var shown = q.Length == 0 ? GroupedCards(sorted)
             : sorted.Where(s => s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.Address.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.KindText.Contains(q, StringComparison.OrdinalIgnoreCase)).Cast<object>().ToList();
@@ -921,6 +918,49 @@ public partial class MainWindow : Window
 
     void SortMode_Click(object sender, RoutedEventArgs e) => SetSort((string)((MenuItem)sender).Tag);
 
+    List<ServerProfile> SortedServers() => _sort switch
+    {
+        "name" => _servers.OrderBy(s => s.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList(),
+        "recent" => _servers.OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).ToList(),
+        _ => _servers,
+    };
+
+    // ── 磚的群組 ─────────────────────────────────────────
+
+    readonly HashSet<string> _collapsedGroups = [];
+    readonly Dictionary<string, GroupHeader> _groupHeaders = [];
+
+    /// <summary>沒有群組的伺服器與「新增伺服器」在最上面，下面依名稱列出各群組（收合的群組只顯示標題）。</summary>
+    List<object> GroupedCards(List<ServerProfile> sorted)
+    {
+        var cards = sorted.Where(s => s.Group.Length == 0).Cast<object>().Append(AddServerItem.Instance).ToList();
+        foreach (var g in Groups(sorted))
+        {
+            if (!_groupHeaders.TryGetValue(g.Key, out var h)) _groupHeaders[g.Key] = h = new GroupHeader(g.Key);
+            h.Collapsed = _collapsedGroups.Contains(g.Key);
+            int online = g.Count(s => s.Online == true);
+            h.CountText = $"{g.Count()} 台" + (g.Any(s => s.Online != null) ? $" · {online} 台在線" : "");
+            h.Notify();
+            cards.Add(h);
+            if (!h.Collapsed) cards.AddRange(g);
+        }
+        return cards;
+    }
+
+    static IEnumerable<IGrouping<string, ServerProfile>> Groups(IEnumerable<ServerProfile> servers) =>
+        servers.Where(s => s.Group.Length > 0).GroupBy(s => s.Group).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase);
+
+    /// <summary>畫面上的順序（含收合群組裡的磚）：未分組的在前，再依群組。</summary>
+    List<ServerProfile> GroupedOrder() =>
+        SortedServers().Where(s => s.Group.Length == 0).Concat(Groups(SortedServers()).SelectMany(g => g)).ToList();
+
+    void GroupHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not GroupHeader h) return;
+        if (!_collapsedGroups.Remove(h.Name)) _collapsedGroups.Add(h.Name);
+        RefreshServers();
+    }
+
     Point? _tileDown;
 
     void Tile_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) => _tileDown = e.GetPosition(ServerList);
@@ -944,18 +984,32 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 放在別的磚上：放到那塊磚的前面（放在右半邊就放到後面）；放在「新增伺服器」上就排到最後。
+    /// 放在別的磚上：放到那塊磚的前面（放在右半邊就放到後面），並移進那塊磚的群組；
+    /// 放在群組標題上：移進該群組的最後；放在「新增伺服器」上：移出群組，排到未分組的最後。
     /// 目前畫面上的順序成為新的自訂順序。
     /// </summary>
     void Tile_Drop(object sender, DragEventArgs e)
     {
         if (e.Data.GetData(typeof(ServerProfile)) is not ServerProfile src || sender is not FrameworkElement target ||
-            ReferenceEquals(target.DataContext, src)) return;
-        var order = _serverCards.OfType<ServerProfile>().ToList();
-        if (order.Count != _servers.Count) return; // 搜尋中
+            ReferenceEquals(target.DataContext, src) || SearchBox.Text.Trim().Length > 0) return; // 搜尋中不能排序
+        var order = GroupedOrder();
         order.Remove(src);
-        int at = target.DataContext is ServerProfile t ? order.IndexOf(t) : order.Count;
-        if (target.DataContext is ServerProfile && e.GetPosition(target).X > target.ActualWidth / 2) at++;
+        int at;
+        switch (target.DataContext)
+        {
+            case ServerProfile t:
+                at = order.IndexOf(t) + (e.GetPosition(target).X > target.ActualWidth / 2 ? 1 : 0);
+                src.Group = t.Group;
+                break;
+            case GroupHeader h:
+                src.Group = h.Name;
+                at = order.FindLastIndex(s => s.Group == h.Name) + 1;
+                break;
+            default:
+                src.Group = "";
+                at = order.FindLastIndex(s => s.Group.Length == 0) + 1;
+                break;
+        }
         order.Insert(Math.Clamp(at, 0, order.Count), src);
         _servers.Clear();
         _servers.AddRange(order);
@@ -1064,7 +1118,7 @@ public partial class MainWindow : Window
 
     void AddServer_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new ServerDialog(null, _tunnels) { Owner = this };
+        var dlg = new ServerDialog(null, _tunnels, Groups(_servers).Select(g => g.Key)) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         _servers.Add(dlg.Profile);
         ServerStore.Save(_servers);
@@ -1075,7 +1129,7 @@ public partial class MainWindow : Window
     void ServerEdit_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is not ServerProfile p) return;
-        var dlg = new ServerDialog(p, _tunnels) { Owner = this };
+        var dlg = new ServerDialog(p, _tunnels, Groups(_servers).Select(g => g.Key)) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         if (dlg.Deleted) _servers.Remove(p);
         ServerStore.Save(_servers);
