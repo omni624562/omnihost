@@ -115,7 +115,7 @@ public sealed class RfbClient : IDisposable
             throw new IOException("伺服器拒絕 X509Plain");
 
         // 4. TLS 握手，以指紋比對（pinning）決定是否信任憑證
-        _ssl = new SslStream(s, false, (_, cert, _, _) =>
+        _ssl = new SslStream(new ActivityStream(s, this), false, (_, cert, _, _) =>
             cert != null && VerifyCertificate?.Invoke(Fingerprint(cert)) == true);
         try
         {
@@ -176,8 +176,44 @@ public sealed class RfbClient : IDisposable
         RequestUpdate(incremental: false);
     }
 
-    /// <summary>接收迴圈，連線中斷時拋出例外。</summary>
+    // 斷線偵測：VNC 沒有心跳，桌面不動時伺服器本來就不送資料。
+    // 閒置 ProbeAfterMs 就要 1×1 的一小塊畫面當作探測，TimeoutMs 都沒收到任何資料就視為斷線。
+    const int ProbeAfterMs = 10_000, TimeoutMs = 30_000;
+    long _lastReceived = Environment.TickCount64;
+
+    /// <summary>接收迴圈，連線中斷（含超過 30 秒沒有回應）時拋出例外。</summary>
     public async Task RunAsync(CancellationToken ct)
+    {
+        using var watch = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        bool timedOut = false;
+        var dog = Task.Run(async () =>
+        {
+            long probed = 0;
+            while (!watch.IsCancellationRequested)
+            {
+                try { await Task.Delay(2000, watch.Token); } catch (OperationCanceledException) { return; }
+                long last = Interlocked.Read(ref _lastReceived);
+                long idle = Environment.TickCount64 - last;
+                if (idle >= TimeoutMs) { timedOut = true; watch.Cancel(); return; }
+                if (idle >= ProbeAfterMs && probed != last) { probed = last; RequestProbe(); }
+            }
+        });
+        try
+        {
+            await ReceiveAsync(watch.Token);
+        }
+        catch (OperationCanceledException) when (timedOut)
+        {
+            throw new IOException("超過 30 秒沒有收到伺服器的回應，連線可能已中斷");
+        }
+        finally
+        {
+            watch.Cancel();
+            await dog;
+        }
+    }
+
+    async Task ReceiveAsync(CancellationToken ct)
     {
         var s = _ssl ?? throw new InvalidOperationException("尚未連線");
         while (true)
@@ -649,6 +685,16 @@ public sealed class RfbClient : IDisposable
         Send(b);
     }
 
+    /// <summary>斷線探測：要求左上角 1×1（非增量，伺服器一定會回）。</summary>
+    void RequestProbe()
+    {
+        var b = new byte[10];
+        b[0] = 3;
+        BinaryPrimitives.WriteUInt16BigEndian(b.AsSpan(6), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(b.AsSpan(8), 1);
+        Send(b);
+    }
+
     void Send(byte[] data)
     {
         try
@@ -682,6 +728,41 @@ public sealed class RfbClient : IDisposable
     {
         _ssl?.Dispose();
         _tcp?.Dispose();
+    }
+
+    /// <summary>夾在網路串流與 TLS 之間，每次收到資料就記下時間（給斷線偵測用）。</summary>
+    sealed class ActivityStream(Stream inner, RfbClient owner) : Stream
+    {
+        int Seen(int n)
+        {
+            if (n > 0) Interlocked.Exchange(ref owner._lastReceived, Environment.TickCount64);
+            return n;
+        }
+        public override int Read(byte[] buffer, int offset, int count) => Seen(inner.Read(buffer, offset, count));
+        public override int Read(Span<byte> buffer) => Seen(inner.Read(buffer));
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+            Seen(await inner.ReadAsync(buffer.AsMemory(offset, count), ct));
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
+            Seen(await inner.ReadAsync(buffer, ct));
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+        public override void Write(ReadOnlySpan<byte> buffer) => inner.Write(buffer);
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+            inner.WriteAsync(buffer, offset, count, ct);
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default) => inner.WriteAsync(buffer, ct);
+        public override void Flush() => inner.Flush();
+        public override Task FlushAsync(CancellationToken ct) => inner.FlushAsync(ct);
+        public override bool CanRead => true;
+        public override bool CanWrite => true;
+        public override bool CanSeek => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) inner.Dispose();
+            base.Dispose(disposing);
+        }
     }
 
     /// <summary>把每個 ZRLE rect 的壓縮資料依序餵給同一個 zlib 解壓器；資料用完時回傳 0。</summary>
