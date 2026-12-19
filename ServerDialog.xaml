@@ -47,6 +47,7 @@
                 <CheckBox x:Name="RdpFollowBox" Content="解析度跟隨分頁"/>
                 <CheckBox x:Name="RdpAudioBox" Content="遠端音效在本機播放"/>
                 <CheckBox x:Name="RdpDrivesBox" Content="分享本機磁碟（遠端可存取這台電腦的磁碟）"/>
+                <CheckBox x:Name="RdpMultimonBox" Content="全螢幕時使用所有螢幕（Ctrl+Alt+Enter 進出全螢幕）"/>
             </StackPanel>
             <!-- SSH：驗證方式 -->
             <TextBlock x:Name="SshLabel" Grid.Row="5" Text="驗證" VerticalAlignment="Top" Margin="0,2,12,10" Visibility="Collapsed"/>

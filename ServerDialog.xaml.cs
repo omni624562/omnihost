@@ -28,6 +28,7 @@ public partial class ServerDialog : Window
         RdpFollowBox.IsChecked = Profile.RdpFollowSize;
         RdpAudioBox.IsChecked = Profile.RdpAudio;
         RdpDrivesBox.IsChecked = Profile.RdpDrives;
+        RdpMultimonBox.IsChecked = Profile.RdpMultimon;
         SshKeyBox.Text = Profile.SshKeyFile;
         (Profile.SshKeyFile.Length > 0 ? SshKeyRadio : SshPasswordRadio).IsChecked = true;
         KindBox.SelectedIndex = (int)Profile.Kind;
@@ -76,6 +77,7 @@ public partial class ServerDialog : Window
         Profile.RdpFollowSize = RdpFollowBox.IsChecked == true;
         Profile.RdpAudio = RdpAudioBox.IsChecked == true;
         Profile.RdpDrives = RdpDrivesBox.IsChecked == true;
+        Profile.RdpMultimon = RdpMultimonBox.IsChecked == true;
         Profile.SshKeyFile = useKey ? SshKeyBox.Text.Trim() : "";
         Profile.RememberPassword = RememberBox.IsChecked == true;
         Profile.TunnelId = tunnelId;

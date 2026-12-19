@@ -43,6 +43,25 @@ public partial class RdpView : UserControl, ISessionView
         }
         finally { Marshal.Release(unk); }
     }
+    /// <summary>
+    /// 全螢幕時使用所有螢幕：IMsRdpClientNonScriptable5.put_UseMultimon（vtable 第 53 格，取自 mstscax.dll 型別庫）。
+    /// 要在連線前設定。
+    /// </summary>
+    static void EnableMultimon(object ocx)
+    {
+        IntPtr unk = Marshal.GetIUnknownForObject(ocx);
+        try
+        {
+            Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unk, in NonScriptable5Iid, out IntPtr p));
+            try
+            {
+                var put = Marshal.GetDelegateForFunctionPointer<PutBool>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(p), 53 * IntPtr.Size));
+                Marshal.ThrowExceptionForHR(put(p, -1)); // VARIANT_TRUE
+            }
+            finally { Marshal.Release(p); }
+        }
+        finally { Marshal.Release(unk); }
+    }
     static readonly Guid NonScriptable5Iid = new("4F6996D5-D7B1-412C-B0FF-063718566907");
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int PutBool(IntPtr self, short value);
 
@@ -118,6 +137,7 @@ public partial class RdpView : UserControl, ISessionView
             rdp.UserName = user;
             ((IMsTscNonScriptable)ocx).PutClearTextPassword(password);
             DisallowCredentialPrompt(ocx);
+            if (Profile.RdpMultimon) EnableMultimon(ocx);
 
             var (w, h) = TargetSize();
             rdp.DesktopWidth = w;
@@ -332,6 +352,7 @@ public partial class RdpView : UserControl, ISessionView
     void ApplySizeToRemote()
     {
         if (State != SessionState.Connected || !Profile.RdpFollowSize || !FollowWindowSize() || !IsVisible) return;
+        if (_inFullScreen && Profile.RdpMultimon) return; // 多螢幕全螢幕：螢幕配置由元件處理
         if (Window.GetWindow(this)?.WindowState == WindowState.Minimized || _ax?.Ocx is not { } ocx) return;
         var (w, h) = _inFullScreen ? ScreenSize() : TargetSize();
         if (w == _requestedW && h == _requestedH) return;
