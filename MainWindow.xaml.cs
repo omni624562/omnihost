@@ -259,12 +259,68 @@ public partial class MainWindow : Window
             AutomationProperties.SetName(close, "關閉 " + title);
             close.Click += (_, _) => CloseTab(tab);
             headerRow.Children.Add(close);
+            EnableTabDrag(tab);
         }
 
         _tabs.Add(tab);
         TabStrip.Children.Add(header);
         if (content.Parent == null) ContentHost.Children.Insert(ContentHost.Children.Count - 1, content); // 放在全螢幕列底下
         return tab;
+    }
+
+    /// <summary>
+    /// 拖曳頁籤調整順序（首頁固定在最前面）。拖曳中的頁籤抓著滑鼠，不能把它移出再放回（會失去滑鼠），
+    /// 所以改成把旁邊的頁籤一格一格換到另一邊。
+    /// </summary>
+    void EnableTabDrag(Tab tab)
+    {
+        Point? start = null;
+        bool dragging = false;
+        var header = tab.Header;
+        void End()
+        {
+            dragging = false;
+            start = null;
+            header.Opacity = 1;
+        }
+        header.PreviewMouseLeftButtonDown += (_, e) => { start = e.GetPosition(TabStrip); dragging = false; };
+        header.PreviewMouseMove += (_, e) =>
+        {
+            if (start is not { } s || e.LeftButton != MouseButtonState.Pressed) { start = null; return; }
+            var p = e.GetPosition(TabStrip);
+            if (!dragging)
+            {
+                if (Math.Abs(p.X - s.X) < 8) return;
+                dragging = true;
+                if (_active != tab) SelectTab(tab);
+                header.CaptureMouse(); // 頁籤上的按鈕失去滑鼠，放開時不會觸發點擊
+                header.Opacity = 0.8;
+            }
+            // 目標位置：滑鼠左邊有幾個其他頁籤（中線為準）
+            int target = 1 + _tabs.Skip(1).Count(t => t != tab &&
+                t.Header.TranslatePoint(new Point(t.Header.ActualWidth / 2, 0), TabStrip).X < p.X);
+            int cur = _tabs.IndexOf(tab);
+            while (cur != target)
+            {
+                int other = cur > target ? cur - 1 : cur + 1;
+                var o = _tabs[other];
+                _tabs.RemoveAt(other);
+                _tabs.Insert(cur, o);
+                TabStrip.Children.Remove(o.Header);
+                TabStrip.Children.Insert(cur, o.Header);
+                cur = other;
+            }
+        };
+        header.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (dragging)
+            {
+                e.Handled = true;
+                header.ReleaseMouseCapture();
+            }
+            End();
+        };
+        header.LostMouseCapture += (_, _) => { if (dragging) End(); };
     }
 
     void SelectTab(Tab tab)
