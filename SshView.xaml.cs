@@ -92,6 +92,7 @@ public partial class SshView : UserControl, ISessionView
             State = SessionState.Connected;
             LoggedIn?.Invoke();
             StartForwards(ssh);
+            if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r"); // 登入後自動執行
             UpdateDetail();
             FocusScreen();
             error = await _ended.Task;

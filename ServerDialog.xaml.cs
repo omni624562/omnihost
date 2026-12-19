@@ -35,6 +35,7 @@ public partial class ServerDialog : Window
         RememberBox.IsChecked = Profile.RememberPassword;
         VmBox.Text = Profile.VmName;
         ForwardBox.Text = Profile.Forwards;
+        StartupBox.Text = Profile.StartupCommand;
         Loaded += async (_, _) => // 列出這台電腦的 Hyper-V 虛擬機（查不到就維持可直接打字）
         {
             var vms = await MainWindow.GetVmStatesAsync([]);
@@ -78,6 +79,7 @@ public partial class ServerDialog : Window
         Profile.TunnelId = tunnelId;
         Profile.VmName = VmBox.Text.Trim();
         Profile.Forwards = forwards;
+        Profile.StartupCommand = SelectedKind == ServerKind.Ssh ? StartupBox.Text.Trim() : "";
         DialogResult = true;
     }
 
@@ -102,6 +104,7 @@ public partial class ServerDialog : Window
         RdpLabel.Visibility = RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
         SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
+        StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? "Windows 帳號，網域帳號可填「網域\\帳號」" : null;
         ApplySshAuth();
     }

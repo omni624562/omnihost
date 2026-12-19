@@ -11,7 +11,7 @@
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
             </Grid.RowDefinitions>
             <Grid.Resources>
                 <Style TargetType="TextBlock">
@@ -76,6 +76,11 @@
             <TextBox x:Name="ForwardBox" Grid.Row="10" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed"
                      AutomationProperties.Name="Port 轉送"
                      ToolTip="選填：「本機 Port:遠端主機:遠端 Port」，多組用逗號分開，例如 8080:localhost:80, 5432:db:5432。&#x0a;終端機分頁連線期間，連到這台電腦的 localhost:本機 Port 就會轉到遠端。"/>
+            <!-- SSH：登入後自動執行的指令 -->
+            <TextBlock x:Name="StartupLabel" Grid.Row="11" Text="登入後執行" Visibility="Collapsed"/>
+            <TextBox x:Name="StartupBox" Grid.Row="11" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed"
+                     AutomationProperties.Name="登入後執行"
+                     ToolTip="選填：終端機分頁登入後自動執行的指令，例如 cd /var/www 或 tmux attach"/>
         </Grid>
         <TextBlock x:Name="ErrorText" Foreground="#E24B4A" Margin="0,0,0,8" Visibility="Collapsed"/>
         <DockPanel Margin="0,8,0,0">

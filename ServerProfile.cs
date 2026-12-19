@@ -61,6 +61,9 @@ public sealed class ServerProfile : CardItem
     /// <summary>SSH 的 Port 轉送（同 ssh -L）：「本機 Port:遠端主機:遠端 Port」，多組用逗號分開；終端機分頁連線期間有效。</summary>
     public string Forwards { get; set; } = "";
 
+    /// <summary>SSH 終端機分頁登入後自動執行的指令（空白則不執行）。</summary>
+    public string StartupCommand { get; set; } = "";
+
     /// <summary>解析 Port 轉送設定；「8080:80」等同 8080:localhost:80。格式錯誤回傳 null。</summary>
     public static List<(int Local, string Host, int Port)>? ParseForwards(string text)
     {
