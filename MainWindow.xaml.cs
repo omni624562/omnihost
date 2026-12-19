@@ -399,8 +399,9 @@ public partial class MainWindow : Window
     /// files = true 時開 SFTP 檔案分頁（SSH 伺服器）。retry：重問密碼時顯示在密碼視窗最上面的說明。
     /// knownPass、attempt：自動重連用（沿用上次的密碼、第幾次重試）。
     /// </summary>
+    /// <param name="at">新分頁放在第幾個位置（-1 = 最後）；select = false 時不切換過去。自動重連用。</param>
     async Task ConnectToAsync(ServerProfile profile, bool files = false, string? retry = null,
-                              string? knownPass = null, int attempt = 0)
+                              string? knownPass = null, int attempt = 0, int at = -1, bool select = true)
     {
         profile.Booting = false; // 自己按了連線，就不用等開機後自動連線
         var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
@@ -493,7 +494,15 @@ public partial class MainWindow : Window
         view.CloseRequested += () => CloseTab(tab);
         view.ReconnectRequested += () => { CloseTab(tab); _ = ConnectToAsync(profile, files); };
         tab.Dot!.Fill = StateBrush(view);
-        SelectTab(tab);
+        if (at >= 0 && at < _tabs.Count - 1) // 放回原本的位置
+        {
+            _tabs.Remove(tab);
+            _tabs.Insert(at, tab);
+            TabStrip.Children.Remove(tab.Header);
+            TabStrip.Children.Insert(at, tab.Header);
+        }
+        if (select) SelectTab(tab);
+        else tab.Content.Visibility = Visibility.Collapsed; // 在背景連線，不搶走目前的分頁
         RefreshServers(); // 磚顯示「連線中」
 
         await run();
@@ -526,8 +535,12 @@ public partial class MainWindow : Window
             await Task.Delay(1000);
         }
         if (!_tabs.Contains(tab)) return;
+        // 新分頁放回原位；原本不在這個分頁就不切換過去。
+        // SSH 終端機例外：WebView2 要看得到才量得出終端機大小，隱藏時建立會卡住，所以照樣切過去
+        int index = _tabs.IndexOf(tab);
+        bool select = _active == tab || view is SshView;
         CloseTab(tab);
-        await ConnectToAsync(profile, files, knownPass: pass, attempt: attempt);
+        await ConnectToAsync(profile, files, knownPass: pass, attempt: attempt, at: index, select: select);
     }
 
     // 首頁的狀態點：灰 = 未連線、琥珀 = 連線中、紅 = 錯誤、綠 = 有連線
