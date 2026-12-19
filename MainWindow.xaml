@@ -342,6 +342,9 @@
                             <MenuItem x:Name="ClipboardSync" Header="同步剪貼簿" IsCheckable="True" IsChecked="True"/>
                             <MenuItem x:Name="FollowWindowSize" Header="解析度跟隨視窗" IsCheckable="True" IsChecked="True"
                                       Checked="FollowWindowSize_Changed"/>
+                            <Separator/>
+                            <MenuItem Header="匯出伺服器清單…" Click="ExportServers_Click"/>
+                            <MenuItem Header="匯入伺服器清單…" Click="ImportServers_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>

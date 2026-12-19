@@ -681,6 +681,80 @@ public partial class MainWindow : Window
         TunnelAddLink.Visibility = _tunnels.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    // ── 匯出／匯入伺服器清單 ─────────────────────────────
+
+    /// <summary>匯出檔的內容：伺服器與 SSH tunnel 設定（密碼存在認證管理員，不會匯出）。</summary>
+    sealed class ExportFile
+    {
+        public int Version { get; set; } = 1;
+        public List<ServerProfile> Servers { get; set; } = [];
+        public List<TunnelProfile> Tunnels { get; set; } = [];
+    }
+
+    static readonly System.Text.Json.JsonSerializerOptions ExportOptions = new() { WriteIndented = true };
+
+    void ExportServers_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "匯出伺服器清單", Filter = "Remote Hub 伺服器清單 (*.json)|*.json",
+            FileName = $"RemoteHub 伺服器清單 {DateTime.Now:yyyyMMdd}.json",
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            File.WriteAllText(dlg.FileName, System.Text.Json.JsonSerializer.Serialize(
+                new ExportFile { Servers = _servers, Tunnels = _tunnels }, ExportOptions));
+            SetStatus($"已匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 條 SSH tunnel（不含密碼）", DotOk);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, "匯出失敗", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>匯入：加入清單裡還沒有的伺服器與 tunnel（類型、主機、Port、帳號、經由都相同的伺服器視為已存在）。</summary>
+    void ImportServers_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "匯入伺服器清單", Filter = "Remote Hub 伺服器清單 (*.json)|*.json" };
+        if (dlg.ShowDialog(this) != true) return;
+        ExportFile? file;
+        try { file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(File.ReadAllText(dlg.FileName)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this, "無法讀取這個檔案：" + ex.Message, "匯入失敗", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (file == null || (file.Servers.Count == 0 && file.Tunnels.Count == 0))
+        {
+            MessageBox.Show(this, "這個檔案裡沒有伺服器。", "匯入", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        int addedT = 0, addedS = 0, skipped = 0;
+        foreach (var t in file.Tunnels)
+        {
+            if (_tunnels.Any(x => x.Id == t.Id)) { skipped++; continue; }
+            _tunnels.Add(t);
+            addedT++;
+        }
+        foreach (var s in file.Servers)
+        {
+            if (_servers.Any(x => x.Kind == s.Kind && x.Port == s.Port && x.TunnelId == s.TunnelId &&
+                                  string.Equals(x.Host, s.Host, StringComparison.OrdinalIgnoreCase) &&
+                                  string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase))) { skipped++; continue; }
+            if (s.TunnelId is { } tid && !_tunnels.Any(x => x.Id == tid)) s.TunnelId = null; // 找不到 tunnel 就改直接連線
+            _servers.Add(s);
+            addedS++;
+        }
+        ServerStore.Save(_servers);
+        TunnelStore.Save(_tunnels);
+        RefreshServers();
+        _ = CheckOnlineAsync();
+        MessageBox.Show(this, $"已加入 {addedS} 台伺服器、{addedT} 條 SSH tunnel" + (skipped > 0 ? $"，略過 {skipped} 項已存在的。" : "。") +
+                              "\n\n密碼不會匯出，第一次連線時需要再輸入。",
+                        "匯入伺服器清單", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     // ── 磚的排序 ─────────────────────────────────────────
 
     /// <summary>磚的排列：custom = servers.json 的順序（可拖曳磚調整）、name = 名稱、recent = 最近連線。</summary>
