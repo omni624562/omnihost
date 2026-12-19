@@ -408,7 +408,11 @@ public partial class MainWindow : Window
         var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
         var ended = same.FirstOrDefault(t => t.View!.State == SessionState.Ended);
         if (!profile.IsSsh && same.FirstOrDefault(t => t.View!.State != SessionState.Ended) is { } open) { SelectTab(open); return; }
-        if (ended != null) CloseTab(ended); // 已結束的舊分頁換成新的
+        if (ended != null) // 已結束的舊分頁換成新的，放在原本的位置
+        {
+            if (at < 0) at = _tabs.IndexOf(ended);
+            CloseTab(ended);
+        }
 
         TunnelProfile? tunnel = null;
         if (profile.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
@@ -495,7 +499,12 @@ public partial class MainWindow : Window
             if (tunnel != null) TunnelStore.Save(_tunnels); // 可能更新了 tunnel 的「記住密碼」
         };
         view.CloseRequested += () => CloseTab(tab);
-        view.ReconnectRequested += () => { CloseTab(tab); _ = ConnectToAsync(profile, files); };
+        view.ReconnectRequested += () =>
+        {
+            int index = _tabs.IndexOf(tab);
+            CloseTab(tab);
+            _ = ConnectToAsync(profile, files, at: index); // 新分頁放回原位
+        };
         tab.Dot!.Fill = StateBrush(view);
         if (at >= 0 && at < _tabs.Count - 1) // 放回原本的位置
         {
