@@ -74,6 +74,7 @@ public partial class SshView : UserControl, ISessionView
             }
             if (_closing) return;
 
+            (_host, _port, _password) = (host, port, password); // 拖曳上傳檔案時另開 SFTP 連線用
             var ssh = new SshClient(SshLogin.Info(Profile, host, port, password, AskPassphrase))
             {
                 KeepAliveInterval = TimeSpan.FromSeconds(30),
@@ -161,6 +162,10 @@ public partial class SshView : UserControl, ISessionView
             case "openUrl":
                 OpenUrl(m.GetProperty("url").GetString());
                 break;
+            case "drop":
+                var paths = e.AdditionalObjects?.OfType<CoreWebView2File>().Select(f => f.Path).ToList() ?? [];
+                _ = UploadAsync(paths);
+                break;
         }
     }
 
@@ -170,6 +175,81 @@ public partial class SshView : UserControl, ISessionView
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return;
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+
+    string _host = "";
+    string? _password;
+    int _port;
+    bool _uploading;
+
+    void Toast(string text, bool sticky = false) =>
+        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "toast", text, sticky }));
+
+    /// <summary>
+    /// 拖進終端機的檔案：另開一條 SFTP 連線（同樣的帳密與主機金鑰確認），上傳到 shell 目前的資料夾。
+    /// 資料夾不支援（請用檔案分頁）。
+    /// </summary>
+    async Task UploadAsync(List<string> paths)
+    {
+        if (State != SessionState.Connected || _ssh == null || _uploading) return;
+        var files = paths.Where(File.Exists).ToList();
+        if (files.Count == 0)
+        {
+            Toast(paths.Count > 0 ? "不能拖曳資料夾，請改用「檔案」分頁上傳" : "沒有可上傳的檔案");
+            return;
+        }
+        _uploading = true;
+        try
+        {
+            string dir = await Task.Run(() => ShellDirectory(_ssh));
+            using var sftp = new SftpClient(SshLogin.Info(Profile, _host, _port, _password, AskPassphrase));
+            await SshLogin.ConnectAsync(sftp, Profile, Tunnel, VerifyHostKey);
+            int done = 0;
+            foreach (var file in files)
+            {
+                string name = Path.GetFileName(file);
+                string target = dir.TrimEnd('/') + "/" + name;
+                if (await Task.Run(() => sftp.Exists(target)) &&
+                    MessageBox.Show(Window.GetWindow(this), $"「{dir}」裡已經有「{name}」，要覆蓋嗎？", "上傳檔案",
+                                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) continue;
+                long size = new FileInfo(file).Length;
+                int shown = -1;
+                await using var stream = File.OpenRead(file);
+                await Task.Run(() => sftp.UploadFile(stream, target, true, uploaded =>
+                {
+                    int pct = size == 0 ? 100 : (int)(uploaded * 100 / (ulong)size);
+                    if (pct == shown) return;
+                    shown = pct;
+                    Dispatcher.BeginInvoke(() => Toast($"上傳 {name}（{pct}%）{(files.Count > 1 ? $"　{done + 1}/{files.Count}" : "")}", sticky: true));
+                }));
+                done++;
+            }
+            Toast(done == 0 ? "沒有上傳任何檔案" : $"已上傳 {done} 個檔案到 {dir}");
+        }
+        catch (Exception ex)
+        {
+            Toast("上傳失敗：" + (ex is OperationCanceledException ? "已取消" : OverlayLook.Friendly(ex)));
+        }
+        finally { _uploading = false; FocusScreen(); }
+    }
+
+    /// <summary>
+    /// shell 目前的資料夾：在同一條 SSH 連線開個指令，找同一個 sshd 底下的另一個子程序（就是這個分頁的 shell），
+    /// 讀它的 /proc/&lt;pid&gt;/cwd。查不到（不是 Linux 等）就用家目錄。
+    /// </summary>
+    static string ShellDirectory(SshClient ssh)
+    {
+        try
+        {
+            var cmd = ssh.RunCommand("for c in $(pgrep -P $PPID 2>/dev/null); do [ \"$c\" != \"$$\" ] && readlink /proc/$c/cwd 2>/dev/null; done; echo; pwd");
+            var lines = cmd.Result.Split('\n', StringSplitOptions.TrimEntries);
+            // 第一段是 shell 的資料夾（可能沒有），空行之後是家目錄
+            int blank = Array.IndexOf(lines, "");
+            string? cwd = blank > 0 ? lines[0] : null;
+            string home = lines.Skip(blank + 1).FirstOrDefault(l => l.StartsWith('/')) ?? ".";
+            return cwd is { Length: > 0 } && cwd.StartsWith('/') ? cwd : home;
+        }
+        catch (Exception ex) when (ex is SshException or InvalidOperationException) { return "."; }
     }
 
     void Send(string? text)
