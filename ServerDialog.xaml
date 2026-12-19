@@ -11,7 +11,7 @@
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
             </Grid.RowDefinitions>
             <Grid.Resources>
                 <Style TargetType="TextBlock">
@@ -72,6 +72,11 @@
             <ComboBox x:Name="VmBox" Grid.Row="9" Grid.Column="1" Margin="0,0,0,10" IsEditable="True" HorizontalAlignment="Stretch"
                       AutomationProperties.Name="虛擬機"
                       ToolTip="選填：這台電腦上的 Hyper-V 虛擬機名稱，磚的選單就能啟動它。主機是 *.mshome.net 時留白會用主機名稱"/>
+            <!-- Wake-on-LAN：實體電腦的網路卡位址 -->
+            <TextBlock Grid.Row="13" Text="網路卡位址"/>
+            <TextBox x:Name="MacBox" Grid.Row="13" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10"
+                     AutomationProperties.Name="網路卡位址"
+                     ToolTip="選填，Wake-on-LAN 用，例如 AA-BB-CC-DD-EE-FF。填了以後離線時點磚可以喚醒（直接連線才有效）。&#x0a;在同一個區域網路連上過一次會自動填入；對方電腦要在 BIOS 與網路卡設定開啟 Wake-on-LAN。"/>
             <!-- SSH：Port 轉送（同 ssh -L），終端機分頁連線期間有效 -->
             <TextBlock x:Name="ForwardLabel" Grid.Row="10" Text="Port 轉送" Visibility="Collapsed"/>
             <TextBox x:Name="ForwardBox" Grid.Row="10" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed"

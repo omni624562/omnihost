@@ -35,6 +35,7 @@ public partial class ServerDialog : Window
         ApplyKind();
         RememberBox.IsChecked = Profile.RememberPassword;
         VmBox.Text = Profile.VmName;
+        MacBox.Text = Profile.MacAddress;
         ForwardBox.Text = Profile.Forwards;
         StartupBox.Text = Profile.StartupCommand;
         ThemeBox.ItemsSource = ServerProfile.TerminalThemes.Select(t => t.Name).ToList();
@@ -59,6 +60,8 @@ public partial class ServerDialog : Window
         if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError("找不到金鑰檔"); return; }
         if (SelectedKind == ServerKind.Ssh && UserBox.Text.Trim().Length == 0) { ShowError("SSH 需要帳號"); return; }
         string forwards = SelectedKind == ServerKind.Ssh ? ForwardBox.Text.Trim() : "";
+        string mac = MacBox.Text.Trim();
+        if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError("網路卡位址格式：AA-BB-CC-DD-EE-FF"); return; }
         if (ServerProfile.ParseForwards(forwards) is null) { ShowError("Port 轉送格式：本機 Port:遠端主機:遠端 Port，多組用逗號分開"); return; }
 
         // 主機、Port、經由的 tunnel 改了，或取消記住密碼，舊位址存的密碼就刪掉
@@ -82,6 +85,7 @@ public partial class ServerDialog : Window
         Profile.RememberPassword = RememberBox.IsChecked == true;
         Profile.TunnelId = tunnelId;
         Profile.VmName = VmBox.Text.Trim();
+        Profile.MacAddress = mac.Length > 0 ? WakeOnLan.Format(WakeOnLan.ParseMac(mac)!) : "";
         Profile.Forwards = forwards;
         Profile.StartupCommand = SelectedKind == ServerKind.Ssh ? StartupBox.Text.Trim() : "";
         Profile.TerminalTheme = ServerProfile.TerminalThemes[Math.Max(0, ThemeBox.SelectedIndex)].Key;

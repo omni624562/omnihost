@@ -697,6 +697,7 @@ public partial class MainWindow : Window
             profile.LastConnected = DateTime.Now;
             ServerStore.Save(_servers);
             if (tunnel != null) TunnelStore.Save(_tunnels); // 可能更新了 tunnel 的「記住密碼」
+            if (profile.MacAddress.Length == 0 && profile.TunnelId == null && !profile.CanStartVm) _ = LearnMacAsync(profile);
         };
         view.CloseRequested += () => CloseTab(tab);
         if (view is SshView sshView)
@@ -1206,7 +1207,42 @@ public partial class MainWindow : Window
                 _ = StartVmAndConnectAsync(p);
             return;
         }
+        // 能喚醒的電腦離線中：問要不要喚醒，好了自動連線
+        if (p.WakeCanBoot && !p.Booting && !_tabs.Any(t => t.View?.Profile == p))
+        {
+            if (MessageBox.Show(this, $"「{p.DisplayName}」目前離線。\n\n要用 Wake-on-LAN 喚醒，並在開機完成後自動連線嗎？",
+                                "喚醒電腦", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                _ = WakeAndConnectAsync(p);
+            return;
+        }
         _ = ConnectToAsync(p);
+    }
+
+    void ServerWake_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is ServerProfile p && p.CanWake) _ = WakeAndConnectAsync(p);
+    }
+
+    /// <summary>送出喚醒封包，磚顯示「開機中」，等連接埠開了自動連線。</summary>
+    async Task WakeAndConnectAsync(ServerProfile p)
+    {
+        if (p.Booting || WakeOnLan.ParseMac(p.MacAddress) is not { } mac) return;
+        try { await WakeOnLan.SendAsync(mac); }
+        catch (System.Net.Sockets.SocketException ex)
+        {
+            MessageBox.Show(this, "無法送出喚醒封包：" + ex.Message, "喚醒電腦", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        SetStatus($"已送出喚醒封包給「{p.DisplayName}」", DotOk);
+        _ = ConnectWhenBootedAsync(p);
+    }
+
+    /// <summary>連上同一個區域網路的電腦後，從 ARP 表記下它的網路卡位址，之後就能喚醒。</summary>
+    async Task LearnMacAsync(ServerProfile p)
+    {
+        if (await WakeOnLan.LearnMacAsync(p.Host) is not { } mac || p.MacAddress.Length > 0 || !_servers.Contains(p)) return;
+        p.MacAddress = mac;
+        ServerStore.Save(_servers);
     }
 
     void ServerStartVm_Click(object sender, RoutedEventArgs e)
@@ -1275,7 +1311,7 @@ public partial class MainWindow : Window
             for (int s = 10; s > 0; s--)
             {
                 if (!_tabs.Contains(tab) || tab.View != rdp) return;
-                rdp.ShowRetry($"虛擬機剛開機，{s} 秒後再試（第 {i} 次，共 6 次）");
+                rdp.ShowRetry($"剛開機，{s} 秒後再試（第 {i} 次，共 6 次）");
                 await Task.Delay(1000);
             }
             if (!_tabs.Contains(tab)) return;

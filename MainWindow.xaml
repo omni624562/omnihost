@@ -108,6 +108,9 @@
             <MenuItem Header="啟動虛擬機" Click="ServerStartVm_Click"
                       Visibility="{Binding CanStartVm, Converter={StaticResource BoolToVis}}"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat=啟動虛擬機 {0}}"/>
+            <MenuItem Header="喚醒（Wake-on-LAN）" Click="ServerWake_Click"
+                      Visibility="{Binding CanWake, Converter={StaticResource BoolToVis}}"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat=喚醒 {0}}"/>
             <MenuItem Header="編輯" Click="ServerEdit_Click"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat=編輯 {0}}"/>
         </ContextMenu>

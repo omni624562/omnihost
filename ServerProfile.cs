@@ -60,6 +60,13 @@ public sealed class ServerProfile : CardItem
         : TunnelId == null && Host.EndsWith(".mshome.net", StringComparison.OrdinalIgnoreCase) ? Host[..Host.IndexOf('.')] : "";
     [JsonIgnore] public bool CanStartVm => VmTarget.Length > 0;
 
+    /// <summary>網路卡位址（Wake-on-LAN 用，選填）；在同一個區域網路連上過一次會自動填入。</summary>
+    public string MacAddress { get; set; } = "";
+    /// <summary>直接連線且有網路卡位址的實體電腦，可以用 Wake-on-LAN 喚醒。</summary>
+    [JsonIgnore] public bool CanWake => TunnelId == null && !CanStartVm && WakeOnLan.ParseMac(MacAddress) != null;
+    /// <summary>離線又能喚醒時，點磚會先喚醒。</summary>
+    [JsonIgnore] public bool WakeCanBoot => CanWake && Online == false;
+
     /// <summary>SSH 的 Port 轉送（同 ssh -L）：「本機 Port:遠端主機:遠端 Port」，多組用逗號分開；終端機分頁連線期間有效。</summary>
     public string Forwards { get; set; } = "";
 
@@ -112,7 +119,7 @@ public sealed class ServerProfile : CardItem
     /// <summary>磚上在線小點：""（不顯示）、Online、Offline；有連線狀態文字時不顯示。</summary>
     [JsonIgnore] public string OnlineState => TileText.Length > 0 || Online is null ? "" : Online == true ? "Online" : "Offline";
     [JsonIgnore] public string SubText =>
-        TileText.Length > 0 ? TileText : VmStateText ?? (Online is { } on ? (on ? "在線 · " : "離線 · ") + KindText : ViaText);
+        TileText.Length > 0 ? TileText : VmStateText ?? (WakeCanBoot ? "離線 · 點一下喚醒" : null) ?? (Online is { } on ? (on ? "在線 · " : "離線 · ") + KindText : ViaText);
 
     /// <summary>連不上時查到的 Hyper-V 虛擬機狀態（Off、Saved、Paused…；null = 沒查或查不到），由主視窗定期填入。</summary>
     [JsonIgnore] public string? VmState { get; set; }
