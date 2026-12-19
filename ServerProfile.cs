@@ -64,6 +64,22 @@ public sealed class ServerProfile : CardItem
     /// <summary>SSH 終端機分頁登入後自動執行的指令（空白則不執行）。</summary>
     public string StartupCommand { get; set; } = "";
 
+    /// <summary>SSH 終端機字型大小（0 = 預設 14）；在終端機按 Ctrl＋滾輪等調整時記下來。</summary>
+    public int TerminalFontSize { get; set; }
+
+    /// <summary>SSH 終端機配色（空白 = Campbell）。</summary>
+    public string TerminalTheme { get; set; } = "";
+
+    /// <summary>終端機配色的名稱、鍵與底色（底色給分頁標題等跟終端機同色的地方用）。</summary>
+    public static readonly (string Key, string Name, System.Windows.Media.Color Back)[] TerminalThemes =
+    [
+        ("", "Campbell（預設）", System.Windows.Media.Color.FromRgb(0x0C, 0x0C, 0x0C)),
+        ("one-half-dark", "One Half Dark", System.Windows.Media.Color.FromRgb(0x28, 0x2C, 0x34)),
+        ("solarized-dark", "Solarized Dark", System.Windows.Media.Color.FromRgb(0x00, 0x2B, 0x36)),
+        ("tango-dark", "Tango Dark", System.Windows.Media.Color.FromRgb(0x00, 0x00, 0x00)),
+        ("dracula", "Dracula", System.Windows.Media.Color.FromRgb(0x28, 0x2A, 0x36)),
+    ];
+
     /// <summary>解析 Port 轉送設定；「8080:80」等同 8080:localhost:80。格式錯誤回傳 null。</summary>
     public static List<(int Local, string Host, int Port)>? ParseForwards(string text)
     {

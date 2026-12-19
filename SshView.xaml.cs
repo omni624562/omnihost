@@ -142,6 +142,7 @@ public partial class SshView : UserControl, ISessionView
         switch (m.GetProperty("type").GetString())
         {
             case "ready":
+                ApplyAppearance();
                 _ready?.TrySetResult((m.GetProperty("cols").GetInt32(), m.GetProperty("rows").GetInt32()));
                 break;
             case "input":
@@ -160,6 +161,10 @@ public partial class SshView : UserControl, ISessionView
                 string? text = null;
                 try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); } catch (ExternalException) { }
                 Send(text?.Replace("\r\n", "\r").Replace('\n', '\r')); // 終端機的換行是 CR
+                break;
+            case "fontSize":
+                Profile.TerminalFontSize = m.GetProperty("size").GetInt32();
+                ProfileChanged?.Invoke();
                 break;
             case "openUrl":
                 OpenUrl(m.GetProperty("url").GetString());
@@ -214,6 +219,20 @@ public partial class SshView : UserControl, ISessionView
     string? _password;
     int _port;
     bool _uploading;
+
+    /// <summary>字型大小在終端機裡調整後觸發，主程式存檔。</summary>
+    public event Action? ProfileChanged;
+
+    /// <summary>終端機底色（分頁標題等跟終端機同色的地方用）。</summary>
+    public System.Windows.Media.Color TerminalColor =>
+        ServerProfile.TerminalThemes.FirstOrDefault(t => t.Key == Profile.TerminalTheme, ServerProfile.TerminalThemes[0]).Back;
+
+    /// <summary>把這台伺服器的字型大小與配色套到終端機（連線時、編輯伺服器後）。</summary>
+    public void ApplyAppearance()
+    {
+        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize, theme = Profile.TerminalTheme }));
+        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(TerminalColor.R, TerminalColor.G, TerminalColor.B);
+    }
 
     void Toast(string text, bool sticky = false) =>
         Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "toast", text, sticky }));

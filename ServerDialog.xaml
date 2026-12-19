@@ -11,7 +11,7 @@
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
             </Grid.RowDefinitions>
             <Grid.Resources>
                 <Style TargetType="TextBlock">
@@ -81,6 +81,11 @@
             <TextBox x:Name="StartupBox" Grid.Row="11" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed"
                      AutomationProperties.Name="登入後執行"
                      ToolTip="選填：終端機分頁登入後自動執行的指令，例如 cd /var/www 或 tmux attach"/>
+            <!-- SSH：終端機配色（字型大小在終端機按 Ctrl＋滾輪調整） -->
+            <TextBlock x:Name="ThemeLabel" Grid.Row="12" Text="終端機配色" Visibility="Collapsed"/>
+            <ComboBox x:Name="ThemeBox" Grid.Row="12" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10"
+                      Visibility="Collapsed" AutomationProperties.Name="終端機配色"
+                      ToolTip="字型大小在終端機裡按 Ctrl＋滾輪（或 Ctrl＋=／Ctrl＋-）調整，Ctrl＋0 還原"/>
         </Grid>
         <TextBlock x:Name="ErrorText" Foreground="#E24B4A" Margin="0,0,0,8" Visibility="Collapsed"/>
         <DockPanel Margin="0,8,0,0">

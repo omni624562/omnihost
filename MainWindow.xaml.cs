@@ -350,7 +350,7 @@ public partial class MainWindow : Window
             t.Content.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             // 作用中頁籤與下方內容同色：遠端畫面是黑底（SSH 終端機 #0C0C0C），首頁與檔案是視窗底色
             if (!on) t.Header.Background = Brushes.Transparent;
-            else if (t.View is SshView) t.Header.Background = TerminalBack;
+            else if (t.View is SshView ssh) t.Header.Background = new SolidColorBrush(ssh.TerminalColor);
             else if (t.View is VncView or RdpView) t.Header.Background = Brushes.Black;
             else t.Header.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
             t.Title.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
@@ -368,7 +368,6 @@ public partial class MainWindow : Window
         tab.View?.FocusScreen();
     }
 
-    static readonly Brush TerminalBack = new SolidColorBrush(Color.FromRgb(0x0C, 0x0C, 0x0C));
     static readonly Brush DarkTitleBack = new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20));
 
     /// <summary>深色標題列上的文字與滑過底色（蓋過系統主題的同名資源）。</summary>
@@ -610,6 +609,7 @@ public partial class MainWindow : Window
             if (tunnel != null) TunnelStore.Save(_tunnels); // 可能更新了 tunnel 的「記住密碼」
         };
         view.CloseRequested += () => CloseTab(tab);
+        if (view is SshView sshView) sshView.ProfileChanged += () => ServerStore.Save(_servers); // 終端機裡調整了字型大小
         view.ReconnectRequested += () =>
         {
             int index = _tabs.IndexOf(tab);
@@ -987,6 +987,8 @@ public partial class MainWindow : Window
         RefreshServers();
         _ = CheckOnlineAsync();
         foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Title.Text = TabTitle(p, t.View is SftpView, t.Number); // 開著的分頁跟著改名
+        foreach (var ssh in _tabs.Select(t => t.View).OfType<SshView>().Where(v => v.Profile == p)) ssh.ApplyAppearance(); // 配色可能改了
+        if (_tabs.Any(t => t.View is SshView v && v.Profile == p)) SelectTab(_active);
     }
 
     /// <summary>分頁的類型圖示與顏色：與首頁磚相同；SFTP 檔案分頁用資料夾圖示。</summary>
@@ -1355,7 +1357,7 @@ public partial class MainWindow : Window
         bool edge = WindowState == WindowState.Normal && !_fullScreen && _active.View is RdpView or SshView;
         double b = WindowChrome.GetWindowChrome(this).ResizeBorderThickness.Left;
         foreach (var t in _tabs) t.Content.Margin = edge && t == _active ? new Thickness(b, 0, b, b) : new Thickness(0);
-        ContentHost.Background = !edge ? null : _active.View is SshView ? TerminalBack : Brushes.Black;
+        ContentHost.Background = !edge ? null : _active.View is SshView ssh ? new SolidColorBrush(ssh.TerminalColor) : Brushes.Black;
     }
 
     bool _titleHidden;

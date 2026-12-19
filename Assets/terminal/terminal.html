@@ -11,6 +11,14 @@
   #term { position: absolute; top: 6px; left: 8px; right: 0; bottom: 0; }
   /* 拖曳檔案時的提示、上傳進度 */
   #drop { position: absolute; inset: 10px; display: none; align-items: center; justify-content: center; border: 2px dashed #5a5a5a; border-radius: 10px; background: #0c0c0ccc; color: #e0e0e0; font: 15px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; pointer-events: none; z-index: 10; }
+  /* 搜尋框（Ctrl+Shift+F） */
+  #search { position: absolute; top: 8px; right: 16px; display: none; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; border-radius: 6px; background: #2b2b2b; border: 1px solid #3d3d3d; font: 13px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; color: #c8c8c8; z-index: 12; }
+  #search input { width: 200px; background: #1e1e1e; border: 1px solid #454545; border-radius: 4px; color: #e8e8e8; padding: 3px 6px; font: inherit; outline: none; }
+  #search input:focus { border-color: #378add; }
+  #search button { width: 26px; height: 24px; border: none; border-radius: 4px; background: transparent; color: #c8c8c8; font: inherit; cursor: pointer; }
+  #search button:hover { background: #3a3a3a; }
+  #count { min-width: 54px; text-align: center; color: #9a9a9a; }
+  body.searching #toast { top: 52px; }
   #toast { position: absolute; top: 12px; right: 16px; display: none; max-width: 60%; padding: 8px 12px; border-radius: 6px; background: #2b2b2b; border: 1px solid #3d3d3d; color: #e8e8e8; font: 13px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; white-space: pre-line; z-index: 11; }
 </style>
 </head>
@@ -18,6 +26,7 @@
 <div id="term"></div>
 <div id="drop">放開以上傳到目前的資料夾</div>
 <div id="toast"></div>
+<div id="search"><input id="q" placeholder="搜尋" spellcheck="false"><span id="count"></span><button id="up" title="往上找（Enter）">&#8593;</button><button id="down" title="往下找（Shift+Enter）">&#8595;</button><button id="close" title="關閉（Esc）">&#10005;</button></div>
 <script src="xterm.js"></script>
 <script src="addon-fit.js"></script>
 <script src="addon-web-links.js"></script>
@@ -57,9 +66,17 @@
 
   // Ctrl+Shift+C 複製、Ctrl+Shift+V 貼上（剪貼簿由主程式存取）
   term.attachCustomKeyEventHandler(e => {
-    if (e.type !== 'keydown' || !e.ctrlKey || !e.shiftKey) return true;
+    if (e.type !== 'keydown' || !e.ctrlKey) return true;
+    // Ctrl+= 放大、Ctrl+- 縮小、Ctrl+0 還原字型（同 Windows Terminal）
+    if (!e.shiftKey && !e.altKey) {
+      if (e.code === 'Equal' || e.code === 'NumpadAdd') { setFontSize(term.options.fontSize + 1); return false; }
+      if (e.code === 'Minus' || e.code === 'NumpadSubtract') { setFontSize(term.options.fontSize - 1); return false; }
+      if (e.code === 'Digit0' || e.code === 'Numpad0') { setFontSize(DefaultFontSize); return false; }
+    }
+    if (!e.shiftKey) return true;
     if (e.code === 'KeyC') { const s = term.getSelection(); if (s) post({ type: 'copy', data: s }); return false; }
     if (e.code === 'KeyV') { post({ type: 'paste' }); return false; }
+    if (e.code === 'KeyF') { openSearch(); return false; }
     return true;
   });
   // 右鍵：有選取就複製，沒有就貼上（同 Windows Terminal）
@@ -90,11 +107,116 @@
     if (!sticky) toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 5000);
   }
 
+  // ── 外觀：字型大小與配色（每台伺服器分開記，主程式連線時送來）──────────
+  const DefaultFontSize = 14;
+  const themes = {
+    campbell: term.options.theme,
+    'one-half-dark': { background: '#282c34', foreground: '#dcdfe4', cursor: '#ffffff', selectionBackground: '#ffffff40',
+      black: '#282c34', red: '#e06c75', green: '#98c379', yellow: '#e5c07b', blue: '#61afef', magenta: '#c678dd', cyan: '#56b6c2', white: '#dcdfe4',
+      brightBlack: '#5a6374', brightRed: '#e06c75', brightGreen: '#98c379', brightYellow: '#e5c07b', brightBlue: '#61afef', brightMagenta: '#c678dd', brightCyan: '#56b6c2', brightWhite: '#dcdfe4' },
+    'solarized-dark': { background: '#002b36', foreground: '#839496', cursor: '#ffffff', selectionBackground: '#ffffff40',
+      black: '#002b36', red: '#dc322f', green: '#859900', yellow: '#b58900', blue: '#268bd2', magenta: '#d33682', cyan: '#2aa198', white: '#eee8d5',
+      brightBlack: '#073642', brightRed: '#cb4b16', brightGreen: '#586e75', brightYellow: '#657b83', brightBlue: '#839496', brightMagenta: '#6c71c4', brightCyan: '#93a1a1', brightWhite: '#fdf6e3' },
+    'tango-dark': { background: '#000000', foreground: '#d3d7cf', cursor: '#ffffff', selectionBackground: '#ffffff40',
+      black: '#000000', red: '#cc0000', green: '#4e9a06', yellow: '#c4a000', blue: '#3465a4', magenta: '#75507b', cyan: '#06989a', white: '#d3d7cf',
+      brightBlack: '#555753', brightRed: '#ef2929', brightGreen: '#8ae234', brightYellow: '#fce94f', brightBlue: '#729fcf', brightMagenta: '#ad7fa8', brightCyan: '#34e2e2', brightWhite: '#eeeeec' },
+    dracula: { background: '#282a36', foreground: '#f8f8f2', cursor: '#f8f8f2', selectionBackground: '#ffffff40',
+      black: '#21222c', red: '#ff5555', green: '#50fa7b', yellow: '#f1fa8c', blue: '#bd93f9', magenta: '#ff79c6', cyan: '#8be9fd', white: '#f8f8f2',
+      brightBlack: '#6272a4', brightRed: '#ff6e6e', brightGreen: '#69ff94', brightYellow: '#ffffa5', brightBlue: '#d6acff', brightMagenta: '#ff92df', brightCyan: '#a4ffff', brightWhite: '#ffffff' }
+  };
+  function applyAppearance(size, theme) {
+    if (size >= 8 && size <= 32) term.options.fontSize = size;
+    const t = themes[theme] || themes.campbell;
+    term.options.theme = t;
+    document.body.style.background = t.background;
+    document.documentElement.style.background = t.background;
+    fit.fit();
+  }
+  let fontSaveTimer = 0;
+  function setFontSize(size) {
+    size = Math.max(8, Math.min(32, size));
+    if (size === term.options.fontSize) return;
+    term.options.fontSize = size;
+    fit.fit();
+    showToast('字型大小 ' + size + (size === DefaultFontSize ? '（預設）' : ''));
+    clearTimeout(fontSaveTimer);
+    fontSaveTimer = setTimeout(() => post({ type: 'fontSize', size }), 600); // 停下來才存
+  }
+  // Ctrl＋滾輪調整字型大小
+  document.addEventListener('wheel', e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault(); e.stopPropagation();
+    setFontSize(term.options.fontSize + (e.deltaY < 0 ? 1 : -1));
+  }, { passive: false, capture: true });
+
+  // ── 搜尋（Ctrl+Shift+F）：在畫面與捲動紀錄裡找文字，不分大小寫 ──────────
+  const search = document.getElementById('search'), q = document.getElementById('q'), count = document.getElementById('count');
+  let matches = [], cur = -1;
+  // 一行的文字與每個字元所在的欄（中文等全形字占兩欄）
+  function lineText(y) {
+    const line = term.buffer.active.getLine(y);
+    let s = '', cols = [];
+    if (!line) return { s, cols };
+    for (let x = 0; x < line.length; x++) {
+      const cell = line.getCell(x);
+      if (!cell || cell.getWidth() === 0) continue;
+      for (const ch of (cell.getChars() || ' ')) { s += ch; cols.push(x); }
+    }
+    return { s, cols };
+  }
+  function findAll() {
+    matches = [];
+    const text = q.value.toLowerCase();
+    if (!text) return;
+    const buf = term.buffer.active;
+    for (let y = 0; y < buf.length; y++) {
+      const { s, cols } = lineText(y);
+      const low = s.toLowerCase();
+      for (let i = low.indexOf(text); i >= 0; i = low.indexOf(text, i + 1)) {
+        const x0 = cols[i], x1 = cols[Math.min(i + text.length - 1, cols.length - 1)];
+        matches.push({ y, x: x0, len: x1 - x0 + buf.getLine(y).getCell(x1).getWidth() });
+      }
+    }
+  }
+  function showMatch(i) {
+    if (!matches.length) { cur = -1; term.clearSelection(); count.textContent = q.value ? '找不到' : ''; return; }
+    cur = (i + matches.length) % matches.length;
+    const m = matches[cur];
+    term.select(m.x, m.y, m.len);
+    term.scrollToLine(Math.max(0, m.y - Math.floor(term.rows / 2)));
+    count.textContent = (cur + 1) + ' / ' + matches.length;
+  }
+  // 往上（較舊的輸出）／往下；輸出可能又多了，每次都重找，停在同一個位置附近
+  function step(dir) {
+    const at = cur >= 0 ? matches[cur] : null;
+    findAll();
+    let i = matches.length - 1;
+    if (at) { i = matches.findIndex(m => m.y > at.y || (m.y === at.y && m.x >= at.x)); if (i < 0) i = matches.length; i += dir; }
+    showMatch(i);
+  }
+  function openSearch() {
+    search.style.display = 'flex'; document.body.classList.add('searching');
+    q.focus(); q.select();
+  }
+  function closeSearch() {
+    search.style.display = 'none'; document.body.classList.remove('searching');
+    term.clearSelection(); cur = -1; term.focus();
+  }
+  q.addEventListener('input', () => { findAll(); showMatch(matches.length - 1); }); // 從最下面（最新）開始
+  q.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? 1 : -1); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
+  });
+  document.getElementById('up').onclick = () => step(-1);
+  document.getElementById('down').onclick = () => step(1);
+  document.getElementById('close').onclick = closeSearch;
+
   window.chrome.webview.addEventListener('message', e => {
     const m = e.data;
     if (m.type === 'output') term.write(m.data);
     else if (m.type === 'focus') term.focus();
     else if (m.type === 'toast') showToast(m.text, m.sticky);
+    else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme);
   });
 
   post({ type: 'ready', cols: term.cols, rows: term.rows });
