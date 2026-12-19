@@ -335,9 +335,9 @@ public partial class MainWindow : Window
     /// <summary>
     /// 在新分頁連線到一台伺服器。沒有記住密碼時先詢問。
     /// VNC、RDP 一台只開一個分頁，已開著就切過去；SSH 終端機與檔案分頁可以開多個（有中斷的分頁先重用）。
-    /// files = true 時開 SFTP 檔案分頁（SSH 伺服器）。
+    /// files = true 時開 SFTP 檔案分頁（SSH 伺服器）。retry：重問密碼時顯示在密碼視窗最上面的說明。
     /// </summary>
-    async Task ConnectToAsync(ServerProfile profile, bool files = false)
+    async Task ConnectToAsync(ServerProfile profile, bool files = false, string? retry = null)
     {
         var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
         var ended = same.FirstOrDefault(t => t.View!.State == SessionState.Ended);
@@ -356,7 +356,8 @@ public partial class MainWindow : Window
         string? pass = profile.RememberPassword ? CredentialStore.Load(keyHost, port) : null;
         if (pass == null && !profile.UsesKeyFile) // SSH 用金鑰檔登入時不需要密碼
         {
-            var dlg = new PasswordDialog($"連線到「{profile.DisplayName}」（{profile.Address}）", profile.RememberPassword) { Owner = this };
+            var dlg = new PasswordDialog((retry != null ? retry + "\n" : "") + $"連線到「{profile.DisplayName}」（{profile.Address}）",
+                                         profile.RememberPassword) { Owner = this };
             if (dlg.ShowDialog() != true) return;
             pass = dlg.Password;
             if (profile.RememberPassword != dlg.Remember)
@@ -430,6 +431,13 @@ public partial class MainWindow : Window
         RefreshServers(); // 磚顯示「連線中」
 
         await run();
+
+        // RDP 帳號或密碼錯誤：刪掉存著的（錯誤）密碼，用 Remote Hub 的視窗重問；登入成功才會再記住
+        if (view is RdpView { LogonFailed: true } && _tabs.Contains(tab))
+        {
+            CredentialStore.Delete(keyHost, port);
+            await ConnectToAsync(profile, files, "帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。");
+        }
     }
 
     // 首頁的狀態點：灰 = 未連線、琥珀 = 連線中、紅 = 錯誤、綠 = 有連線

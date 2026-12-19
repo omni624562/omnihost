@@ -23,6 +23,35 @@ public partial class RdpView : UserControl, ISessionView
         void PutClearTextPassword([MarshalAs(UnmanagedType.BStr)] string password);
     }
 
+    /// <summary>
+    /// 關掉元件自己的「認證無效」Windows 視窗：IMsRdpClientNonScriptable5.put_AllowPromptingForCredentials
+    /// （vtable 第 63 格，取自 mstscax.dll 型別庫）。在那個視窗打的密碼 Remote Hub 讀不到也記不住，
+    /// 所以改成直接中斷，由 Remote Hub 自己重問。
+    /// </summary>
+    static void DisallowCredentialPrompt(object ocx)
+    {
+        IntPtr unk = Marshal.GetIUnknownForObject(ocx);
+        try
+        {
+            Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unk, in NonScriptable5Iid, out IntPtr p));
+            try
+            {
+                var put = Marshal.GetDelegateForFunctionPointer<PutBool>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(p), 63 * IntPtr.Size));
+                Marshal.ThrowExceptionForHR(put(p, 0)); // VARIANT_FALSE
+            }
+            finally { Marshal.Release(p); }
+        }
+        finally { Marshal.Release(unk); }
+    }
+    static readonly Guid NonScriptable5Iid = new("4F6996D5-D7B1-412C-B0FF-063718566907");
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int PutBool(IntPtr self, short value);
+
+    // 中斷原因：0x807 = 登入失敗（帳號或密碼錯誤）、0xA07 = 帳號不存在
+    const int ReasonLogonFailed = 0x807, ReasonNoSuchUser = 0xA07;
+    bool _loggedIn;
+    /// <summary>登入前因帳號或密碼錯誤而中斷；主視窗會刪掉存著的密碼並重問。</summary>
+    public bool LogonFailed { get; private set; }
+
     // IMsTscAxEvents（來源介面）與用到的事件 DispId，取自 mstscax.dll 型別庫
     static readonly Guid EventsIid = new("336D5562-EFA8-482E-8CB3-C5C0FC7A7DB6");
     const int DispLoginComplete = 3, DispDisconnected = 4, DispEnterFullScreenMode = 5, DispLeaveFullScreenMode = 6,
@@ -88,6 +117,7 @@ public partial class RdpView : UserControl, ISessionView
             if (slash > 0) { rdp.Domain = user[..slash]; user = user[(slash + 1)..]; }
             rdp.UserName = user;
             ((IMsTscNonScriptable)ocx).PutClearTextPassword(password);
+            DisallowCredentialPrompt(ocx);
 
             var (w, h) = TargetSize();
             rdp.DesktopWidth = w;
@@ -159,6 +189,7 @@ public partial class RdpView : UserControl, ISessionView
     void OnLoginComplete()
     {
         State = SessionState.Connected;
+        _loggedIn = true;
         LoggedIn?.Invoke();
         if (_remoteW == 0) (_remoteW, _remoteH) = (_requestedW, _requestedH);
         UpdateDetail();
@@ -169,7 +200,12 @@ public partial class RdpView : UserControl, ISessionView
     {
         // 1 = 本機中斷、2 = 遠端使用者登出或中斷、3 = 伺服器中斷：視為正常結束
         string? error = null;
-        if (reason is not (1 or 2 or 3) && _ax?.Ocx is { } ocx)
+        if (!_loggedIn && reason is ReasonLogonFailed or ReasonNoSuchUser)
+        {
+            LogonFailed = true;
+            error = "帳號或密碼錯誤";
+        }
+        else if (reason is not (1 or 2 or 3) && _ax?.Ocx is { } ocx)
         {
             try
             {
