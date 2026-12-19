@@ -516,8 +516,9 @@ public partial class MainWindow : Window
             CredentialStore.Delete(keyHost, port);
             await ConnectToAsync(profile, files, "帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。");
         }
-        // VNC、SSH 終端機登入過後意外中斷（或自動重連中又失敗）：自動重新連線
-        else if (view is VncView or SshView && view.EndedWithError && (loggedIn || attempt > 0) && _tabs.Contains(tab))
+        // VNC、RDP、SSH 終端機登入過後意外中斷（或自動重連中又失敗）：自動重新連線
+        // （RDP 元件自己會先試著重連短暫的斷線，放棄後才會走到這裡）
+        else if (view is VncView or RdpView or SshView && view.EndedWithError && (loggedIn || attempt > 0) && _tabs.Contains(tab))
             _ = AutoReconnectAsync(tab, view, profile, files, pass, loggedIn ? 1 : attempt + 1);
     }
 
