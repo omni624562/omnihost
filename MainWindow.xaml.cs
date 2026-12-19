@@ -401,7 +401,8 @@ public partial class MainWindow : Window
     /// </summary>
     /// <param name="at">新分頁放在第幾個位置（-1 = 最後）；select = false 時不切換過去。自動重連用。</param>
     async Task ConnectToAsync(ServerProfile profile, bool files = false, string? retry = null,
-                              string? knownPass = null, int attempt = 0, int at = -1, bool select = true)
+                              string? knownPass = null, int attempt = 0, int at = -1, bool select = true,
+                              System.Runtime.CompilerServices.StrongBox<string?>? usedPass = null)
     {
         profile.Booting = false; // 自己按了連線，就不用等開機後自動連線
         var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
@@ -431,6 +432,8 @@ public partial class MainWindow : Window
                 ServerStore.Save(_servers);
             }
         }
+
+        if (usedPass != null) usedPass.Value = pass;
 
         // 依伺服器類型開出 VNC、RDP 或 SSH 分頁
         ISessionView view;
@@ -867,8 +870,25 @@ public partial class MainWindow : Window
         if (up) p.Online = true;
         RefreshServers();
         if (!_servers.Contains(p) || !wasBooting) return;
-        if (up) await ConnectToAsync(p);
-        else SetStatus($"「{p.DisplayName}」開機 3 分鐘仍無法連線，請稍後再試", DotError);
+        if (!up) { SetStatus($"「{p.DisplayName}」開機 3 分鐘仍無法連線，請稍後再試", DotError); return; }
+
+        // 剛開機的 Windows 網路還在辨識、遠端桌面服務還沒就緒，頭一兩次常連不上：
+        // 沒登入過就失敗（帳密錯誤除外）時，每 10 秒重試，最多 6 次；使用者關掉分頁或自己連線就停止
+        var pass = new System.Runtime.CompilerServices.StrongBox<string?>();
+        for (int i = 1; ; i++)
+        {
+            await ConnectToAsync(p, knownPass: pass.Value, usedPass: pass); // 重試沿用剛才輸入的密碼
+            var tab = _tabs.FirstOrDefault(t => t.View is RdpView v && v.Profile == p);
+            if (tab?.View is not RdpView rdp || rdp.State != SessionState.Ended || !rdp.EndedWithError ||
+                rdp.EverLoggedIn || rdp.LogonFailed || i > 6) return;
+            for (int s = 10; s > 0; s--)
+            {
+                if (!_tabs.Contains(tab) || tab.View != rdp) return;
+                rdp.ShowRetry($"虛擬機剛開機，{s} 秒後再試（第 {i} 次，共 6 次）");
+                await Task.Delay(1000);
+            }
+            if (!_tabs.Contains(tab)) return;
+        }
     }
 
     /// <summary>

@@ -152,6 +152,7 @@ public partial class RdpView : UserControl, ISessionView
             if (!_closing)
             {
                 State = SessionState.Ended;
+                EndedWithError = error != null;
                 ShowOverlay(error == null ? "連線已結束" : "連線中斷", error ?? Profile.Address);
                 Changed?.Invoke();
             }
@@ -228,6 +229,12 @@ public partial class RdpView : UserControl, ISessionView
     }
 
     string? _errorDetail;
+    string _endText = "";
+
+    public bool EndedWithError { get; private set; }
+    /// <summary>這次連線曾經登入成功過。</summary>
+    public bool EverLoggedIn => _loggedIn;
+    public void ShowRetry(string text) => OverlayText.Text = _endText + "\n" + text;
 
     void DetailToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -274,7 +281,7 @@ public partial class RdpView : UserControl, ISessionView
         Host.Visibility = Visibility.Collapsed; // Win32 視窗會蓋住 WPF，先藏起來
         OverlayLook.Apply(OverlayIcon, title);
         OverlayTitle.Text = title;
-        OverlayText.Text = text;
+        OverlayText.Text = _endText = text;
         OverlayDetail.Text = _errorDetail ?? "";
         OverlayDetail.Visibility = Visibility.Collapsed;
         DetailToggle.Content = "顯示詳細資訊";
