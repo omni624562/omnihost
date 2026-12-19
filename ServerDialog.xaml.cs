@@ -34,6 +34,13 @@ public partial class ServerDialog : Window
         ApplyKind();
         RememberBox.IsChecked = Profile.RememberPassword;
         VmBox.Text = Profile.VmName;
+        Loaded += async (_, _) => // 列出這台電腦的 Hyper-V 虛擬機（查不到就維持可直接打字）
+        {
+            var vms = await MainWindow.GetVmStatesAsync([]);
+            string typed = VmBox.Text;
+            VmBox.ItemsSource = vms.Keys.Order(StringComparer.OrdinalIgnoreCase).ToList();
+            VmBox.Text = typed; // 設定清單會清掉已輸入的文字
+        };
         DeleteButton.Visibility = existing == null ? Visibility.Collapsed : Visibility.Visible;
         Loaded += (_, _) => (existing == null ? HostBox : NameBox).Focus();
     }

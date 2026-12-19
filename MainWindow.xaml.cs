@@ -924,20 +924,15 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 用 PowerShell 的 Start-VM 啟動這台電腦上的 Hyper-V 虛擬機。先用一般權限試（帳號在 Hyper-V Administrators
-    /// 群組時就夠），沒權限再以系統管理員身分執行（會跳 UAC）。
-    /// 回傳：0 已啟動、4 原本就在執行、2 找不到、1 其他失敗、-1 UAC 取消。
-    /// </summary>
-    /// <summary>
     /// 查詢 Hyper-V 虛擬機的狀態（一般權限；帳號不在 Hyper-V Administrators 群組時查不到，回傳空的）。
-    /// 回傳：虛擬機名稱 → 狀態（Off、Running、Saved、Paused…）。
+    /// names 是空的就列出全部。回傳：虛擬機名稱 → 狀態（Off、Running、Saved、Paused…）。
     /// </summary>
-    static async Task<Dictionary<string, string>> GetVmStatesAsync(IEnumerable<string> names)
+    internal static async Task<Dictionary<string, string>> GetVmStatesAsync(IEnumerable<string> names)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         string list = string.Join(",", names.Select(n => "'" + n.Replace("'", "''") + "'"));
         string script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " +
-                        $"Get-VM -Name {list} -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Name + \"`t\" + $_.State }}";
+                        $"Get-VM {(list.Length > 0 ? "-Name " + list : "")} -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Name + \"`t\" + $_.State }}";
         try
         {
             var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe",
@@ -956,6 +951,11 @@ public partial class MainWindow : Window
         return result;
     }
 
+    /// <summary>
+    /// 用 PowerShell 的 Start-VM 啟動這台電腦上的 Hyper-V 虛擬機。先用一般權限試（帳號在 Hyper-V Administrators
+    /// 群組時就夠），沒權限再以系統管理員身分執行（會跳 UAC）。
+    /// 回傳：0 已啟動、4 原本就在執行、2 找不到、1 其他失敗、-1 UAC 取消。
+    /// </summary>
     static async Task<int> StartVmAsync(string name)
     {
         string n = name.Replace("'", "''");

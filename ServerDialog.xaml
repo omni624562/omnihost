@@ -67,8 +67,10 @@
                        TextWrapping="Wrap" FontSize="12" Margin="0,0,0,10"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             <TextBlock Grid.Row="9" Text="虛擬機"/>
-            <TextBox x:Name="VmBox" Grid.Row="9" Grid.Column="1" Margin="0,0,0,10"
-                     ToolTip="選填：這台電腦上的 Hyper-V 虛擬機名稱，磚的選單就能啟動它。主機是 *.mshome.net 時留白會用主機名稱"/>
+            <!-- 可直接打字，也可從這台電腦的 Hyper-V 虛擬機清單選 -->
+            <ComboBox x:Name="VmBox" Grid.Row="9" Grid.Column="1" Margin="0,0,0,10" IsEditable="True" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="虛擬機"
+                      ToolTip="選填：這台電腦上的 Hyper-V 虛擬機名稱，磚的選單就能啟動它。主機是 *.mshome.net 時留白會用主機名稱"/>
         </Grid>
         <TextBlock x:Name="ErrorText" Foreground="#E24B4A" Margin="0,0,0,8" Visibility="Collapsed"/>
         <DockPanel Margin="0,8,0,0">
