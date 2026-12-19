@@ -552,8 +552,27 @@ public partial class MainWindow : Window
         }
         foreach (var s in _servers) s.Notify();
         foreach (var t in _tunnels) t.Notify();
-        Sync(_serverCards, _servers.Cast<object>().Append(AddServerItem.Instance).ToList());
+        // 搜尋時只列符合的伺服器，不顯示「新增伺服器」磚
+        string q = SearchBox.Text.Trim();
+        var shown = q.Length == 0 ? _servers.Cast<object>().Append(AddServerItem.Instance).ToList()
+            : _servers.Where(s => s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                               || s.Address.Contains(q, StringComparison.OrdinalIgnoreCase)
+                               || s.KindText.Contains(q, StringComparison.OrdinalIgnoreCase)).Cast<object>().ToList();
+        Sync(_serverCards, shown);
         Sync(_tunnelCards, _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList());
+        NoMatch.Visibility = q.Length > 0 && shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int online = _servers.Count(s => s.Online == true);
+        ServerSummary.Text = _servers.Count == 0 ? ""
+            : $"{_servers.Count} 台" + (_servers.Any(s => s.Online != null) ? $" · {online} 台在線" : "");
+        // 沒有 tunnel 時整區縮成一行「新增 SSH tunnel」
+        TunnelSection.Visibility = _tunnels.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TunnelAddLink.Visibility = _tunnels.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (IsLoaded) RefreshServers();
     }
 
     /// <summary>

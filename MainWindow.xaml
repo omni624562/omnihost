@@ -359,7 +359,28 @@
         <Grid x:Name="ContentHost">
             <ScrollViewer x:Name="HomePage" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="24,12,10,10">
-                    <TextBlock Text="伺服器" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                    <!-- 標題列：伺服器、統計、搜尋 -->
+                    <Grid Margin="0,0,22,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="伺服器" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ServerSummary" Grid.Column="1" Margin="12,3,0,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <Grid Grid.Column="2" Width="220">
+                            <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" Padding="30,5,10,5"
+                                     AutomationProperties.Name="搜尋伺服器"/>
+                            <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
+                                       Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock x:Name="SearchHint" Text="搜尋名稱或位址" Margin="31,0,0,0" VerticalAlignment="Center"
+                                       IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                        </Grid>
+                    </Grid>
+                    <TextBlock x:Name="NoMatch" Text="找不到符合的伺服器" Margin="0,4,0,14" Visibility="Collapsed"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ItemsControl x:Name="ServerList">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -367,16 +388,28 @@
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
-                    <TextBlock Text="SSH tunnel" FontSize="18" FontWeight="SemiBold" Margin="0,12,0,4"/>
-                    <TextBlock Text="跳板主機：伺服器可以選擇經由 tunnel 連線，同一條 tunnel 可供多台伺服器共用。"
-                               Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <ItemsControl x:Name="TunnelList">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                    <!-- 有 tunnel 時才顯示整區；沒有時縮成一行 -->
+                    <StackPanel x:Name="TunnelSection">
+                        <TextBlock Text="SSH tunnel" FontSize="18" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                        <TextBlock Text="跳板主機：伺服器可以選擇經由 tunnel 連線，同一條 tunnel 可供多台伺服器共用。"
+                                   Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <ItemsControl x:Name="TunnelList">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </StackPanel>
+                    <Button x:Name="TunnelAddLink" Style="{StaticResource TitleButton}" HorizontalAlignment="Left"
+                            Margin="-10,6,0,0" Click="AddTunnel_Click" AutomationProperties.Name="新增 SSH tunnel"
+                            ToolTip="跳板主機：伺服器可以選擇經由 tunnel 連線，同一條 tunnel 可供多台伺服器共用。">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
+                                       VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="新增 SSH tunnel（跳板主機）" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </ScrollViewer>
             <!-- 全螢幕時，滑鼠移到最上緣才浮出。用 Popup（獨立小視窗）才能浮在 RDP 元件上面 -->
