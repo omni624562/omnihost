@@ -832,7 +832,8 @@ public partial class MainWindow : Window
         string n = name.Replace("'", "''");
         string script =
             $"try {{ $vm = Get-VM -Name '{n}' -ErrorAction Stop }} " +
-            "catch { if ($_.CategoryInfo.Category -eq 'ObjectNotFound') { exit 2 } exit 3 } " +
+            // 名稱不存在時 Get-VM 回報 InvalidParameter（不是 ObjectNotFound）
+            "catch { if ($_.FullyQualifiedErrorId -like 'InvalidParameter*' -or $_.CategoryInfo.Category -eq 'ObjectNotFound') { exit 2 } exit 3 } " +
             "if (-not $vm) { exit 2 } " +
             "if ($vm.State -eq 'Running') { exit 4 } " +
             "try { Start-VM -VM $vm -ErrorAction Stop; exit 0 } catch { exit 1 }";
