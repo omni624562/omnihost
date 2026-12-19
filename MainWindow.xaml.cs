@@ -46,7 +46,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗、視窗位置大小（可省略）。伺服器清單另存 servers.json
+        // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗、視窗位置大小、磚的排序（後兩項可省略）。伺服器清單另存 servers.json
         // 舊格式（主機、Port、帳號、同步剪貼簿、編碼、記住密碼、解析度跟隨）會轉成第一台伺服器
         _servers = ServerStore.Load();
         _tunnels = TunnelStore.Load();
@@ -56,6 +56,7 @@ public partial class MainWindow : Window
             VerifyHostKey = (t, key, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰",
                 label: $"SSH tunnel「{t.DisplayName}」（{t.Host}:{t.Port}）"),
         };
+        string savedSort = "custom";
         try
         {
             var s = File.Exists(SettingsPath) ? File.ReadAllLines(SettingsPath) : [];
@@ -64,6 +65,7 @@ public partial class MainWindow : Window
                 ClipboardSync.IsChecked = s[1] == "1";
                 FollowWindowSize.IsChecked = s[2] == "1";
                 if (s.Length >= 4) RestorePlacement(s[3]);
+                if (s.Length >= 5) savedSort = s[4];
             }
             else if (s.Length >= 4)
             {
@@ -91,7 +93,7 @@ public partial class MainWindow : Window
         _home = AddTab("首頁", HomePage, closable: false, icon: "", iconOnly: true);
         _active = _home;
         SelectTab(_home);
-        RefreshServers();
+        SetSort(savedSort); // 也會更新磚
 
         _onlineTimer.Tick += (_, _) => _ = CheckOnlineAsync();
         _onlineTimer.Start();
@@ -158,7 +160,7 @@ public partial class MainWindow : Window
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllLines(SettingsPath,
-                ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0", SavePlacement()]);
+                ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0", SavePlacement(), _sort]);
         }
         catch (IOException) { }
     }
@@ -657,8 +659,14 @@ public partial class MainWindow : Window
         foreach (var t in _tunnels) t.Notify();
         // 搜尋時只列符合的伺服器，不顯示「新增伺服器」磚
         string q = SearchBox.Text.Trim();
-        var shown = q.Length == 0 ? _servers.Cast<object>().Append(AddServerItem.Instance).ToList()
-            : _servers.Where(s => s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
+        var sorted = _sort switch
+        {
+            "name" => _servers.OrderBy(s => s.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList(),
+            "recent" => _servers.OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).ToList(),
+            _ => _servers,
+        };
+        var shown = q.Length == 0 ? sorted.Cast<object>().Append(AddServerItem.Instance).ToList()
+            : sorted.Where(s => s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.Address.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.KindText.Contains(q, StringComparison.OrdinalIgnoreCase)).Cast<object>().ToList();
         Sync(_serverCards, shown);
@@ -671,6 +679,74 @@ public partial class MainWindow : Window
         // 沒有 tunnel 時整區縮成一行「新增 SSH tunnel」
         TunnelSection.Visibility = _tunnels.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TunnelAddLink.Visibility = _tunnels.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // ── 磚的排序 ─────────────────────────────────────────
+
+    /// <summary>磚的排列：custom = servers.json 的順序（可拖曳磚調整）、name = 名稱、recent = 最近連線。</summary>
+    string _sort = "custom";
+
+    void SetSort(string mode)
+    {
+        _sort = mode is "name" or "recent" ? mode : "custom";
+        SortText.Text = _sort switch { "name" => "名稱", "recent" => "最近連線", _ => "自訂順序" };
+        SortCustom.IsChecked = _sort == "custom";
+        SortName.IsChecked = _sort == "name";
+        SortRecent.IsChecked = _sort == "recent";
+        RefreshServers();
+    }
+
+    void SortButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = SortButton.ContextMenu;
+        menu.PlacementTarget = SortButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    void SortMode_Click(object sender, RoutedEventArgs e) => SetSort((string)((MenuItem)sender).Tag);
+
+    Point? _tileDown;
+
+    void Tile_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) => _tileDown = e.GetPosition(ServerList);
+
+    /// <summary>按住磚拖曳超過一點距離就開始拖曳（搜尋中不能排序）。</summary>
+    void Tile_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_tileDown is not { } d || e.LeftButton != MouseButtonState.Pressed ||
+            sender is not FrameworkElement { DataContext: ServerProfile p } tile) return;
+        var pos = e.GetPosition(ServerList);
+        if (Math.Abs(pos.X - d.X) < 10 && Math.Abs(pos.Y - d.Y) < 10) return;
+        _tileDown = null;
+        if (SearchBox.Text.Trim().Length > 0) return;
+        DragDrop.DoDragDrop(tile, p, DragDropEffects.Move);
+    }
+
+    void Tile_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(ServerProfile)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// 放在別的磚上：放到那塊磚的前面（放在右半邊就放到後面）；放在「新增伺服器」上就排到最後。
+    /// 目前畫面上的順序成為新的自訂順序。
+    /// </summary>
+    void Tile_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(ServerProfile)) is not ServerProfile src || sender is not FrameworkElement target ||
+            ReferenceEquals(target.DataContext, src)) return;
+        var order = _serverCards.OfType<ServerProfile>().ToList();
+        if (order.Count != _servers.Count) return; // 搜尋中
+        order.Remove(src);
+        int at = target.DataContext is ServerProfile t ? order.IndexOf(t) : order.Count;
+        if (target.DataContext is ServerProfile && e.GetPosition(target).X > target.ActualWidth / 2) at++;
+        order.Insert(Math.Clamp(at, 0, order.Count), src);
+        _servers.Clear();
+        _servers.AddRange(order);
+        ServerStore.Save(_servers);
+        SetSort("custom");
+        e.Handled = true;
     }
 
     void SearchBox_TextChanged(object sender, TextChangedEventArgs e)

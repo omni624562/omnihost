@@ -114,8 +114,9 @@
 
         <!-- 伺服器磚 -->
         <DataTemplate DataType="{x:Type local:ServerProfile}">
-            <Grid Width="170" Height="136" Margin="0,0,12,12">
+            <Grid Width="170" Height="136" Margin="0,0,12,12" AllowDrop="True" DragOver="Tile_DragOver" Drop="Tile_Drop">
                 <Button x:Name="Tile" Style="{StaticResource TileButton}" Click="ServerConnect_Click"
+                        PreviewMouseLeftButtonDown="Tile_PreviewMouseLeftButtonDown" PreviewMouseMove="Tile_PreviewMouseMove"
                         ContextMenu="{StaticResource ServerMenu}"
                         AutomationProperties.Name="{Binding DisplayName, StringFormat=連線 {0}}">
                     <Button.ToolTip>
@@ -189,6 +190,7 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:AddServerItem}">
             <Button Width="170" Height="136" Margin="0,0,12,12" Style="{StaticResource TileButton}"
+                    AllowDrop="True" DragOver="Tile_DragOver" Drop="Tile_Drop"
                     Background="Transparent" AutomationProperties.Name="新增伺服器" Click="AddServer_Click">
                 <StackPanel>
                     <TextBlock Style="{StaticResource TileGlyph}" Text="&#xE710;" FontSize="22" Margin="0,14,0,0"
@@ -365,11 +367,29 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="伺服器" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <TextBlock x:Name="ServerSummary" Grid.Column="1" Margin="12,3,0,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                        <Grid Grid.Column="2" Width="220">
+                        <!-- 磚的排序：自訂（可拖曳磚調整）、名稱、最近連線 -->
+                        <Button x:Name="SortButton" Grid.Column="2" Margin="0,0,8,0" Padding="10,5" Click="SortButton_Click"
+                                Background="Transparent" BorderThickness="0" ToolTip="磚的排列方式；自訂順序可直接拖曳磚調整"
+                                AutomationProperties.Name="排序">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8CB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"
+                                           VerticalAlignment="Center" Margin="0,1,6,0"/>
+                                <TextBlock x:Name="SortText" Text="自訂順序" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem x:Name="SortCustom" Header="自訂順序（拖曳磚調整）" Tag="custom" IsCheckable="True" Click="SortMode_Click"/>
+                                    <MenuItem x:Name="SortName" Header="名稱" Tag="name" IsCheckable="True" Click="SortMode_Click"/>
+                                    <MenuItem x:Name="SortRecent" Header="最近連線" Tag="recent" IsCheckable="True" Click="SortMode_Click"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Grid Grid.Column="3" Width="220">
                             <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
                                      Padding="30,5,10,5" ToolTip="Ctrl+F 搜尋，Enter 連線第一台，Esc 清除"
                                      AutomationProperties.Name="搜尋伺服器"/>
