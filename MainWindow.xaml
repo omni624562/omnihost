@@ -354,6 +354,8 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
+                <Button x:Name="ScreenshotButton" Style="{StaticResource TitleIconButton}" Content="&#xE722;" Visibility="Collapsed"
+                        ToolTip="截圖" AutomationProperties.Name="截圖" Click="ScreenshotButton_Click"/>
                 <Button x:Name="FullScreenButton" Style="{StaticResource TitleIconButton}" Content="&#xE740;" Visibility="Collapsed"
                         ToolTip="全螢幕 (F11)" AutomationProperties.Name="全螢幕 (F11)" Click="ToggleFullScreen_Click"/>
             </StackPanel>

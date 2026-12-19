@@ -28,6 +28,8 @@ public interface ISessionView
     bool EndedWithError => false;
     /// <summary>結束畫面上顯示自動重連的倒數說明。</summary>
     void ShowRetry(string text) { }
+    /// <summary>目前的遠端畫面（截圖用）；不支援或沒有畫面時回傳 null。</summary>
+    System.Windows.Media.Imaging.BitmapSource? CaptureScreen() => null;
 }
 
 /// <summary>遠端畫面分頁結束畫面的狀態圖示：連線中、連線中斷（琥珀色警告）、連線已結束。</summary>

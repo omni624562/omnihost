@@ -131,6 +131,15 @@ public partial class VncView : UserControl, ISessionView
     string _endText = "";
     public void ShowRetry(string text) => OverlayText.Text = _endText + "\n" + text;
 
+    /// <summary>截圖：直接用收到的畫面資料，跟遠端像素一樣。</summary>
+    public BitmapSource? CaptureScreen()
+    {
+        if (State != SessionState.Connected || Screen.Source is not BitmapSource b) return null;
+        var copy = b.Clone();
+        copy.Freeze();
+        return copy;
+    }
+
     void Reconnect_Click(object sender, RoutedEventArgs e) => ReconnectRequested?.Invoke();
     void CloseTab_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 

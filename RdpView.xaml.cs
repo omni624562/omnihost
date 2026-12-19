@@ -321,6 +321,32 @@ public partial class RdpView : UserControl, ISessionView
         try { ((dynamic)ocx).FullScreen = true; }
         catch (COMException) { }
     }
+    /// <summary>
+    /// 截圖：從螢幕擷取 RDP 元件所在的範圍（元件是 Win32 子視窗，WPF 無法直接繪製它）。
+    /// 呼叫前主視窗要先收起蓋在上面的浮出標題列等。
+    /// </summary>
+    public System.Windows.Media.Imaging.BitmapSource? CaptureScreen()
+    {
+        if (State != SessionState.Connected || !ScreenHost.IsVisible) return null;
+        var m = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice;
+        var origin = ScreenHost.PointToScreen(new Point(0, 0));
+        int w = (int)Math.Round(ScreenHost.ActualWidth * (m?.M11 ?? 1)), h = (int)Math.Round(ScreenHost.ActualHeight * (m?.M22 ?? 1));
+        if (w <= 0 || h <= 0) return null;
+        using var bmp = new System.Drawing.Bitmap(w, h);
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+            g.CopyFromScreen((int)origin.X, (int)origin.Y, 0, 0, bmp.Size);
+        IntPtr hbm = bmp.GetHbitmap();
+        try
+        {
+            var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(hbm, IntPtr.Zero, Int32Rect.Empty,
+                System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+            src.Freeze();
+            return src;
+        }
+        finally { DeleteObject(hbm); }
+    }
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+
     // ── 解析度跟隨 ───────────────────────────────────────
 
     void ScreenHost_SizeChanged(object sender, SizeChangedEventArgs e) => ScheduleResize();

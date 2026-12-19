@@ -408,6 +408,7 @@ public partial class MainWindow : Window
         IdleStatus.Visibility = v == null ? Visibility.Visible : Visibility.Collapsed;
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         FullScreenButton.Visibility = v?.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        ScreenshotButton.Visibility = v is VncView or RdpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
         BroadcastButton.Visibility = SnippetButton.Visibility;
         if (v == null) return;
@@ -466,6 +467,63 @@ public partial class MainWindow : Window
         edit.Click += (_, _) => new SnippetsDialog { Owner = this }.ShowDialog();
         menu.Items.Add(edit);
         menu.IsOpen = true;
+    }
+
+    // ── 截圖（VNC、RDP）────────────────────────────────────
+
+    void ScreenshotButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu
+        {
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
+            PlacementTarget = ScreenshotButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
+        var copy = new MenuItem { Header = "複製到剪貼簿" };
+        copy.Click += (_, _) => _ = TakeScreenshotAsync(save: false);
+        var save = new MenuItem { Header = "存成圖檔…" };
+        save.Click += (_, _) => _ = TakeScreenshotAsync(save: true);
+        menu.Items.Add(copy);
+        menu.Items.Add(save);
+        menu.IsOpen = true;
+    }
+
+    async Task TakeScreenshotAsync(bool save)
+    {
+        if (_active.View is not { } view) return;
+        // 選單、浮出的標題列、小按鈕都收起來再擷取（RDP 是從螢幕擷取，蓋到就會拍進去）
+        TitleBarPopup.IsOpen = false;
+        ShowHandle(false);
+        await Task.Delay(250);
+        var image = view.CaptureScreen();
+        if (_titleHidden) ShowHandle(IsActive);
+        if (image == null) { MessageBox.Show(this, "無法擷取遠端畫面。", "截圖", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!save)
+        {
+            try { Clipboard.SetImage(image); SetStatus("已複製遠端畫面到剪貼簿", DotOk); }
+            catch (ExternalException) { MessageBox.Show(this, "剪貼簿被其他程式占用，請再試一次。", "截圖", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            return;
+        }
+        var name = string.Concat(view.Profile.DisplayName.Split(System.IO.Path.GetInvalidFileNameChars()));
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "儲存截圖",
+            FileName = $"{name} {DateTime.Now:yyyyMMdd-HHmmss}.png",
+            Filter = "PNG 圖檔|*.png",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using var file = File.Create(dlg.FileName);
+            encoder.Save(file);
+            SetStatus("已儲存截圖：" + System.IO.Path.GetFileName(dlg.FileName), DotOk);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "無法儲存截圖：" + ex.Message, "截圖", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     // ── 同步輸入（同時對多台 SSH 下指令）──────────────────
