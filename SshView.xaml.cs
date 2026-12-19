@@ -146,7 +146,9 @@ public partial class SshView : UserControl, ISessionView
                 _ready?.TrySetResult((m.GetProperty("cols").GetInt32(), m.GetProperty("rows").GetInt32()));
                 break;
             case "input":
-                Send(m.GetProperty("data").GetString());
+                string? typed = m.GetProperty("data").GetString();
+                Send(typed);
+                if (!string.IsNullOrEmpty(typed)) Typed?.Invoke(typed);
                 break;
             case "resize":
                 _cols = m.GetProperty("cols").GetInt32();
@@ -160,7 +162,9 @@ public partial class SshView : UserControl, ISessionView
             case "paste":
                 string? text = null;
                 try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); } catch (ExternalException) { }
-                Send(text?.Replace("\r\n", "\r").Replace('\n', '\r')); // 終端機的換行是 CR
+                text = text?.Replace("\r\n", "\r").Replace('\n', '\r'); // 終端機的換行是 CR
+                Send(text);
+                if (!string.IsNullOrEmpty(text)) Typed?.Invoke(text);
                 break;
             case "fontSize":
                 Profile.TerminalFontSize = m.GetProperty("size").GetInt32();
@@ -305,6 +309,15 @@ public partial class SshView : UserControl, ISessionView
     }
 
     /// <summary>送出一行指令並執行（指令片段）。</summary>
+    /// <summary>使用者在這個終端機打的字（含貼上），同步輸入時主程式轉送到其他分頁。</summary>
+    public event Action<string>? Typed;
+
+    /// <summary>同步輸入：其他分頁轉送過來的按鍵。</summary>
+    public void SendInput(string data) => Send(data);
+
+    /// <summary>在終端機右上角顯示提示（sticky = 不自動消失）。</summary>
+    public void ShowNotice(string text, bool sticky) => Toast(text, sticky);
+
     public void SendCommand(string command)
     {
         Send(command + "\r");

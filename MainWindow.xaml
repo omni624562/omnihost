@@ -332,6 +332,9 @@
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </StackPanel>
                 <!-- SSH 終端機分頁：常用指令片段 -->
+                <!-- 同步輸入：打開時，目前 SSH 分頁打的字也送到其他已連線的 SSH 分頁 -->
+                <Button x:Name="BroadcastButton" Style="{StaticResource TitleIconButton}" Content="&#xE895;" Visibility="Collapsed"
+                        ToolTip="同步輸入到所有 SSH 分頁（目前關閉）" AutomationProperties.Name="同步輸入" Click="BroadcastButton_Click"/>
                 <Button x:Name="SnippetButton" Style="{StaticResource TitleIconButton}" Content="&#xE943;" Visibility="Collapsed"
                         ToolTip="指令片段" AutomationProperties.Name="指令片段" Click="SnippetButton_Click"/>
                 <Button x:Name="DisconnectButton" Style="{StaticResource TitleIconButton}" Content="&#xE7E8;" Visibility="Collapsed"

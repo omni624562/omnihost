@@ -409,6 +409,7 @@ public partial class MainWindow : Window
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         FullScreenButton.Visibility = v?.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
+        BroadcastButton.Visibility = SnippetButton.Visibility;
         if (v == null) return;
         // 連線細節（例如「RDP · 1920×992」）放在作用中頁籤的提示裡，標題列只留圖示
         var detail = v.State switch
@@ -452,7 +453,11 @@ public partial class MainWindow : Window
             var item = new MenuItem { Header = new TextBlock { Text = cmd, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis },
                                       ToolTip = cmd };
             AutomationProperties.SetName(item, cmd);
-            item.Click += (_, _) => ssh.SendCommand(cmd);
+            item.Click += (_, _) =>
+            {
+                ssh.SendCommand(cmd);
+                foreach (var other in BroadcastTargets(ssh)) other.SendInput(cmd + "\r");
+            };
             menu.Items.Add(item);
         }
         if (snippets.Count == 0) menu.Items.Add(new MenuItem { Header = "還沒有指令片段", IsEnabled = false });
@@ -461,6 +466,33 @@ public partial class MainWindow : Window
         edit.Click += (_, _) => new SnippetsDialog { Owner = this }.ShowDialog();
         menu.Items.Add(edit);
         menu.IsOpen = true;
+    }
+
+    // ── 同步輸入（同時對多台 SSH 下指令）──────────────────
+
+    bool _broadcast;
+
+    /// <summary>同步輸入打開時，從 source 打的字要轉送到的其他已連線 SSH 終端機分頁。</summary>
+    IEnumerable<SshView> BroadcastTargets(SshView source) =>
+        !_broadcast || _active.View != source ? []
+            : Views.OfType<SshView>().Where(v => v != source && v.State == SessionState.Connected);
+
+    void BroadcastButton_Click(object sender, RoutedEventArgs e)
+    {
+        _broadcast = !_broadcast;
+        ShowBroadcastState();
+        _active.View?.FocusScreen();
+    }
+
+    /// <summary>按鈕變藍色；每個 SSH 終端機右上角提示（打開時一直顯示，避免忘了關）。</summary>
+    void ShowBroadcastState()
+    {
+        var terminals = Views.OfType<SshView>().Where(v => v.State == SessionState.Connected).ToList();
+        if (_broadcast) BroadcastButton.Foreground = new SolidColorBrush(Color.FromRgb(0x37, 0x8A, 0xDD));
+        else BroadcastButton.ClearValue(ForegroundProperty);
+        BroadcastButton.ToolTip = $"同步輸入到所有 SSH 分頁（目前{(_broadcast ? "開啟" : "關閉")}）";
+        foreach (var v in terminals)
+            v.ShowNotice(_broadcast ? $"同步輸入中：打的字會送到全部 {terminals.Count} 個 SSH 分頁" : "已關閉同步輸入", _broadcast);
     }
 
     // ── 剪貼簿 ───────────────────────────────────────────
@@ -609,7 +641,12 @@ public partial class MainWindow : Window
             if (tunnel != null) TunnelStore.Save(_tunnels); // 可能更新了 tunnel 的「記住密碼」
         };
         view.CloseRequested += () => CloseTab(tab);
-        if (view is SshView sshView) sshView.ProfileChanged += () => ServerStore.Save(_servers); // 終端機裡調整了字型大小
+        if (view is SshView sshView)
+        {
+            sshView.ProfileChanged += () => ServerStore.Save(_servers); // 終端機裡調整了字型大小
+            sshView.Typed += data => { foreach (var other in BroadcastTargets(sshView)) other.SendInput(data); };
+            sshView.LoggedIn += () => { if (_broadcast) ShowBroadcastState(); };
+        }
         view.ReconnectRequested += () =>
         {
             int index = _tabs.IndexOf(tab);
