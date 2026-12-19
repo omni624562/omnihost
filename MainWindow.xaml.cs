@@ -66,6 +66,7 @@ public partial class MainWindow : Window
                 FollowWindowSize.IsChecked = s[2] == "1";
                 if (s.Length >= 4) RestorePlacement(s[3]);
                 if (s.Length >= 5) savedSort = s[4];
+                if (s.Length >= 6) RestoreHandlePosition(s[5]);
             }
             else if (s.Length >= 4)
             {
@@ -88,6 +89,10 @@ public partial class MainWindow : Window
         catch (IOException) { }
 
         _edgeTimer.Tick += EdgeTimer_Tick;
+        // 標題列收起時的小按鈕是獨立的 Popup 視窗，切到其他程式時要藏起來，才不會浮在別的程式上面
+        Activated += (_, _) => { if (_titleHidden && !TitleBarPopup.IsOpen) ShowHandle(true); };
+        Deactivated += (_, _) => ShowHandle(false);
+        ContentHost.SizeChanged += (_, _) => { if (HandlePopup.IsOpen) PlaceHandle(); };
         ServerList.ItemsSource = _serverCards;
         TunnelList.ItemsSource = _tunnelCards;
         _home = AddTab("首頁", HomePage, closable: false, icon: "", iconOnly: true);
@@ -160,7 +165,8 @@ public partial class MainWindow : Window
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllLines(SettingsPath,
-                ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0", SavePlacement(), _sort]);
+                ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0", SavePlacement(), _sort,
+                 string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###}", _handlePos.X, _handlePos.Y)]);
         }
         catch (IOException) { }
     }
@@ -1319,7 +1325,7 @@ public partial class MainWindow : Window
     bool _titleHidden;
 
     /// <summary>
-    /// 遠端畫面分頁（VNC、RDP、SSH）在最大化時收起標題列：標題列移進 Popup，滑鼠碰到最上緣才浮出。
+    /// 遠端畫面分頁（VNC、RDP、SSH）在最大化時收起標題列：標題列移進 Popup，點浮動小按鈕才浮出。
     /// 遠端畫面多出標題列的高度，也不會跟遠端程式的視窗按鈕疊成兩排。
     /// </summary>
     void UpdateTitleAutoHide()
@@ -1335,10 +1341,12 @@ public partial class MainWindow : Window
             chrome.CaptionHeight = 0; // 畫面最上方不能被當成拖曳區
             _edgeTimer.Start();
             CoverTaskbar(true);
+            ShowHandle(IsActive);
         }
         else
         {
             CoverTaskbar(false);
+            ShowHandle(false);
             TitleBarPopup.IsOpen = false;
             TitleBarPopup.Child = null;
             TitleBar.Width = double.NaN;
@@ -1439,23 +1447,94 @@ public partial class MainWindow : Window
             FullScreenBar.IsOpen = false;
     }
 
-    /// <summary>標題列收起時：游標碰到畫面最上緣浮出，往下移開就收回（設定選單開著時不收）。</summary>
+    /// <summary>標題列浮出後：游標移進標題列再離開就收回；點開後一直沒移進去，3 秒後收回（設定選單開著時不收）。</summary>
     void TitleAutoHideTick()
     {
-        if (!IsActive && !TitleBarPopup.IsOpen) return;
+        if (!TitleBarPopup.IsOpen) return;
         var cursor = System.Windows.Forms.Cursor.Position;
         var p = ContentHost.PointFromScreen(new Point(cursor.X, cursor.Y));
-        bool inside = p.X >= 0 && p.X <= ContentHost.ActualWidth && p.Y >= -2 && p.Y <= ContentHost.ActualHeight;
-        if (!TitleBarPopup.IsOpen)
+        bool over = p.X >= 0 && p.X <= ContentHost.ActualWidth && p.Y >= -2 && p.Y <= TitleBar.ActualHeight + 30;
+        if (over) _titleEntered = true;
+        if (SettingsButton.ContextMenu?.IsOpen == true) return;
+        if (_titleEntered ? !over : DateTime.Now - _titleOpenedAt > TimeSpan.FromSeconds(3))
         {
-            if (!inside || p.Y > 2) return;
-            TitleBar.Width = ContentHost.ActualWidth;
-            TitleBarPopup.HorizontalOffset = 0;
-            TitleBarPopup.VerticalOffset = 0;
-            TitleBarPopup.IsOpen = true;
-        }
-        else if ((!inside || p.Y > TitleBar.ActualHeight + 30) && SettingsButton.ContextMenu?.IsOpen != true)
             TitleBarPopup.IsOpen = false;
+            ShowHandle(IsActive);
+        }
+    }
+
+    // ── 標題列收起時的浮動小按鈕 ─────────────────────────
+
+    Point _handlePos = new(0.5, 0); // 在遠端畫面上的相對位置（0～1），預設上緣正中間；存在設定檔
+    Point _handleDown, _handleStartOffset;
+    bool _handlePressed, _handleDragging, _titleEntered;
+    DateTime _titleOpenedAt;
+
+    void ShowHandle(bool show)
+    {
+        if (show) PlaceHandle();
+        HandlePopup.IsOpen = show;
+    }
+
+    void PlaceHandle()
+    {
+        HandlePopup.HorizontalOffset = _handlePos.X * Math.Max(0, ContentHost.ActualWidth - HandleButton.Width);
+        HandlePopup.VerticalOffset = _handlePos.Y * Math.Max(0, ContentHost.ActualHeight - HandleButton.Height);
+    }
+
+    void RestoreHandlePosition(string line)
+    {
+        var f = line.Split(',');
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        if (f.Length == 2 && double.TryParse(f[0], System.Globalization.NumberStyles.Float, c, out double x) &&
+            double.TryParse(f[1], System.Globalization.NumberStyles.Float, c, out double y))
+            _handlePos = new Point(Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1));
+    }
+
+    /// <summary>點一下（或用鍵盤、協助工具）展開標題列。</summary>
+    void HandleButton_Click(object sender, RoutedEventArgs e) => OpenTitleBar();
+
+    void OpenTitleBar()
+    {
+        ShowHandle(false);
+        TitleBar.Width = ContentHost.ActualWidth;
+        TitleBarPopup.HorizontalOffset = 0;
+        TitleBarPopup.VerticalOffset = 0;
+        TitleBarPopup.IsOpen = true;
+        _titleEntered = false;
+        _titleOpenedAt = DateTime.Now;
+    }
+
+    // 按住拖曳移動小按鈕；沒有移動就當成點一下
+    void HandleButton_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _handleDown = Mouse.GetPosition(ContentHost);
+        _handleStartOffset = new Point(HandlePopup.HorizontalOffset, HandlePopup.VerticalOffset);
+        _handlePressed = true;
+        _handleDragging = false;
+        HandleButton.CaptureMouse();
+        e.Handled = true;
+    }
+
+    void HandleButton_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_handlePressed) return;
+        var d = Mouse.GetPosition(ContentHost) - _handleDown;
+        if (!_handleDragging && Math.Abs(d.X) < 4 && Math.Abs(d.Y) < 4) return;
+        _handleDragging = true;
+        double maxX = Math.Max(0, ContentHost.ActualWidth - HandleButton.Width), maxY = Math.Max(0, ContentHost.ActualHeight - HandleButton.Height);
+        double x = Math.Clamp(_handleStartOffset.X + d.X, 0, maxX), y = Math.Clamp(_handleStartOffset.Y + d.Y, 0, maxY);
+        (HandlePopup.HorizontalOffset, HandlePopup.VerticalOffset) = (x, y);
+        _handlePos = new Point(maxX > 0 ? x / maxX : 0.5, maxY > 0 ? y / maxY : 0);
+    }
+
+    void HandleButton_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_handlePressed) return;
+        _handlePressed = false;
+        HandleButton.ReleaseMouseCapture();
+        e.Handled = true;
+        if (!_handleDragging) OpenTitleBar();
     }
 
     void FollowWindowSize_Changed(object sender, RoutedEventArgs e)

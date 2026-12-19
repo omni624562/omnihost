@@ -439,9 +439,36 @@
                     </Button>
                 </StackPanel>
             </ScrollViewer>
-            <!-- 連線分頁最大化時標題列移到這裡，滑鼠碰到最上緣才浮出（同全螢幕列，用 Popup 才能蓋在 RDP 上面） -->
+            <!-- 連線分頁最大化時標題列移到這裡，點浮動小按鈕才浮出（同全螢幕列，用 Popup 才能蓋在 RDP 上面） -->
             <Popup x:Name="TitleBarPopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
                    StaysOpen="True"/>
+            <!-- 標題列收起時的浮動小按鈕：點一下展開標題列，可拖到不礙事的位置 -->
+            <Popup x:Name="HandlePopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
+                   AllowsTransparency="True" StaysOpen="True">
+                <Button x:Name="HandleButton" Width="36" Height="36" Cursor="Hand" Focusable="False"
+                        ToolTip="顯示標題列（可拖曳移動）" AutomationProperties.Name="顯示標題列"
+                        Click="HandleButton_Click" PreviewMouseLeftButtonDown="HandleButton_MouseDown"
+                        PreviewMouseMove="HandleButton_MouseMove" PreviewMouseLeftButtonUp="HandleButton_MouseUp">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <!-- 不透明深色圓底＋細邊＋淡陰影：亮色、深色的遠端畫面上都看得清楚；外圍留 4px 給陰影 -->
+                            <Border x:Name="Pill" Width="28" Height="28" CornerRadius="14" Background="#202020"
+                                    BorderBrush="#4DFFFFFF" BorderThickness="1" Opacity="0.9">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.45" Color="Black"/>
+                                </Border.Effect>
+                                <Image Source="Assets/AppIcon.ico" Width="18" Height="18"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Pill" Property="Opacity" Value="1"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </Popup>
             <!-- 全螢幕時，滑鼠移到最上緣才浮出。用 Popup（獨立小視窗）才能浮在 RDP 元件上面 -->
             <Popup x:Name="FullScreenBar" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
                    AllowsTransparency="True" StaysOpen="True">
