@@ -147,6 +147,9 @@
                         </StackPanel>
                     </StackPanel>
                 </Button>
+                <!-- 顏色標籤：磚上緣的色條 -->
+                <Border Height="5" VerticalAlignment="Top" CornerRadius="8,8,0,0" IsHitTestVisible="False"
+                        Background="{Binding ColorBrush}" Visibility="{Binding HasColor, Converter={StaticResource BoolToVis}}"/>
                 <!-- 連線狀態亮點（有分頁時才顯示） -->
                 <Ellipse x:Name="StateDot" Width="9" Height="9" Margin="10,10,0,0" HorizontalAlignment="Left"
                          VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed"/>
@@ -196,7 +199,13 @@
             <Button Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,4,0,8"
                     Click="GroupHeader_Click" AllowDrop="True" DragOver="Tile_DragOver" Drop="Tile_Drop"
                     AutomationProperties.Name="{Binding Name, StringFormat=群組 {0}}"
-                    ToolTip="按一下收合或展開；把磚拖到這裡可移進這個群組">
+                    ToolTip="按一下收合或展開；右鍵可整組連線；把磚拖到這裡可移進這個群組">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="全部連線" Click="GroupConnectAll_Click"
+                                  AutomationProperties.Name="{Binding Name, StringFormat=全部連線 {0}}"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bg" Background="Transparent" CornerRadius="4" Padding="6,5" Margin="-6,0,22,0">
@@ -368,6 +377,12 @@
                         ToolTip="同步輸入到所有 SSH 分頁（目前關閉）" AutomationProperties.Name="同步輸入" Click="BroadcastButton_Click"/>
                 <Button x:Name="SnippetButton" Style="{StaticResource TitleIconButton}" Content="&#xE943;" Visibility="Collapsed"
                         ToolTip="指令片段" AutomationProperties.Name="指令片段" Click="SnippetButton_Click"/>
+                <!-- SSH 分割窗格：右邊再開一個連到同一台的終端機 -->
+                <Button x:Name="SplitButton" Style="{StaticResource TitleIconButton}" Content="&#xE8A0;" Visibility="Collapsed"
+                        Click="SplitButton_Click"/>
+                <!-- SSH 工作階段記錄：終端機輸出存成文字檔，記錄中圖示變紅 -->
+                <Button x:Name="LogButton" Style="{StaticResource TitleIconButton}" Content="&#xE7C8;" Visibility="Collapsed"
+                        Click="LogButton_Click"/>
                 <Button x:Name="DisconnectButton" Style="{StaticResource TitleIconButton}" Content="&#xE7E8;" Visibility="Collapsed"
                         Click="DisconnectButton_Click"/>
                 <Button x:Name="SettingsButton" Style="{StaticResource TitleIconButton}" Content="&#xE713;"
@@ -380,9 +395,12 @@
                             <MenuItem x:Name="FollowWindowSize" Header="解析度跟隨視窗" IsCheckable="True" IsChecked="True"
                                       Checked="FollowWindowSize_Changed"/>
                             <MenuItem x:Name="RequireHello" Header="啟動時用 Windows Hello 解鎖" IsCheckable="True" Click="RequireHello_Click"/>
+                            <MenuItem x:Name="IdleLock" Header="閒置 10 分鐘自動鎖定" IsCheckable="True" Click="IdleLock_Click"/>
+                            <MenuItem x:Name="RestoreTabs" Header="啟動時重開上次的分頁" IsCheckable="True"/>
+                            <MenuItem x:Name="CloseToTray" Header="關閉視窗時縮到通知區" IsCheckable="True" Click="CloseToTray_Click"/>
                             <Separator/>
                             <MenuItem Header="匯出伺服器清單…" Click="ExportServers_Click"/>
-                            <MenuItem Header="匯入伺服器清單…" Click="ImportServers_Click"/>
+                            <MenuItem Header="匯入伺服器清單或 .rdp 檔…" Click="ImportServers_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
@@ -521,6 +539,43 @@
                         </ControlTemplate>
                     </Button.Template>
                 </Button>
+            </Popup>
+            <!-- 快速連線（Ctrl+Shift+K）：任何分頁都能叫出，打字篩選、Enter 連線；用 Popup 才能蓋在 RDP 上面 -->
+            <Popup x:Name="QuickPopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Center"
+                   AllowsTransparency="True" StaysOpen="False" Closed="QuickPopup_Closed">
+                <Border Width="440" Margin="12" Padding="8" CornerRadius="8"
+                        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.35" Color="Black"/>
+                    </Border.Effect>
+                    <StackPanel>
+                        <TextBox x:Name="QuickBox" AutomationProperties.Name="快速連線搜尋"
+                                 TextChanged="QuickBox_TextChanged" PreviewKeyDown="QuickBox_PreviewKeyDown"/>
+                        <TextBlock x:Name="QuickEmpty" Text="找不到符合的伺服器" Margin="8,10,0,4" Visibility="Collapsed"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <ListBox x:Name="QuickList" MaxHeight="320" Margin="0,6,0,0" Background="Transparent" BorderThickness="0"
+                                 AutomationProperties.Name="快速連線清單" MouseLeftButtonUp="QuickList_MouseLeftButtonUp">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:ServerProfile}">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Width="4" Height="18" CornerRadius="2" Margin="0,0,8,0"
+                                                Background="{Binding ColorBrush}"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding KindText}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Address}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="↑↓ 選擇　Enter 連線　Esc 關閉" FontSize="12" Margin="8,6,0,0"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                    </StackPanel>
+                </Border>
             </Popup>
         </Grid>
     </DockPanel>

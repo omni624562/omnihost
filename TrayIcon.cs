@@ -1,0 +1,54 @@
+using WinForms = System.Windows.Forms;
+
+namespace RemoteHub;
+
+/// <summary>
+/// 通知區（系統匣）圖示：關閉視窗時縮到這裡，連線在背景繼續。
+/// 按兩下開回視窗；右鍵選單列出最近連線的伺服器，點一下就連線。
+/// </summary>
+sealed class TrayIcon : IDisposable
+{
+    readonly WinForms.NotifyIcon _icon;
+    readonly Func<IEnumerable<ServerProfile>> _servers;
+
+    /// <param name="servers">右鍵選單要列的伺服器（已排好順序）。</param>
+    public TrayIcon(Func<IEnumerable<ServerProfile>> servers, Action show, Action<ServerProfile> connect, Action exit)
+    {
+        _servers = servers;
+        var menu = new WinForms.ContextMenuStrip();
+        // 每次打開才重建，伺服器清單永遠是最新的
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            menu.Items.Add("開啟 Remote Hub", null, (_, _) => show()).Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
+            var list = _servers().ToList();
+            if (list.Count > 0) menu.Items.Add(new WinForms.ToolStripSeparator());
+            foreach (var p in list)
+                menu.Items.Add($"{p.DisplayName}（{p.KindText}）", null, (_, _) => connect(p));
+            menu.Items.Add(new WinForms.ToolStripSeparator());
+            menu.Items.Add("結束", null, (_, _) => exit());
+        };
+        menu.Items.Add("…"); // 至少要有一項，Opening 才會觸發
+
+        using var stream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/AppIcon.ico")).Stream;
+        _icon = new WinForms.NotifyIcon
+        {
+            Icon = new System.Drawing.Icon(stream, WinForms.SystemInformation.SmallIconSize),
+            Text = "Remote Hub",
+            ContextMenuStrip = menu,
+        };
+        _icon.MouseDoubleClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) show(); };
+    }
+
+    public bool Visible { get => _icon.Visible; set => _icon.Visible = value; }
+
+    /// <summary>第一次縮到通知區時提示一下，免得以為程式關掉了。</summary>
+    public void ShowHint() =>
+        _icon.ShowBalloonTip(4000, "Remote Hub 仍在執行", "已縮到通知區，連線在背景繼續。按兩下圖示開回視窗，右鍵可直接連線或結束程式。", WinForms.ToolTipIcon.None);
+
+    public void Dispose()
+    {
+        _icon.Visible = false;
+        _icon.Dispose();
+    }
+}

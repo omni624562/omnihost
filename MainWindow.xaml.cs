@@ -31,6 +31,12 @@ public partial class MainWindow : Window
         public required FrameworkElement Content;
         public ISessionView? View;
         public required Button Select;
+        /// <summary>頁籤上緣的顏色標籤色條（只有連線分頁有）。</summary>
+        public Border? ColorStrip;
+        /// <summary>SSH 終端機分頁的右側分割窗格（null = 沒分割）。</summary>
+        public SshView? Split;
+        /// <summary>這個分頁連線用的密碼（分割窗格再連一條用，只放在記憶體）。</summary>
+        public string? Pass;
         /// <summary>同一台伺服器的第幾個分頁（SSH 可開多個）。</summary>
         public int Number = 1;
     }
@@ -66,6 +72,11 @@ public partial class MainWindow : Window
                 if (s.Length >= 6) RestoreHandlePosition(s[5]);
                 if (s.Length >= 7) _collapsedGroups.UnionWith(s[6].Split('\t', StringSplitOptions.RemoveEmptyEntries));
                 if (s.Length >= 8) RequireHello.IsChecked = s[7] == "1";
+                if (s.Length >= 9) RestoreTabs.IsChecked = s[8] == "1";
+                if (s.Length >= 10) _savedTabs = s[9];
+                if (RestoreTabs.IsChecked) _tabsToRestore = _savedTabs;
+                if (s.Length >= 11) IdleLock.IsChecked = s[10] == "1";
+                if (s.Length >= 12) CloseToTray.IsChecked = s[11] == "1";
             }
             else if (s.Length >= 4)
             {
@@ -104,10 +115,13 @@ public partial class MainWindow : Window
         JumpListSupport.Update(_servers);
         JumpListSupport.Listen(id => Dispatcher.BeginInvoke(() =>
         {
-            if (WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(this);
-            Activate();
+            ShowFromTray(); // 縮在通知區時也要開回來
             ConnectById(id);
         }));
+
+        // 通知區圖示（有開「關閉視窗時縮到通知區」才顯示）；Windows 登出關機時要真的結束，不能縮到通知區
+        UpdateTray();
+        Application.Current.SessionEnding += (_, _) => _exiting = true;
 
         // 啟動時用 Windows Hello 解鎖：先蓋住首頁，視窗顯示後跳出驗證
         if (RequireHello.IsChecked)
@@ -115,6 +129,11 @@ public partial class MainWindow : Window
             Lock();
             ContentRendered += (_, _) => _ = UnlockAsync();
         }
+        // 重開上次的分頁：視窗顯示後再連（鎖定中就等解鎖後）
+        ContentRendered += (_, _) => { if (!_locked) RestoreLastTabs(); };
+
+        _idleTimer.Tick += (_, _) => CheckIdle();
+        _idleTimer.Start();
 
         _onlineTimer.Tick += (_, _) => _ = CheckOnlineAsync();
         _onlineTimer.Start();
@@ -176,7 +195,122 @@ public partial class MainWindow : Window
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        foreach (var t in _tabs) t.View?.Close();
+        // 縮到通知區：只藏起視窗，連線在背景繼續
+        if (CloseToTray.IsChecked && !_exiting && _tray != null)
+        {
+            e.Cancel = true;
+            Hide();
+            if (!_trayHintShown) { _trayHintShown = true; _tray.ShowHint(); }
+            SaveSettings();
+            return;
+        }
+        _tray?.Dispose();
+        _tray = null;
+        // 記下開著的連線分頁（依分頁順序；檔案分頁加 f），下次啟動可重開
+        _openTabsAtClose = string.Join("\t", _tabs.Where(t => t.View is { State: not SessionState.Ended })
+                                                  .Select(t => t.View!.Profile.Id.ToString("N") + (t.View is SftpView ? ":f" : "")));
+        foreach (var t in _tabs) { t.View?.Close(); t.Split?.Close(); }
+        SaveSettings();
+    }
+
+    // ── 通知區（系統匣） ─────────────────────────────────
+
+    TrayIcon? _tray;
+    bool _exiting;       // 從通知區選「結束」或 Windows 登出：真的關閉
+    bool _trayHintShown; // 第一次縮到通知區才提示
+
+    void UpdateTray()
+    {
+        if (CloseToTray.IsChecked)
+        {
+            _tray ??= new TrayIcon(
+                () => _servers.OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).Take(12),
+                ShowFromTray,
+                p => { ShowFromTray(); ConnectServer(p); },
+                () => { _exiting = true; Close(); });
+            _tray.Visible = true;
+        }
+        else
+        {
+            _tray?.Dispose();
+            _tray = null;
+        }
+    }
+
+    void CloseToTray_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateTray();
+        SaveSettings();
+    }
+
+    void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(this);
+        Activate();
+    }
+
+    // ── 啟動時重開上次的分頁 ─────────────────────────────
+
+    string _savedTabs = "";   // 設定檔裡上次關閉時的分頁
+    string? _tabsToRestore;   // 啟動時要重開的分頁（有開「啟動時重開上次的分頁」才有）
+    string? _openTabsAtClose; // 這次關閉時開著的分頁（還沒關閉時沿用上次存的，避免中途存檔把清單清掉）
+
+    void RestoreLastTabs()
+    {
+        if (_tabsToRestore is not { Length: > 0 } list) return;
+        _tabsToRestore = null;
+        foreach (var entry in list.Split('\t', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var f = entry.Split(':');
+            if (!Guid.TryParse(f[0], out var id) || _servers.FirstOrDefault(s => s.Id == id) is not { } p) continue; // 已刪除的伺服器略過
+            bool files = f.Length > 1 && f[1] == "f";
+            if (files && !p.IsSsh) continue;
+            _ = ConnectToAsync(p, files, select: false);
+        }
+    }
+
+    // ── 閒置自動鎖定 ─────────────────────────────────────
+
+    readonly System.Windows.Threading.DispatcherTimer _idleTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    static readonly TimeSpan IdleLockAfter = TimeSpan.FromMinutes(10);
+
+    [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize, dwTime; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+
+    /// <summary>這台電腦多久沒有鍵盤滑鼠輸入（整個系統，不只本程式）。</summary>
+    static TimeSpan SystemIdleTime()
+    {
+        var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+        return GetLastInputInfo(ref info) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.dwTime)) : TimeSpan.Zero;
+    }
+
+    /// <summary>離開電腦超過 10 分鐘就鎖定：切回首頁蓋上鎖定畫面，連線在背景繼續，解鎖後回到原本的分頁。</summary>
+    void CheckIdle()
+    {
+        if (!IdleLock.IsChecked || _locked || SystemIdleTime() < IdleLockAfter) return;
+        _tabBeforeLock = _active;
+        SelectTab(_home);
+        Lock();
+        LockText.Text = "閒置超過 10 分鐘，已自動鎖定。\n連線仍在背景進行，解鎖後回到原本的分頁。";
+        UnlockButton.Focus(); // 鍵盤焦點離開遠端畫面，鎖定時打字不會送到遠端
+    }
+
+    Tab? _tabBeforeLock;
+
+    /// <summary>打開時先確認這台電腦能用 Windows Hello（鎖定後要靠它解鎖）。</summary>
+    async void IdleLock_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IdleLock.IsChecked) { SaveSettings(); return; }
+        int available;
+        try { available = await WindowsHello.CheckAvailabilityAsync(); }
+        catch (Exception) { available = -1; }
+        if (available != 0)
+        {
+            IdleLock.IsChecked = false;
+            MessageBox.Show(this, HelloResultText(available), "Windows Hello", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         SaveSettings();
     }
 
@@ -188,7 +322,9 @@ public partial class MainWindow : Window
             File.WriteAllLines(SettingsPath,
                 ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0", SavePlacement(), _sort,
                  string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###}", _handlePos.X, _handlePos.Y),
-                 string.Join("\t", _collapsedGroups), RequireHello.IsChecked ? "1" : "0"]);
+                 string.Join("\t", _collapsedGroups), RequireHello.IsChecked ? "1" : "0",
+                 RestoreTabs.IsChecked ? "1" : "0", _openTabsAtClose ?? _savedTabs, IdleLock.IsChecked ? "1" : "0",
+                 CloseToTray.IsChecked ? "1" : "0"]);
         }
         catch (IOException) { }
     }
@@ -225,6 +361,15 @@ public partial class MainWindow : Window
     // ── 分頁 ─────────────────────────────────────────────
 
     IEnumerable<ISessionView> Views => _tabs.Where(t => t.View != null).Select(t => t.View!);
+
+    /// <summary>頁籤色條跟著伺服器的顏色標籤（編輯伺服器改了顏色時也呼叫）。</summary>
+    static void UpdateTabColor(Tab tab)
+    {
+        if (tab.ColorStrip == null) return;
+        var brush = tab.View?.Profile.ColorBrush;
+        tab.ColorStrip.Background = brush;
+        tab.ColorStrip.Visibility = brush != null ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     /// <param name="iconOnly">只顯示圖示（首頁），名稱放在提示裡。</param>
     /// <param name="kind">連線分頁的類型圖示與顏色（同首頁磚），右下角小點顯示連線狀態。</param>
@@ -264,18 +409,29 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(select, "分頁 " + title);
         var headerRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         headerRow.Children.Add(select);
+        // 連線分頁的頁籤上緣有顏色標籤色條（伺服器沒設定顏色時隱藏）
+        var headerGrid = new Grid();
+        headerGrid.Children.Add(headerRow);
+        Border? strip = null;
+        if (closable)
+        {
+            strip = new Border { Height = 3, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, 0, 8, 0),
+                                 CornerRadius = new CornerRadius(0, 0, 2, 2), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            headerGrid.Children.Add(strip);
+        }
         // 頁籤貼齊標題列底部、上方圓角；作用中的頁籤與下方內容同色，看起來連成一塊
         var header = new Border
         {
             Margin = new Thickness(0, 0, 2, 0),
             CornerRadius = new CornerRadius(8, 8, 0, 0),
             Height = 34,
-            Child = headerRow,
+            Child = headerGrid,
             VerticalAlignment = VerticalAlignment.Bottom,
         };
 
         var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView,
-                            Select = select };
+                            Select = select, ColorStrip = strip };
+        UpdateTabColor(tab);
         select.Click += (_, _) => SelectTab(tab);
         if (closable)
         {
@@ -355,6 +511,7 @@ public partial class MainWindow : Window
 
     void SelectTab(Tab tab)
     {
+        if (_locked && tab != _home) return; // 鎖定中只能停在首頁（快速鍵、新分頁都不能切過去）
         _active = tab;
         foreach (var t in _tabs)
         {
@@ -396,6 +553,7 @@ public partial class MainWindow : Window
     {
         if (tab == _home) return;
         tab.View?.Close();
+        tab.Split?.Close();
         int index = _tabs.IndexOf(tab);
         _tabs.Remove(tab);
         TabStrip.Children.Remove(tab.Header);
@@ -423,6 +581,12 @@ public partial class MainWindow : Window
         ScreenshotButton.Visibility = v is VncView or RdpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
         BroadcastButton.Visibility = SnippetButton.Visibility;
+        LogButton.Visibility = v is SshView { State: SessionState.Connected } or SshView { LogPath: not null } ? Visibility.Visible : Visibility.Collapsed;
+        UpdateLogButton();
+        SplitButton.Visibility = v is SshView { State: SessionState.Connected } || _active.Split != null ? Visibility.Visible : Visibility.Collapsed;
+        string splitTip = _active.Split != null ? "關閉右邊窗格" : "分割窗格（右邊再開一個終端機）";
+        SplitButton.ToolTip = splitTip;
+        AutomationProperties.SetName(SplitButton, splitTip);
         if (v == null) return;
         // 連線細節（例如「RDP · 1920×992」）放在作用中頁籤的提示裡，標題列只留圖示
         var detail = v.State switch
@@ -449,6 +613,76 @@ public partial class MainWindow : Window
     }
 
     void DisconnectButton_Click(object sender, RoutedEventArgs e) => CloseTab(_active);
+
+    // ── SSH 分割窗格 ─────────────────────────────────────
+
+    /// <summary>分割按鈕：右邊再開一個連到同一台的終端機；再按一次關閉右邊窗格。</summary>
+    void SplitButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_active.Split != null) CloseSplit(_active);
+        else OpenSplit(_active);
+    }
+
+    void OpenSplit(Tab tab)
+    {
+        if (tab.View is not SshView main || tab.Content is not Grid host || tab.Split != null) return;
+        var split = new SshView(main.Profile, main.Tunnel)
+        {
+            VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰", label),
+            AskPassphrase = () => AskKeyPassphrase(main.Profile),
+        };
+        split.ProfileChanged += () => ServerStore.Save(_servers);
+        split.CloseRequested += () => CloseSplit(tab);
+        split.ReconnectRequested += () => { CloseSplit(tab); OpenSplit(tab); };
+        host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        host.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // 中間的分隔線可以拖曳調整左右寬度
+        var splitter = new GridSplitter { Width = 5, HorizontalAlignment = HorizontalAlignment.Stretch, Cursor = Cursors.SizeWE,
+                                          ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+                                          Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A)) };
+        Grid.SetColumn(splitter, 1);
+        Grid.SetColumn(split, 2);
+        host.Children.Add(splitter);
+        host.Children.Add(split);
+        tab.Split = split;
+        UpdateToolbar();
+        _ = split.RunAsync(tab.Pass, _tunnelManager);
+    }
+
+    void CloseSplit(Tab tab)
+    {
+        if (tab.Split is not { } split || tab.Content is not Grid host) return;
+        tab.Split = null;
+        split.Close();
+        foreach (var child in host.Children.OfType<UIElement>().Where(c => c != tab.View).ToList()) host.Children.Remove(child);
+        host.ColumnDefinitions.Clear();
+        if (_active == tab) { UpdateToolbar(); tab.View?.FocusScreen(); }
+    }
+
+    /// <summary>記錄按鈕：開始或停止目前 SSH 分頁的工作階段記錄。</summary>
+    void LogButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_active.View is not SshView ssh) return;
+        if (ssh.LogPath is { } path)
+        {
+            ssh.StopLog();
+            ssh.ShowNotice("記錄已存到 " + path, false);
+        }
+        else if (ssh.StartLog() is { } started) ssh.ShowNotice("開始記錄終端機輸出：" + started, false);
+        else ssh.ShowNotice("無法建立記錄檔（文件資料夾無法寫入）", false);
+        UpdateToolbar();
+    }
+
+    void UpdateLogButton()
+    {
+        string? path = (_active.View as SshView)?.LogPath;
+        string tip = path != null ? "停止記錄（記錄中：" + path + "）" : "開始記錄終端機輸出（存成文字檔）";
+        LogButton.ToolTip = tip;
+        AutomationProperties.SetName(LogButton, path != null ? "停止記錄" : "開始記錄");
+        if (path != null) LogButton.Foreground = new SolidColorBrush(Color.FromRgb(0xE2, 0x4B, 0x4A));
+        else LogButton.ClearValue(ForegroundProperty);
+    }
 
     /// <summary>指令片段選單：點一下送出並執行；最後一項編輯清單。</summary>
     void SnippetButton_Click(object sender, RoutedEventArgs e)
@@ -580,9 +814,73 @@ public partial class MainWindow : Window
         source.AddHook((IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled) =>
         {
             if (msg == WM_CLIPBOARDUPDATE) SendLocalClipboard();
+            if (msg == WM_HOTKEY && w == QuickHotkeyId) { OpenQuickConnect(); handled = true; }
             return IntPtr.Zero;
         });
+        // 快速連線的快速鍵只在本程式是前景視窗時註冊，不影響其他程式
+        Activated += (_, _) => RegisterHotKey(source.Handle, QuickHotkeyId, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 0x4B /* K */);
+        Deactivated += (_, _) => UnregisterHotKey(source.Handle, QuickHotkeyId);
     }
+
+    // ── 快速連線（Ctrl+Shift+K） ─────────────────────────
+    // 遠端畫面分頁的鍵盤由 RDP、終端機元件直接接收，視窗收不到按鍵，所以用系統快速鍵
+
+    const int WM_HOTKEY = 0x0312, QuickHotkeyId = 0x5148;
+    const uint MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint mods, uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+
+    void OpenQuickConnect()
+    {
+        if (_locked || QuickPopup.IsOpen) return;
+        QuickBox.Text = "";
+        FilterQuickList();
+        QuickPopup.IsOpen = true;
+        QuickBox.Focus();
+        Keyboard.Focus(QuickBox);
+    }
+
+    /// <summary>名稱、位址或群組含有搜尋文字的伺服器，最近連線的排前面。</summary>
+    void FilterQuickList()
+    {
+        string q = QuickBox.Text.Trim();
+        var list = _servers
+            .Where(s => q.Length == 0 || s.DisplayName.Contains(q, StringComparison.CurrentCultureIgnoreCase) ||
+                        s.Address.Contains(q, StringComparison.OrdinalIgnoreCase) || s.Group.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+            .OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).ToList();
+        QuickList.ItemsSource = list;
+        QuickList.SelectedIndex = list.Count > 0 ? 0 : -1;
+        QuickList.Visibility = list.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        QuickEmpty.Visibility = list.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void QuickBox_TextChanged(object sender, TextChangedEventArgs e) => FilterQuickList();
+
+    void QuickBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        int n = QuickList.Items.Count;
+        switch (e.Key)
+        {
+            case Key.Down when n > 0: QuickList.SelectedIndex = (QuickList.SelectedIndex + 1) % n; QuickList.ScrollIntoView(QuickList.SelectedItem); break;
+            case Key.Up when n > 0: QuickList.SelectedIndex = (QuickList.SelectedIndex - 1 + n) % n; QuickList.ScrollIntoView(QuickList.SelectedItem); break;
+            case Key.Enter: QuickConnectSelected(); break;
+            case Key.Escape: QuickPopup.IsOpen = false; break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    void QuickList_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => QuickConnectSelected();
+
+    void QuickConnectSelected()
+    {
+        if (QuickList.SelectedItem is not ServerProfile p) return;
+        QuickPopup.IsOpen = false;
+        ConnectServer(p);
+    }
+
+    /// <summary>關閉後把鍵盤焦點還給目前的分頁。</summary>
+    void QuickPopup_Closed(object? sender, EventArgs e) => _active.View?.FocusScreen();
 
     /// <summary>本機複製的文字送到所有已連線的分頁，切換分頁後也能直接貼上。</summary>
     void SendLocalClipboard()
@@ -691,7 +989,12 @@ public partial class MainWindow : Window
         // 同一台開多個分頁時編號：SSH 77、SSH 77 (2)…
         var used = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).Select(t => t.Number).ToHashSet();
         int number = Enumerable.Range(1, used.Count + 1).First(i => !used.Contains(i));
-        var tab = AddTab(TabTitle(profile, files, number), (FrameworkElement)view, closable: true, kind: TabKind(profile, files));
+        // SSH 終端機外面包一層 Grid，之後可以在右邊加分割窗格（不必搬動終端機本身）
+        FrameworkElement content = view is SshView ? new Grid { Children = { (UIElement)view } } : (FrameworkElement)view;
+        var tab = AddTab(TabTitle(profile, files, number), content, closable: true, kind: TabKind(profile, files));
+        tab.View = view;
+        UpdateTabColor(tab);
+        tab.Pass = pass;
         tab.Number = number;
         view.Changed += () =>
         {
@@ -864,8 +1167,23 @@ public partial class MainWindow : Window
     /// <summary>匯入：加入清單裡還沒有的伺服器與 tunnel（類型、主機、Port、帳號、經由都相同的伺服器視為已存在）。</summary>
     void ImportServers_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "匯入伺服器清單", Filter = "Remote Hub 伺服器清單 (*.json)|*.json" };
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "匯入伺服器清單",
+            Filter = "伺服器清單或遠端桌面檔 (*.json;*.rdp)|*.json;*.rdp|Remote Hub 伺服器清單 (*.json)|*.json|遠端桌面連線 (*.rdp)|*.rdp",
+            Multiselect = true,
+        };
         if (dlg.ShowDialog(this) != true) return;
+        if (dlg.FileNames.Any(f => f.EndsWith(".rdp", StringComparison.OrdinalIgnoreCase)))
+        {
+            ImportRdpFiles(dlg.FileNames);
+            return;
+        }
+        if (dlg.FileNames.Length > 1)
+        {
+            MessageBox.Show(this, "伺服器清單（.json）一次只能匯入一個檔案。", "匯入", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         ExportFile? file;
         try { file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(File.ReadAllText(dlg.FileName)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -901,6 +1219,30 @@ public partial class MainWindow : Window
         MessageBox.Show(this, $"已加入 {addedS} 台伺服器、{addedT} 條 SSH tunnel" + (skipped > 0 ? $"，略過 {skipped} 項已存在的。" : "。") +
                               "\n\n密碼不會匯出，第一次連線時需要再輸入。",
                         "匯入伺服器清單", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    /// <summary>匯入 Windows 遠端桌面的 .rdp 檔（可一次選多個）；同主機、Port、帳號的 RDP 伺服器已存在就略過。</summary>
+    void ImportRdpFiles(string[] files)
+    {
+        int added = 0, skipped = 0, failed = 0;
+        foreach (var f in files.Where(f => f.EndsWith(".rdp", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (RdpFileImport.Load(f) is not { } s) { failed++; continue; }
+            if (_servers.Any(x => x.Kind == ServerKind.Rdp && x.Port == s.Port && x.TunnelId == null &&
+                                  string.Equals(x.Host, s.Host, StringComparison.OrdinalIgnoreCase) &&
+                                  string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase))) { skipped++; continue; }
+            _servers.Add(s);
+            added++;
+        }
+        if (added > 0)
+        {
+            ServerStore.Save(_servers);
+            RefreshServers();
+            _ = CheckOnlineAsync();
+        }
+        MessageBox.Show(this, $"已加入 {added} 台遠端桌面伺服器" + (skipped > 0 ? $"，略過 {skipped} 台已存在的" : "") +
+                              (failed > 0 ? $"，{failed} 個檔案讀不到主機" : "") + "。\n\n密碼不會從 .rdp 檔匯入，第一次連線時需要再輸入。",
+                        "匯入遠端桌面檔", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     // ── 磚的排序 ─────────────────────────────────────────
@@ -969,6 +1311,15 @@ public partial class MainWindow : Window
         if (((FrameworkElement)sender).DataContext is not GroupHeader h) return;
         if (!_collapsedGroups.Remove(h.Name)) _collapsedGroups.Add(h.Name);
         RefreshServers();
+    }
+
+    /// <summary>群組右鍵「全部連線」：依畫面順序連線整組；已有連線中分頁的跳過（SSH 也不重複開）。</summary>
+    void GroupConnectAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not GroupHeader h) return;
+        foreach (var p in GroupedOrder().Where(s => s.Group == h.Name).ToList())
+            if (!_tabs.Any(t => t.View?.Profile == p && t.View is not SftpView && t.View.State != SessionState.Ended))
+                ConnectServer(p);
     }
 
     Point? _tileDown;
@@ -1146,7 +1497,11 @@ public partial class MainWindow : Window
         p.Online = null; // 主機可能改了，重新檢查
         RefreshServers();
         _ = CheckOnlineAsync();
-        foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Title.Text = TabTitle(p, t.View is SftpView, t.Number); // 開著的分頁跟著改名
+        foreach (var t in _tabs.Where(t => t.View?.Profile == p))
+        {
+            t.Title.Text = TabTitle(p, t.View is SftpView, t.Number); // 開著的分頁跟著改名
+            UpdateTabColor(t); // 顏色標籤可能改了
+        }
         foreach (var ssh in _tabs.Select(t => t.View).OfType<SshView>().Where(v => v.Profile == p)) ssh.ApplyAppearance(); // 配色可能改了
         if (_tabs.Any(t => t.View is SshView v && v.Profile == p)) SelectTab(_active);
     }
@@ -1270,7 +1625,7 @@ public partial class MainWindow : Window
     {
         _locked = true;
         LockScreen.Visibility = Visibility.Visible;
-        HomePage.IsEnabled = SettingsButton.IsEnabled = false; // 鎖定時不能操作首頁，也不能從設定關掉解鎖
+        HomePage.IsEnabled = SettingsButton.IsEnabled = TabStrip.IsEnabled = false; // 鎖定時不能操作首頁、切換分頁，也不能從設定關掉解鎖
     }
 
     void Unlock_Click(object sender, RoutedEventArgs e) => _ = UnlockAsync();
@@ -1289,7 +1644,10 @@ public partial class MainWindow : Window
         }
         _locked = false;
         LockScreen.Visibility = Visibility.Collapsed;
-        HomePage.IsEnabled = SettingsButton.IsEnabled = true;
+        HomePage.IsEnabled = SettingsButton.IsEnabled = TabStrip.IsEnabled = true;
+        if (_tabBeforeLock is { } back && _tabs.Contains(back)) SelectTab(back); // 閒置鎖定前的分頁
+        _tabBeforeLock = null;
+        RestoreLastTabs();
         if (_pendingConnect is { } id) { _pendingConnect = null; ConnectById(id); }
     }
 

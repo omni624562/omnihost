@@ -129,7 +129,7 @@
                 <ColumnDefinition Width="86"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
             <TextBlock Text="經由" Style="{StaticResource Label}"/>
             <ComboBox x:Name="TunnelBox" Grid.Column="1" Margin="0,0,0,8" DisplayMemberPath="Label"
                       AutomationProperties.Name="經由" SelectionChanged="TunnelBox_SelectionChanged"/>
@@ -152,6 +152,20 @@
             <ComboBox x:Name="GroupBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,8"
                       IsEditable="True" AutomationProperties.Name="群組"
                       ToolTip="選填：首頁依群組分區顯示，群組可收合。打新名稱就建立新群組，留白則不分組"/>
+            <!-- 顏色標籤：磚上緣與分頁標題的色條 -->
+            <TextBlock Grid.Row="5" Text="顏色標籤" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="ColorBox" Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" AutomationProperties.Name="顏色標籤"
+                      ToolTip="選填：磚上緣與分頁標題會顯示色條，例如正式機設紅色，避免打錯台">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="12" Height="12" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{Binding Brush}"
+                                     Stroke="{DynamicResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="{Binding Stroke}"/>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
         </Grid>
 
         <TextBlock x:Name="ErrorText" Foreground="#E24B4A" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>

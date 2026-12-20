@@ -83,6 +83,27 @@ public sealed class ServerProfile : CardItem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleX { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleY { get; set; }
 
+    /// <summary>顏色標籤（空白 = 無）：磚上方與分頁標題顯示色條，例如正式機設紅色以免打錯台。</summary>
+    public string ColorTag { get; set; } = "";
+
+    /// <summary>可選的顏色標籤：鍵、名稱與顏色。</summary>
+    public static readonly (string Key, string Name, System.Windows.Media.Color Color)[] ColorTags =
+    [
+        ("", "無", System.Windows.Media.Colors.Transparent),
+        ("red", "紅", System.Windows.Media.Color.FromRgb(0xE2, 0x4B, 0x4A)),
+        ("orange", "橙", System.Windows.Media.Color.FromRgb(0xE8, 0x83, 0x3A)),
+        ("yellow", "黃", System.Windows.Media.Color.FromRgb(0xE5, 0xB9, 0x2E)),
+        ("green", "綠", System.Windows.Media.Color.FromRgb(0x3F, 0xA3, 0x4D)),
+        ("blue", "藍", System.Windows.Media.Color.FromRgb(0x37, 0x8A, 0xDD)),
+        ("purple", "紫", System.Windows.Media.Color.FromRgb(0x7F, 0x77, 0xDD)),
+    ];
+
+    /// <summary>顏色標籤的畫刷（沒設定 = null）。</summary>
+    [JsonIgnore] public System.Windows.Media.Brush? ColorBrush =>
+        ColorTag.Length > 0 && Array.FindIndex(ColorTags, c => c.Key == ColorTag) is int i and > 0
+            ? new System.Windows.Media.SolidColorBrush(ColorTags[i].Color) : null;
+    [JsonIgnore] public bool HasColor => ColorBrush != null;
+
     /// <summary>終端機配色的名稱、鍵與底色（底色給分頁標題等跟終端機同色的地方用）。</summary>
     public static readonly (string Key, string Name, System.Windows.Media.Color Back)[] TerminalThemes =
     [

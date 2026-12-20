@@ -9,6 +9,7 @@ public partial class ServerDialog : Window
     public bool Deleted { get; private set; }
 
     public sealed record TunnelChoice(Guid? Id, string Label); // 需為 public，WPF 繫結才讀得到 Label
+    public sealed record ColorChoice(string Key, string Name, System.Windows.Media.Brush Brush, double Stroke);
 
     public ServerDialog(ServerProfile? existing, IEnumerable<TunnelProfile> tunnels, IEnumerable<string> groups)
     {
@@ -40,6 +41,10 @@ public partial class ServerDialog : Window
         ApplyAdvanced();
         GroupBox.ItemsSource = groups.ToList();
         GroupBox.Text = Profile.Group;
+        var colors = ServerProfile.ColorTags
+            .Select(c => new ColorChoice(c.Key, c.Name, new System.Windows.Media.SolidColorBrush(c.Color), c.Key.Length == 0 ? 1 : 0)).ToList();
+        ColorBox.ItemsSource = colors;
+        ColorBox.SelectedItem = colors.FirstOrDefault(c => c.Key == Profile.ColorTag) ?? colors[0];
         ForwardBox.Text = Profile.Forwards;
         StartupBox.Text = Profile.StartupCommand;
         ThemeBox.ItemsSource = ServerProfile.TerminalThemes.Select(t => t.Name).ToList();
@@ -89,6 +94,7 @@ public partial class ServerDialog : Window
         Profile.TunnelId = tunnelId;
         Profile.VmName = VmBox.Text.Trim();
         Profile.Group = GroupBox.Text.Trim();
+        Profile.ColorTag = (ColorBox.SelectedItem as ColorChoice)?.Key ?? "";
         Profile.MacAddress = mac.Length > 0 ? WakeOnLan.Format(WakeOnLan.ParseMac(mac)!) : "";
         Profile.Forwards = forwards;
         Profile.StartupCommand = SelectedKind == ServerKind.Ssh ? StartupBox.Text.Trim() : "";

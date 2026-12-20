@@ -356,7 +356,57 @@ public partial class SshView : UserControl, ISessionView
         }
         if (text.Length > 0 && Web.CoreWebView2 != null)
             Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "output", data = text }));
+        if (text.Length > 0 && _log != null)
+        {
+            try { _log.Write(LogText(text)); }
+            catch (IOException) { StopLog(); Toast("記錄檔寫入失敗，已停止記錄"); }
+        }
     }
+
+    // ── 工作階段記錄：把終端機輸出存成文字檔 ─────────────
+
+    StreamWriter? _log;
+    /// <summary>正在記錄時的檔案路徑（null = 沒有記錄）。</summary>
+    public string? LogPath { get; private set; }
+
+    /// <summary>開始記錄到「文件\Remote Hub 記錄\名稱_日期時間.txt」，回傳檔案路徑；失敗回傳 null。</summary>
+    public string? StartLog()
+    {
+        if (_log != null) return LogPath;
+        try
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Remote Hub 記錄");
+            Directory.CreateDirectory(dir);
+            string name = string.Concat(Profile.DisplayName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+            string path = Path.Combine(dir, $"{name}_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+            _log = new StreamWriter(path, append: false, new UTF8Encoding(true)) { AutoFlush = true };
+            _log.WriteLine($"# {Profile.Address}  {DateTime.Now:yyyy/MM/dd HH:mm:ss} 開始記錄");
+            LogPath = path;
+            return path;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public void StopLog()
+    {
+        if (_log == null) return;
+        try { _log.WriteLine(); _log.WriteLine($"# {DateTime.Now:yyyy/MM/dd HH:mm:ss} 停止記錄"); _log.Dispose(); }
+        catch (IOException) { }
+        _log = null;
+        LogPath = null;
+    }
+
+    /// <summary>去掉顏色、游標移動等控制碼；單獨的 \r（進度列覆寫）只留最後一次的內容，記事本打開才好讀。</summary>
+    static string LogText(string s)
+    {
+        s = AnsiPattern().Replace(s, "");
+        return LoneCrPattern().Replace(s, "");
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\x1B\[[0-?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[()][0-9A-Za-z]|\x1B[=>78DEHMNOZc]|[\x00-\x08\x0B\x0C\x0E-\x1A\x1C-\x1F\x7F]")]
+    private static partial System.Text.RegularExpressions.Regex AnsiPattern();
+    [System.Text.RegularExpressions.GeneratedRegex(@"[^\r\n]*\r(?!\n)")]
+    private static partial System.Text.RegularExpressions.Regex LoneCrPattern();
 
     void UpdateDetail()
     {
@@ -378,6 +428,7 @@ public partial class SshView : UserControl, ISessionView
 
     void Cleanup()
     {
+        StopLog();
         try { _shell?.Dispose(); } catch (Exception) { }
         _shell = null;
         try { _ssh?.Dispose(); } catch (Exception) { }
