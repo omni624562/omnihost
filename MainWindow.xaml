@@ -113,6 +113,8 @@
                       AutomationProperties.Name="{Binding DisplayName, StringFormat=喚醒 {0}}"/>
             <MenuItem Header="編輯" Click="ServerEdit_Click"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat=編輯 {0}}"/>
+            <MenuItem Header="複製一份…" Click="ServerDuplicate_Click"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat=複製 {0}}"/>
         </ContextMenu>
 
         <!-- 伺服器磚 -->
@@ -401,9 +403,14 @@
                             <Separator/>
                             <MenuItem Header="匯出伺服器清單…" Click="ExportServers_Click"/>
                             <MenuItem Header="匯入伺服器清單或 .rdp 檔…" Click="ImportServers_Click"/>
+                            <Separator/>
+                            <MenuItem Header="管理已信任的主機金鑰…" Click="KnownHosts_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
+                <!-- 送出 Ctrl+Alt+Del 到遠端（VNC、RDP）；本機按這組鍵會被 Windows 攔下來 -->
+                <Button x:Name="CadButton" Style="{StaticResource TitleIconButton}" Content="&#xE765;" Visibility="Collapsed"
+                        ToolTip="送出 Ctrl+Alt+Del" AutomationProperties.Name="送出 Ctrl+Alt+Del" Click="CadButton_Click"/>
                 <Button x:Name="ScreenshotButton" Style="{StaticResource TitleIconButton}" Content="&#xE722;" Visibility="Collapsed"
                         ToolTip="截圖" AutomationProperties.Name="截圖" Click="ScreenshotButton_Click"/>
             </StackPanel>

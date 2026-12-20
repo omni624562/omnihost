@@ -270,6 +270,16 @@ public partial class VncView : UserControl, ISessionView
         _pressed.Clear();
     }
 
+    /// <summary>送出 Ctrl+Alt+Del（本機按這組鍵會被 Windows 攔下來）：依序按下 Control、Alt、Delete 再放開。</summary>
+    public void SendCtrlAltDel()
+    {
+        if (_client == null) return;
+        uint[] keys = [0xFFE3, 0xFFE9, 0xFFFF]; // Control_L、Alt_L、Delete
+        foreach (var k in keys) _client.SendKey(k, true);
+        foreach (var k in keys.Reverse()) _client.SendKey(k, false);
+        FocusScreen();
+    }
+
     /// <summary>主視窗把按鍵交給目前分頁；只有畫面有焦點時才轉送，轉送後標記為已處理。</summary>
     public void HandleKey(KeyEventArgs e, bool down)
     {

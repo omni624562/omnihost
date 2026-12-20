@@ -45,6 +45,62 @@ public partial class RdpView : UserControl, ISessionView
     }
     static readonly Guid NonScriptable5Iid = new("4F6996D5-D7B1-412C-B0FF-063718566907");
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int PutBool(IntPtr self, short value);
+    /// <summary>
+    /// 送出 Ctrl+Alt+Del 到遠端。本機按 Ctrl+Alt+Del 會被 Windows 攔下來，遠端桌面元件的做法是
+    /// 把 Ctrl+Alt+End 轉成 Ctrl+Alt+Del 送給遠端；這裡就把鍵盤焦點交給元件裡接收鍵盤的視窗
+    /// （IHWindowClass），再模擬按下 Ctrl+Alt+End，跟使用者自己按的效果一樣。
+    /// 主視窗不在最前面、或焦點沒交過去時就不送，免得按鍵跑到別的程式。
+    /// </summary>
+    public async void SendCtrlAltDel()
+    {
+        if (State != SessionState.Connected || _ax == null) return;
+        await Task.Delay(100); // 等選單關好、WPF 把焦點還回主視窗後再接手
+        if (State != SessionState.Connected || _ax == null) return;
+        IntPtr ih = FindChildWindow(_ax.Handle, "IHWindowClass");
+        if (ih == IntPtr.Zero) return;
+        SetFocus(ih);
+        if (GetFocus() != ih || GetAncestor(ih, 2 /* GA_ROOT */) != GetForegroundWindow()) return;
+        Input[] keys =
+        [
+            Key(0x11, 0x1D, false, false), Key(0x12, 0x38, false, false), Key(0x23, 0x4F, true, false), // 按下 Ctrl、Alt、End
+            Key(0x23, 0x4F, true, true), Key(0x12, 0x38, false, true), Key(0x11, 0x1D, false, true),    // 放開 End、Alt、Ctrl
+        ];
+        SendInput(keys.Length, keys, Marshal.SizeOf<Input>());
+    }
+
+    static Input Key(ushort vk, ushort scan, bool extended, bool up) => new()
+    {
+        Type = 1, // INPUT_KEYBOARD
+        U = new InputUnion { Ki = new KeybdInput { Vk = vk, Scan = scan, Flags = (extended ? 1u : 0) | (up ? 2u : 0) } }, // EXTENDEDKEY、KEYUP
+    };
+
+    static IntPtr FindChildWindow(IntPtr parent, string className)
+    {
+        IntPtr found = IntPtr.Zero;
+        var name = new System.Text.StringBuilder(64);
+        EnumChildWindows(parent, (h, _) =>
+        {
+            name.Clear();
+            GetClassName(h, name, name.Capacity);
+            if (name.ToString() != className) return true;
+            found = h;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct Input { public uint Type; public InputUnion U; }
+    [StructLayout(LayoutKind.Explicit)] struct InputUnion { [FieldOffset(0)] public MouseInput Mi; [FieldOffset(0)] public KeybdInput Ki; }
+    [StructLayout(LayoutKind.Sequential)] struct MouseInput { public int Dx, Dy; public uint Data, Flags, Time; public IntPtr Extra; } // 只為了讓結構大小正確
+    [StructLayout(LayoutKind.Sequential)] struct KeybdInput { public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; }
+    delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern uint SendInput(int count, Input[] inputs, int size);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc proc, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
+    [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr GetFocus();
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, int flags);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
 
     // 中斷原因：0x807 = 登入失敗（帳號或密碼錯誤）、0xA07 = 帳號不存在
     const int ReasonLogonFailed = 0x807, ReasonNoSuchUser = 0xA07;

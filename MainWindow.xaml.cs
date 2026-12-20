@@ -579,6 +579,7 @@ public partial class MainWindow : Window
         IdleStatus.Visibility = v == null ? Visibility.Visible : Visibility.Collapsed;
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotButton.Visibility = v is VncView or RdpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        CadButton.Visibility = ScreenshotButton.Visibility;
         SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
         BroadcastButton.Visibility = SnippetButton.Visibility;
         LogButton.Visibility = v is SshView { State: SessionState.Connected } or SshView { LogPath: not null } ? Visibility.Visible : Visibility.Collapsed;
@@ -613,6 +614,14 @@ public partial class MainWindow : Window
     }
 
     void DisconnectButton_Click(object sender, RoutedEventArgs e) => CloseTab(_active);
+
+    void CadButton_Click(object sender, RoutedEventArgs e) => SendCtrlAltDel();
+
+    void SendCtrlAltDel()
+    {
+        if (_active.View is RdpView rdp) rdp.SendCtrlAltDel();
+        else if (_active.View is VncView vnc) vnc.SendCtrlAltDel();
+    }
 
     // ── SSH 分割窗格 ─────────────────────────────────────
 
@@ -1506,6 +1515,27 @@ public partial class MainWindow : Window
         if (_tabs.Any(t => t.View is SshView v && v.Profile == p)) SelectTab(_active);
     }
 
+    /// <summary>
+    /// 複製一份伺服器：設定全部照抄（新的識別碼、名稱加「（複本）」、沒有連線紀錄），放在原本那台後面，
+    /// 接著打開編輯視窗改帳號或 Port 等；按取消就不加入。
+    /// </summary>
+    void ServerDuplicate_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not ServerProfile p) return;
+        var copy = System.Text.Json.JsonSerializer.Deserialize<ServerProfile>(System.Text.Json.JsonSerializer.Serialize(p))!;
+        copy.Id = Guid.NewGuid();
+        copy.Name = p.DisplayName + "（複本）";
+        copy.LastConnected = null;
+        copy.HandleX = copy.HandleY = null;
+        var dlg = new ServerDialog(copy, _tunnels, Groups(_servers).Select(g => g.Key)) { Owner = this, Title = "複製伺服器" };
+        dlg.DeleteButton.Visibility = Visibility.Collapsed; // 還沒加入清單，不需要刪除
+        if (dlg.ShowDialog() != true) return;
+        _servers.Insert(_servers.IndexOf(p) + 1, copy);
+        ServerStore.Save(_servers);
+        RefreshServers();
+        _ = CheckOnlineAsync();
+    }
+
     /// <summary>分頁的類型圖示與顏色：與首頁磚相同；SFTP 檔案分頁用資料夾圖示。</summary>
     static (string glyph, string brushKey) TabKind(ServerProfile p, bool files) => p.Kind switch
     {
@@ -2109,18 +2139,20 @@ public partial class MainWindow : Window
     void HandleButton_Click(object sender, RoutedEventArgs e) => OpenHandleMenu();
 
     /// <summary>
-    /// 圓鈕的功能選單：分頁切換、新增連線、截圖、設定、顯示標題列、中斷，最底下一排最小化與還原。
+    /// 圓鈕的功能選單：分頁切換、新增連線、截圖、設定、顯示標題列、中斷，最底下是最小化。
     /// 選單跟著圓鈕出現，靠近螢幕邊緣時會自動往上或往左開。
     /// </summary>
     void OpenHandleMenu()
     {
         var menu = new ContextMenu
         {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
+            // 14px 與 Windows 11 選單相同；系統的 12px 對中文太小，筆畫擠在一起看起來糊
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
             PlacementTarget = HandleButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        // 選單是半透明的獨立小視窗，不能用 ClearType；改用 Display 排版讓字對齊像素，才不會糊（子選單也會沿用）
+        // Display 排版讓字對齊像素（子選單也會沿用）；主選單另外改成不透明視窗，才能用 ClearType
         TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
+        UseOpaqueMenuWindow(menu);
         var iconFont = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         MenuItem Item(string glyph, string header, Action? click, ItemsControl? parent = null)
         {
@@ -2171,6 +2203,7 @@ public partial class MainWindow : Window
         // 截圖：複製、存檔收進子選單
         if (v is VncView or RdpView && v.State == SessionState.Connected)
         {
+            Item("\uE765", "送出 Ctrl+Alt+Del", () => Dispatcher.BeginInvoke(SendCtrlAltDel)); // 選單關好、焦點回到遠端再送
             var shot = Item("\uE722", "截圖", null);
             Item("", "複製到剪貼簿", () => _ = TakeScreenshotAsync(save: false), shot);
             Item("", "存成圖檔…", () => _ = TakeScreenshotAsync(save: true), shot);
@@ -2199,36 +2232,36 @@ public partial class MainWindow : Window
             stop.SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
         }
 
-        // 最底下一排：最小化、還原視窗大小（用自訂外觀，整排不會有滑過的底色）
+        // 最小化：用一般選單項目（自訂的整排按鈕點了收不到）；等選單關好再縮小視窗
         menu.Items.Add(new Separator());
-        var windowRow = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(4, 0, 4, 0) };
-        // 用 Border 而不是 Button：Button 按下時會搶走滑鼠擷取，選單因此先關掉，點擊就沒作用
-        void WindowButton(string glyph, string text, Action click)
-        {
-            var content = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            content.Children.Add(new TextBlock { Text = glyph, FontFamily = iconFont, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
-                                                 Margin = new Thickness(0, 0, 6, 0) });
-            content.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
-            var b = new Border { Child = content, Background = Brushes.Transparent, CornerRadius = new CornerRadius(4),
-                                 Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(2, 0, 2, 0) };
-            AutomationProperties.SetName(b, text);
-            b.MouseEnter += (_, _) => b.SetResourceReference(Border.BackgroundProperty, "SubtleFillColorSecondaryBrush");
-            b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-            b.PreviewMouseLeftButtonDown += (_, e) => e.Handled = true; // 不讓外層選單項目處理
-            b.PreviewMouseLeftButtonUp += (_, e) =>
-            {
-                e.Handled = true;
-                menu.IsOpen = false;
-                Dispatcher.BeginInvoke(click); // 選單關好再動視窗
-            };
-            windowRow.Children.Add(b);
-        }
-        WindowButton("\uE921", "最小化", () => SystemCommands.MinimizeWindow(this));
-        WindowButton("\uE923", "還原", () => SystemCommands.RestoreWindow(this));
-        var plain = new ControlTemplate(typeof(MenuItem)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
-        plain.VisualTree.SetValue(ContentPresenter.ContentSourceProperty, "Header");
-        menu.Items.Add(new MenuItem { Header = windowRow, Template = plain, Focusable = false, StaysOpenOnClick = true });
+        Item("\uE921", "最小化", () => Dispatcher.BeginInvoke(() => SystemCommands.MinimizeWindow(this)));
         menu.IsOpen = true;
+    }
+
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    /// <summary>
+    /// 選單預設是半透明的獨立小視窗，Windows 不讓它用 ClearType，字看起來偏糊。
+    /// 開啟前先建立選單內部的 Popup 並改成不透明，再請 Windows 幫視窗畫圓角。
+    /// 子選單不改：它的外框預留了陰影邊距，改成不透明會多一圈黑框。
+    /// </summary>
+    static void UseOpaqueMenuWindow(ContextMenu menu)
+    {
+        const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var hookup = typeof(ContextMenu).GetMethod("HookupParentPopup", Flags);
+        var field = typeof(ContextMenu).GetField("_parentPopup", Flags);
+        if (hookup == null || field == null) return; // 找不到就維持原樣
+        if (field.GetValue(menu) == null) hookup.Invoke(menu, null);
+        if (field.GetValue(menu) is not System.Windows.Controls.Primitives.Popup popup) return;
+        popup.AllowsTransparency = false;
+        popup.Opened += (_, _) =>
+        {
+            if (popup.Child != null && PresentationSource.FromVisual(popup.Child) is HwndSource src)
+            {
+                int round = 2; // DWMWA_WINDOW_CORNER_PREFERENCE（33）= DWMWCP_ROUND
+                DwmSetWindowAttribute(src.Handle, 33, ref round, sizeof(int));
+            }
+        };
     }
 
     void OpenTitleBar()
@@ -2286,6 +2319,9 @@ public partial class MainWindow : Window
         foreach (var v in Views) v.ScheduleResize();
     }
 
+    void KnownHosts_Click(object sender, RoutedEventArgs e) =>
+        new KnownHostsDialog(KnownHostsPath, _servers, _tunnels) { Owner = this }.ShowDialog();
+
     /// <summary>
     /// 第一次連線詢問是否信任憑證（或 SSH 主機金鑰）並記錄指紋；之後指紋不同就拒絕（同 SSH known_hosts）。
     /// key 是 known_hosts 裡的鍵，label 是顯示給使用者看的名稱。
@@ -2300,11 +2336,20 @@ public partial class MainWindow : Window
         if (known != null)
         {
             if (known[1] == fp) return true;
-            Dispatcher.Invoke(() => MessageBox.Show(this,
-                $"{label} 的{what}指紋和上次記錄的不同，已拒絕連線。\n\n記錄：{known[1]}\n目前：{fp}\n\n" +
-                $"如果確定對方換過{what}，請刪除 {KnownHostsPath} 裡「{key}」那一行。",
-                $"{what}不符", MessageBoxButton.OK, MessageBoxImage.Warning));
-            return false;
+            // 指紋變了：重灌或換過金鑰時是正常的，讓使用者選擇改信任新的；預設「否」，避免不小心信任冒充的主機
+            bool replace = Dispatcher.Invoke(() => MessageBox.Show(this,
+                $"{label} 的{what}指紋和上次記錄的不同，已暫停連線。\n\n記錄：{known[1]}\n目前：{fp}\n\n" +
+                $"如果對方重灌過系統或更換過{what}，指紋改變是正常的，可以選「是」改為信任新的指紋並繼續連線。\n" +
+                "不確定原因請選「否」：也可能是有人冒充這台主機。",
+                $"{what}不符", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
+            if (!replace) return false;
+            try
+            {
+                File.WriteAllLines(KnownHostsPath, File.ReadAllLines(KnownHostsPath)
+                    .Select(l => l.Split(' ', 2) is [var k, _] && k == key ? $"{key} {fp}" : l));
+            }
+            catch (IOException) { }
+            return true;
         }
 
         bool trust = Dispatcher.Invoke(() => MessageBox.Show(this,
