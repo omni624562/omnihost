@@ -85,12 +85,11 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                 <CheckBox x:Name="RdpClipboardBox" Content="剪貼簿共用" Margin="0,0,16,0"/>
                 <CheckBox x:Name="RdpFollowBox" Grid.Column="1" Content="解析度跟隨分頁"/>
                 <CheckBox x:Name="RdpAudioBox" Grid.Row="1" Content="遠端音效在本機播放" Margin="0,0,16,0"/>
                 <CheckBox x:Name="RdpDrivesBox" Grid.Row="1" Grid.Column="1" Content="分享本機磁碟" ToolTip="遠端可存取這台電腦的磁碟"/>
-                <CheckBox x:Name="RdpMultimonBox" Grid.Row="2" Grid.ColumnSpan="2" Content="全螢幕時使用所有螢幕" ToolTip="Ctrl+Alt+Enter 進出全螢幕"/>
             </Grid>
             <!-- SSH：驗證方式 -->
             <TextBlock x:Name="SshLabel" Text="驗證" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,6,12,8" Visibility="Collapsed"/>

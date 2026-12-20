@@ -43,25 +43,6 @@ public partial class RdpView : UserControl, ISessionView
         }
         finally { Marshal.Release(unk); }
     }
-    /// <summary>
-    /// 全螢幕時使用所有螢幕：IMsRdpClientNonScriptable5.put_UseMultimon（vtable 第 53 格，取自 mstscax.dll 型別庫）。
-    /// 要在連線前設定。
-    /// </summary>
-    static void EnableMultimon(object ocx)
-    {
-        IntPtr unk = Marshal.GetIUnknownForObject(ocx);
-        try
-        {
-            Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unk, in NonScriptable5Iid, out IntPtr p));
-            try
-            {
-                var put = Marshal.GetDelegateForFunctionPointer<PutBool>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(p), 53 * IntPtr.Size));
-                Marshal.ThrowExceptionForHR(put(p, -1)); // VARIANT_TRUE
-            }
-            finally { Marshal.Release(p); }
-        }
-        finally { Marshal.Release(unk); }
-    }
     static readonly Guid NonScriptable5Iid = new("4F6996D5-D7B1-412C-B0FF-063718566907");
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int PutBool(IntPtr self, short value);
 
@@ -73,10 +54,7 @@ public partial class RdpView : UserControl, ISessionView
 
     // IMsTscAxEvents（來源介面）與用到的事件 DispId，取自 mstscax.dll 型別庫
     static readonly Guid EventsIid = new("336D5562-EFA8-482E-8CB3-C5C0FC7A7DB6");
-    const int DispLoginComplete = 3, DispDisconnected = 4, DispEnterFullScreenMode = 5, DispLeaveFullScreenMode = 6,
-              DispFatalError = 10, DispRemoteDesktopSizeChange = 12, DispRequestContainerMinimize = 14;
-
-    bool _inFullScreen; // 元件目前是否在原生全螢幕
+    const int DispLoginComplete = 3, DispDisconnected = 4, DispFatalError = 10, DispRemoteDesktopSizeChange = 12;
 
     public ServerProfile Profile { get; }
     public TunnelProfile? Tunnel { get; }
@@ -137,7 +115,6 @@ public partial class RdpView : UserControl, ISessionView
             rdp.UserName = user;
             ((IMsTscNonScriptable)ocx).PutClearTextPassword(password);
             DisallowCredentialPrompt(ocx);
-            if (Profile.RdpMultimon) EnableMultimon(ocx);
 
             var (w, h) = TargetSize();
             rdp.DesktopWidth = w;
@@ -152,9 +129,7 @@ public partial class RdpView : UserControl, ISessionView
             adv.RedirectDrives = Profile.RdpDrives;
             adv.EnableAutoReconnect = true;
             adv.SmartSizing = !Profile.RdpFollowSize; // 不跟隨時改為縮放顯示
-            adv.ContainerHandledFullScreen = 0;      // 全螢幕交給元件（Windows 原生全螢幕）
-            adv.DisplayConnectionBar = false;        // 不顯示連線列，用 Ctrl+Alt+Enter 進出全螢幕
-            adv.HotKeyFullScreen = 0x0D;             // 全螢幕快速鍵改為 Ctrl+Alt+Enter（預設的 Break 鍵很多筆電沒有）
+            adv.ContainerHandledFullScreen = 1;      // 全螢幕由容器處理，本程式不處理 → 快速鍵按了也不會進入全螢幕
             rdp.SecuredSettings3.AudioRedirectionMode = Profile.RdpAudio ? 0 : 2; // 0 = 本機播放，2 = 不播放
 
             ShortDetail = Tunnel == null ? "連線中…" : $"經由 {Tunnel.DisplayName} 連線中…";
@@ -199,12 +174,6 @@ public partial class RdpView : UserControl, ISessionView
         ComEventsHelper.Combine(ocx, EventsIid, DispDisconnected, new Action<int>(OnDisconnected));
         ComEventsHelper.Combine(ocx, EventsIid, DispFatalError, new Action<int>(code => _ended?.TrySetResult($"遠端桌面元件發生錯誤（代碼 {code}）")));
         ComEventsHelper.Combine(ocx, EventsIid, DispRemoteDesktopSizeChange, new Action<int, int>((w, h) => { _remoteW = w; _remoteH = h; UpdateDetail(); }));
-        // 原生連線列的「最小化」：把整個程式最小化
-        ComEventsHelper.Combine(ocx, EventsIid, DispRequestContainerMinimize,
-            new Action(() => { if (Window.GetWindow(this) is { } w) w.WindowState = WindowState.Minimized; }));
-        // 進出全螢幕時，遠端解析度跟著改成整個螢幕／分頁大小，避免上下（或左右）黑邊
-        ComEventsHelper.Combine(ocx, EventsIid, DispEnterFullScreenMode, new Action(() => { _inFullScreen = true; ScheduleResize(); }));
-        ComEventsHelper.Combine(ocx, EventsIid, DispLeaveFullScreenMode, new Action(() => { _inFullScreen = false; ScheduleResize(); }));
     }
 
     void OnLoginComplete()
@@ -314,13 +283,6 @@ public partial class RdpView : UserControl, ISessionView
 
     public void FocusScreen() => _ax?.Focus();
 
-    /// <summary>進入 Windows 原生的遠端桌面全螢幕（沒有連線列，按 Ctrl+Alt+Enter 回到分頁）。</summary>
-    public void EnterFullScreen()
-    {
-        if (State != SessionState.Connected || _ax?.Ocx is not { } ocx) return;
-        try { ((dynamic)ocx).FullScreen = true; }
-        catch (COMException) { }
-    }
     /// <summary>
     /// 截圖：從螢幕擷取 RDP 元件所在的範圍（元件是 Win32 子視窗，WPF 無法直接繪製它）。
     /// 呼叫前主視窗要先收起蓋在上面的浮出標題列等。
@@ -367,20 +329,11 @@ public partial class RdpView : UserControl, ISessionView
         return (Math.Clamp(w, 640, 8192), Math.Clamp(h, 480, 8192));
     }
 
-    /// <summary>全螢幕時的目標大小：程式所在螢幕的實際像素（寬度取偶數）。</summary>
-    (int w, int h) ScreenSize()
-    {
-        var hwnd = Window.GetWindow(this) is { } win ? new System.Windows.Interop.WindowInteropHelper(win).Handle : IntPtr.Zero;
-        var b = System.Windows.Forms.Screen.FromHandle(hwnd).Bounds;
-        return (Math.Clamp(b.Width & ~1, 640, 8192), Math.Clamp(b.Height, 480, 8192));
-    }
-
     void ApplySizeToRemote()
     {
         if (State != SessionState.Connected || !Profile.RdpFollowSize || !FollowWindowSize() || !IsVisible) return;
-        if (_inFullScreen && Profile.RdpMultimon) return; // 多螢幕全螢幕：螢幕配置由元件處理
         if (Window.GetWindow(this)?.WindowState == WindowState.Minimized || _ax?.Ocx is not { } ocx) return;
-        var (w, h) = _inFullScreen ? ScreenSize() : TargetSize();
+        var (w, h) = TargetSize();
         if (w == _requestedW && h == _requestedH) return;
         try
         {

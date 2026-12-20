@@ -35,8 +35,6 @@ public sealed class ServerProfile : CardItem
     public bool RdpFollowSize { get; set; } = true;
     public bool RdpAudio { get; set; } = true;
     public bool RdpDrives { get; set; } = true;
-    /// <summary>RDP 全螢幕時使用這台電腦的所有螢幕。</summary>
-    public bool RdpMultimon { get; set; }
 
     // SSH 選項：有金鑰檔就用金鑰登入，否則用密碼
     public string SshKeyFile { get; set; } = "";

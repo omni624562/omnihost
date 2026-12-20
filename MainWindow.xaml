@@ -353,7 +353,7 @@
                 <Button Style="{StaticResource TitleIconButton}" Content="&#xE710;" FontSize="12" Margin="2,0,0,0"
                         ToolTip="回首頁開新連線" AutomationProperties.Name="新連線" Click="NewTab_Click"/>
             </StackPanel>
-            <!-- 右側：首頁顯示狀態；連線分頁顯示細節、中斷、全螢幕。設定選單都在 -->
+            <!-- 右側：首頁顯示狀態；連線分頁顯示細節、中斷、截圖。設定選單都在 -->
             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
                 <StackPanel x:Name="IdleStatus" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="Gray" Margin="10,0,6,0" VerticalAlignment="Center"/>
@@ -388,8 +388,6 @@
                 </Button>
                 <Button x:Name="ScreenshotButton" Style="{StaticResource TitleIconButton}" Content="&#xE722;" Visibility="Collapsed"
                         ToolTip="截圖" AutomationProperties.Name="截圖" Click="ScreenshotButton_Click"/>
-                <Button x:Name="FullScreenButton" Style="{StaticResource TitleIconButton}" Content="&#xE740;" Visibility="Collapsed"
-                        ToolTip="全螢幕 (F11)" AutomationProperties.Name="全螢幕 (F11)" Click="ToggleFullScreen_Click"/>
             </StackPanel>
             <StackPanel Grid.Column="4" Orientation="Horizontal">
                 <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="最小化"
@@ -489,7 +487,7 @@
                             Style="{DynamicResource AccentButtonStyle}" Click="Unlock_Click"/>
                 </StackPanel>
             </Grid>
-            <!-- 連線分頁最大化時標題列移到這裡，點浮動小按鈕才浮出（同全螢幕列，用 Popup 才能蓋在 RDP 上面） -->
+            <!-- 連線分頁最大化時標題列移到這裡，點浮動小按鈕才浮出（用 Popup 才能蓋在 RDP 上面） -->
             <Popup x:Name="TitleBarPopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
                    StaysOpen="True"/>
             <!-- 標題列收起時的浮動小按鈕：點一下展開標題列，可拖到不礙事的位置 -->
@@ -523,18 +521,6 @@
                         </ControlTemplate>
                     </Button.Template>
                 </Button>
-            </Popup>
-            <!-- 全螢幕時，點浮動圓鈕才浮出。用 Popup（獨立小視窗）才能浮在遠端畫面上面 -->
-            <Popup x:Name="FullScreenBar" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
-                   AllowsTransparency="True" StaysOpen="True">
-                <Border x:Name="FullScreenBarContent" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
-                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,1,1"
-                        CornerRadius="0,0,8,8" Padding="10,6">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="結束全螢幕" Click="ToggleFullScreen_Click"/>
-                        <Button Content="中斷連線" Margin="8,0,0,0" Click="FullScreenDisconnect_Click"/>
-                    </StackPanel>
-                </Border>
             </Popup>
         </Grid>
     </DockPanel>

@@ -18,9 +18,6 @@ public partial class MainWindow : Window
 
     string? _lastRemoteClipboard; // 最近一次從 Pi 收到的剪貼簿，用來避免回送造成迴圈
 
-    bool _fullScreen;
-    WindowState _stateBeforeFullScreen;
-
     readonly List<ServerProfile> _servers;
     readonly List<TunnelProfile> _tunnels;
     readonly TunnelManager _tunnelManager;
@@ -92,10 +89,7 @@ public partial class MainWindow : Window
 
         _edgeTimer.Tick += EdgeTimer_Tick;
         // 標題列收起時的小按鈕是獨立的 Popup 視窗，切到其他程式時要藏起來，才不會浮在別的程式上面
-        Activated += (_, _) =>
-        {
-            if ((_titleHidden && !TitleBarPopup.IsOpen) || (_fullScreen && !FullScreenBar.IsOpen)) ShowHandle(true);
-        };
+        Activated += (_, _) => { if (_titleHidden && !TitleBarPopup.IsOpen) ShowHandle(true); };
         Deactivated += (_, _) => ShowHandle(false);
         ContentHost.SizeChanged += (_, _) => { if (HandlePopup.IsOpen) PlaceHandle(); };
         ServerList.ItemsSource = _serverCards;
@@ -199,11 +193,11 @@ public partial class MainWindow : Window
         catch (IOException) { }
     }
 
-    /// <summary>視窗位置大小存成「左,上,寬,高,是否最大化」；全螢幕時存進入全螢幕前的狀態。</summary>
+    /// <summary>視窗位置大小存成「左,上,寬,高,是否最大化」。</summary>
     string SavePlacement()
     {
-        var r = WindowState == WindowState.Normal && !_fullScreen ? new Rect(Left, Top, Width, Height) : RestoreBounds;
-        bool max = _fullScreen ? _stateBeforeFullScreen == WindowState.Maximized : WindowState == WindowState.Maximized;
+        var r = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+        bool max = WindowState == WindowState.Maximized;
         var c = System.Globalization.CultureInfo.InvariantCulture;
         return string.Join(",", ((double[])[r.Left, r.Top, r.Width, r.Height]).Select(v => Math.Round(v).ToString(c))) + (max ? ",1" : ",0");
     }
@@ -300,7 +294,7 @@ public partial class MainWindow : Window
 
         _tabs.Add(tab);
         TabStrip.Children.Add(header);
-        if (content.Parent == null) ContentHost.Children.Insert(ContentHost.Children.Count - 1, content); // 放在全螢幕列底下
+        if (content.Parent == null) ContentHost.Children.Add(content);
         return tab;
     }
 
@@ -381,7 +375,7 @@ public partial class MainWindow : Window
         if (dark && merged.Count == 0) merged.Add(DarkTitleBrushes);
         else if (!dark) merged.Clear();
         UpdateTitleAutoHide();
-        if ((_titleHidden || _fullScreen) && HandlePopup.IsOpen) PlaceHandle(); // 遠端分頁之間切換：圓鈕移到這台伺服器記住的位置
+        if (_titleHidden && HandlePopup.IsOpen) PlaceHandle(); // 遠端分頁之間切換：圓鈕移到這台伺服器記住的位置
         UpdateResizeEdge();
         UpdateToolbar();
         tab.View?.FocusScreen();
@@ -420,13 +414,12 @@ public partial class MainWindow : Window
         _ => DotError,
     };
 
-    /// <summary>依目前分頁切換標題列右側：首頁顯示狀態；連線分頁顯示精簡細節、中斷、全螢幕。</summary>
+    /// <summary>依目前分頁切換標題列右側：首頁顯示狀態；連線分頁顯示精簡細節、中斷、截圖。</summary>
     void UpdateToolbar()
     {
         var v = _active.View;
         IdleStatus.Visibility = v == null ? Visibility.Visible : Visibility.Collapsed;
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
-        FullScreenButton.Visibility = v?.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotButton.Visibility = v is VncView or RdpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
         BroadcastButton.Visibility = SnippetButton.Visibility;
@@ -1547,51 +1540,6 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
-    // ── 全螢幕與解析度 ───────────────────────────────────
-
-    void ToggleFullScreen_Click(object sender, RoutedEventArgs e) => ToggleFullScreen();
-
-    void FullScreenDisconnect_Click(object sender, RoutedEventArgs e)
-    {
-        if (_fullScreen) ToggleFullScreen();
-        CloseTab(_active);
-    }
-
-    void ToggleFullScreen()
-    {
-        // RDP 分頁用 Windows 原生的全螢幕（無連線列，Ctrl+Alt+Enter 進出），不走本程式的全螢幕
-        if (!_fullScreen && _active.View is RdpView rdp) { rdp.EnterFullScreen(); return; }
-        _fullScreen = !_fullScreen;
-        var chrome = WindowChrome.GetWindowChrome(this);
-        if (_fullScreen)
-        {
-            _stateBeforeFullScreen = WindowState;
-            TitleBar.Visibility = Visibility.Collapsed;
-            chrome.CaptionHeight = 0;               // 全螢幕時畫面最上方不能被當成拖曳區
-            chrome.ResizeBorderThickness = new Thickness(0);
-            WindowState = WindowState.Normal; // 先還原再最大化，無邊框視窗才會蓋住工作列
-            WindowStyle = WindowStyle.None;
-            ResizeMode = ResizeMode.NoResize;
-            WindowState = WindowState.Maximized;
-            _edgeTimer.Start();
-        }
-        else
-        {
-            _edgeTimer.Stop();
-            FullScreenBar.IsOpen = false;
-            ShowHandle(false);
-            WindowStyle = WindowStyle.SingleBorderWindow;
-            ResizeMode = ResizeMode.CanResize;
-            WindowState = _stateBeforeFullScreen;
-            TitleBar.Visibility = Visibility.Visible;
-            chrome.CaptionHeight = TitleBar.Height;
-            chrome.ResizeBorderThickness = new Thickness(6);
-        }
-        UpdateMaximizedLayout();
-        if (_fullScreen) ShowHandle(IsActive); // 全螢幕同最大化：只留浮動圓鈕，點了才浮出工具列
-        _active.View?.FocusScreen();
-    }
-
     // ── 自訂標題列的視窗控制 ─────────────────────────────
 
     void NewTab_Click(object sender, RoutedEventArgs e) => SelectTab(_home);
@@ -1610,7 +1558,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// 自訂標題列的視窗最大化時，視窗會超出螢幕邊緣一圈（縮放框＋外框），內容要內縮才不會被切掉。
-    /// 全螢幕（無邊框）時不需要。最大化／還原鈕的圖示也在這裡切換。
+    /// 最大化／還原鈕的圖示也在這裡切換。
     /// </summary>
     void UpdateMaximizedLayout()
     {
@@ -1618,7 +1566,7 @@ public partial class MainWindow : Window
         MaximizeButton.Content = max ? "" : "";
         MaximizeButton.ToolTip = max ? "還原" : "最大化";
         AutomationProperties.SetName(MaximizeButton, max ? "還原" : "最大化");
-        if (max && !_fullScreen && PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
+        if (max && PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
         {
             const int SM_CXSIZEFRAME = 32, SM_CXPADDEDBORDER = 92;
             double px = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
@@ -1637,7 +1585,7 @@ public partial class MainWindow : Window
     void UpdateResizeEdge()
     {
         if (_active == null) return;
-        bool edge = WindowState == WindowState.Normal && !_fullScreen && _active.View is RdpView or SshView;
+        bool edge = WindowState == WindowState.Normal && _active.View is RdpView or SshView;
         double b = WindowChrome.GetWindowChrome(this).ResizeBorderThickness.Left;
         foreach (var t in _tabs) t.Content.Margin = edge && t == _active ? new Thickness(b, 0, b, b) : new Thickness(0);
         ContentHost.Background = !edge ? null : _active.View is SshView ssh ? new SolidColorBrush(ssh.TerminalColor) : Brushes.Black;
@@ -1651,7 +1599,7 @@ public partial class MainWindow : Window
     /// </summary>
     void UpdateTitleAutoHide()
     {
-        bool hide = !_fullScreen && WindowState == WindowState.Maximized && _active?.View is VncView or RdpView or SshView;
+        bool hide = WindowState == WindowState.Maximized && _active?.View is VncView or RdpView or SshView;
         if (hide == _titleHidden) return;
         _titleHidden = hide;
         var chrome = WindowChrome.GetWindowChrome(this);
@@ -1672,8 +1620,8 @@ public partial class MainWindow : Window
             TitleBarPopup.Child = null;
             TitleBar.Width = double.NaN;
             Root.Children.Insert(0, TitleBar);
-            chrome.CaptionHeight = _fullScreen ? 0 : TitleBar.Height;
-            if (!_fullScreen) _edgeTimer.Stop();
+            chrome.CaptionHeight = TitleBar.Height;
+            _edgeTimer.Stop();
         }
     }
 
@@ -1720,7 +1668,7 @@ public partial class MainWindow : Window
         const int SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20;
         long style = GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
         if (cover) style &= ~WS_CAPTION;
-        else if (WindowStyle != WindowStyle.None) style |= WS_CAPTION; // 全螢幕（無邊框）本來就沒有
+        else style |= WS_CAPTION;
         SetWindowLongPtr(hwnd, GWL_STYLE, new IntPtr(style));
         const int flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
@@ -1745,38 +1693,10 @@ public partial class MainWindow : Window
         }
     }
 
-    // 全螢幕時定時看游標位置：游標在 RDP 元件上時 WPF 收不到滑鼠事件，只能主動查
+    // 標題列浮出時定時看游標位置：游標在 RDP 元件上時 WPF 收不到滑鼠事件，只能主動查
     readonly System.Windows.Threading.DispatcherTimer _edgeTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
 
-    /// <summary>
-    /// 全螢幕工具列點浮動圓鈕才浮出（不再碰最上緣就浮出，遠端程式也全螢幕時才不會誤觸）：
-    /// 游標移進工具列再離開就收回；浮出後一直沒移進去，3 秒後收回。收回後換回圓鈕。
-    /// </summary>
-    void EdgeTimer_Tick(object? sender, EventArgs e)
-    {
-        if (_titleHidden) { TitleAutoHideTick(); return; }
-        if (!_fullScreen || !FullScreenBar.IsOpen) return;
-        var cursor = System.Windows.Forms.Cursor.Position;
-        var p = PointFromScreen(new Point(cursor.X, cursor.Y));
-        bool over = p.X >= 0 && p.X <= ActualWidth && p.Y >= 0 && p.Y <= FullScreenBarContent.ActualHeight + 40;
-        if (over) _titleEntered = true;
-        if (_titleEntered ? !over : DateTime.Now - _titleOpenedAt > TimeSpan.FromSeconds(3))
-        {
-            FullScreenBar.IsOpen = false;
-            ShowHandle(IsActive);
-        }
-    }
-
-    void OpenFullScreenBar()
-    {
-        ShowHandle(false);
-        FullScreenBarContent.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        FullScreenBar.HorizontalOffset = Math.Max(0, (ContentHost.ActualWidth - FullScreenBarContent.DesiredSize.Width) / 2);
-        FullScreenBar.VerticalOffset = 0;
-        FullScreenBar.IsOpen = true;
-        _titleEntered = false;
-        _titleOpenedAt = DateTime.Now;
-    }
+    void EdgeTimer_Tick(object? sender, EventArgs e) => TitleAutoHideTick();
 
     /// <summary>標題列浮出後：游標移進標題列再離開就收回；點開後一直沒移進去，3 秒後收回（設定選單開著時不收）。</summary>
     void TitleAutoHideTick()
@@ -1828,10 +1748,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>點一下（或用鍵盤、協助工具）展開標題列。</summary>
-    void HandleButton_Click(object sender, RoutedEventArgs e) => OpenFromHandle();
-
-    /// <summary>全螢幕時浮出全螢幕工具列，最大化時浮出標題列。</summary>
-    void OpenFromHandle() { if (_fullScreen) OpenFullScreenBar(); else OpenTitleBar(); }
+    void HandleButton_Click(object sender, RoutedEventArgs e) => OpenTitleBar();
 
     void OpenTitleBar()
     {
@@ -1873,7 +1790,7 @@ public partial class MainWindow : Window
         _handlePressed = false;
         HandleButton.ReleaseMouseCapture();
         e.Handled = true;
-        if (!_handleDragging) { OpenFromHandle(); return; }
+        if (!_handleDragging) { OpenTitleBar(); return; }
         // 拖完存到這個分頁的伺服器，下次連同一台也在這裡
         if (_active?.View?.Profile is { } profile)
         {
@@ -1920,16 +1837,10 @@ public partial class MainWindow : Window
         return trust;
     }
 
-    // ── 鍵盤：F11 本機全螢幕，其餘交給目前分頁 ─────────────
+    // ── 鍵盤：本機快速鍵，其餘交給目前分頁 ─────────────
 
     void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F11) // F11 保留給本機切換全螢幕，不送到 Pi
-        {
-            ToggleFullScreen();
-            e.Handled = true;
-            return;
-        }
         // 首頁與檔案分頁：Ctrl+Tab／Ctrl+Shift+Tab 切換分頁、Ctrl+W 關閉分頁（遠端畫面分頁的按鍵照常送到遠端）
         if ((_active == _home || _active.View is SftpView) && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
@@ -1960,11 +1871,6 @@ public partial class MainWindow : Window
 
     void Window_PreviewKeyUp(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F11)
-        {
-            e.Handled = true;
-            return;
-        }
         (_active.View as VncView)?.HandleKey(e, false);
     }
 }
