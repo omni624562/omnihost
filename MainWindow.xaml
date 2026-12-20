@@ -501,14 +501,19 @@
                         PreviewMouseMove="HandleButton_MouseMove" PreviewMouseLeftButtonUp="HandleButton_MouseUp">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <!-- 不透明深色圓底＋細邊＋淡陰影：亮色、深色的遠端畫面上都看得清楚；外圍留 4px 給陰影 -->
-                            <Border x:Name="Pill" Width="28" Height="28" CornerRadius="14" Background="#202020"
-                                    BorderBrush="#4DFFFFFF" BorderThickness="1" Opacity="0.9">
+                            <!-- 藍色圓底＋細邊＋淡陰影：亮色、深色的遠端畫面上都看得清楚；外圍留 4px 給陰影 -->
+                            <Border x:Name="Pill" Width="28" Height="28" CornerRadius="14" Background="#185FA5"
+                                    BorderBrush="#4DFFFFFF" BorderThickness="1" Opacity="0.9" UseLayoutRounding="True">
                                 <Border.Effect>
                                     <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.45" Color="Black"/>
                                 </Border.Effect>
-                                <Image Source="Assets/AppIcon.ico" Width="18" Height="18"
-                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                                <!-- 四宮格磚（向量，對齊像素）：左上、右下白色，右上、左下淺藍 -->
+                                <Canvas Width="14" Height="14" SnapsToDevicePixels="True">
+                                    <Rectangle Width="6" Height="6" RadiusX="1.3" RadiusY="1.3" Fill="White"/>
+                                    <Rectangle Canvas.Left="8" Width="6" Height="6" RadiusX="1.3" RadiusY="1.3" Fill="#B5D4F4"/>
+                                    <Rectangle Canvas.Top="8" Width="6" Height="6" RadiusX="1.3" RadiusY="1.3" Fill="#B5D4F4"/>
+                                    <Rectangle Canvas.Left="8" Canvas.Top="8" Width="6" Height="6" RadiusX="1.3" RadiusY="1.3" Fill="White"/>
+                                </Canvas>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
