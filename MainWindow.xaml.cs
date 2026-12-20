@@ -2109,7 +2109,7 @@ public partial class MainWindow : Window
     void HandleButton_Click(object sender, RoutedEventArgs e) => OpenHandleMenu();
 
     /// <summary>
-    /// 圓鈕的功能選單：分頁切換、新增連線、截圖、中斷、設定、顯示標題列、視窗控制。
+    /// 圓鈕的功能選單：分頁切換、新增連線、截圖、設定、顯示標題列、中斷，最底下一排最小化與還原。
     /// 選單跟著圓鈕出現，靠近螢幕邊緣時會自動往上或往左開。
     /// </summary>
     void OpenHandleMenu()
@@ -2119,52 +2119,106 @@ public partial class MainWindow : Window
             FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
             PlacementTarget = HandleButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        MenuItem Item(string glyph, string header, Action click)
+        var iconFont = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        MenuItem Item(string glyph, string header, Action? click, ItemsControl? parent = null)
         {
             var item = new MenuItem
             {
                 Header = new TextBlock { Text = header, MaxWidth = 320, TextTrimming = TextTrimming.CharacterEllipsis },
-                Icon = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 },
+                Icon = glyph.Length > 0 ? new TextBlock { Text = glyph, FontFamily = iconFont, FontSize = 14 } : null,
             };
             AutomationProperties.SetName(item, header);
-            item.Click += (_, _) => click();
-            menu.Items.Add(item);
+            if (click != null) item.Click += (_, _) => click();
+            (parent ?? menu).Items.Add(item);
             return item;
         }
 
-        // 分頁：目前的分頁打勾，點一下切換
+        // 分頁：圖示用分頁的類型顏色；目前的分頁左邊藍色短條、淡色底、右邊打勾；有顏色標籤的名稱後面加色點
         foreach (var t in _tabs)
         {
             var tab = t;
-            string glyph = tab == _home ? "\uE80F" : tab.View is SftpView ? "\uE8B7" : tab.View is SshView ? "\uE756" : tab.View is RdpView ? "\uE977" : "\uE7F4";
-            var item = Item(glyph, tab.Title.Text, () => SelectTab(tab));
-            item.IsChecked = tab == _active;
-            item.FontWeight = tab == _active ? FontWeights.SemiBold : FontWeights.Normal;
+            bool on = tab == _active;
+            var title = new TextBlock { Text = tab.Title.Text, MaxWidth = 300, TextTrimming = TextTrimming.CharacterEllipsis,
+                                        VerticalAlignment = VerticalAlignment.Center, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
+            var bar = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(0, 0, 8, 0),
+                                   VerticalAlignment = VerticalAlignment.Center };
+            if (on) bar.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(bar);
+            row.Children.Add(title);
+            if (tab.View?.Profile.ColorBrush is { } tag)
+                row.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = tag, Margin = new Thickness(8, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            var icon = new TextBlock { FontFamily = iconFont, FontSize = 14 };
+            if (tab.View is { } tv)
+            {
+                var (glyph, brushKey) = TabKind(tv.Profile, tv is SftpView);
+                icon.Text = glyph;
+                icon.Foreground = (Brush)FindResource(brushKey);
+            }
+            else icon.Text = "\uE80F"; // 首頁
+            var item = new MenuItem { Header = row, Icon = icon, InputGestureText = on ? "✓" : "" };
+            if (on) item.SetResourceReference(BackgroundProperty, "SubtleFillColorSecondaryBrush");
+            AutomationProperties.SetName(item, (on ? "目前分頁 " : "分頁 ") + tab.Title.Text);
+            item.Click += (_, _) => SelectTab(tab);
+            menu.Items.Add(item);
         }
         Item("\uE710", "新增連線", () => SelectTab(_home));
         menu.Items.Add(new Separator());
 
         var v = _active.View;
+        // 截圖：複製、存檔收進子選單
         if (v is VncView or RdpView && v.State == SessionState.Connected)
         {
-            Item("\uE722", "截圖（複製到剪貼簿）", () => _ = TakeScreenshotAsync(save: false));
-            Item("\uE74E", "截圖存成圖檔…", () => _ = TakeScreenshotAsync(save: true));
+            var shot = Item("\uE722", "截圖", null);
+            Item("", "複製到剪貼簿", () => _ = TakeScreenshotAsync(save: false), shot);
+            Item("", "存成圖檔…", () => _ = TakeScreenshotAsync(save: true), shot);
         }
-        if (v != null)
-            Item("\uE7E8", v.State switch { SessionState.Connecting => "取消連線", SessionState.Ended => "關閉分頁", _ => "中斷連線" },
-                 () => CloseTab(_active));
-        Item("\uE713", "設定…", () => Dispatcher.BeginInvoke(() =>
+        // 設定：照標題列設定選單的項目做成子選單，點了就交給原本的項目處理
+        var settings = Item("\uE713", "設定", null);
+        foreach (var src in SettingsButton.ContextMenu.Items)
         {
-            // 沿用標題列的設定選單，改在圓鈕旁邊打開
-            var settings = SettingsButton.ContextMenu;
-            settings.PlacementTarget = HandleButton;
-            settings.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
-            settings.IsOpen = true;
-        }));
+            if (src is Separator) { settings.Items.Add(new Separator()); continue; }
+            if (src is not MenuItem m) continue;
+            var copy = Item("", m.Header?.ToString() ?? "", () =>
+            {
+                if (m.IsCheckable) m.IsChecked = !m.IsChecked; // 原本的項目點一下會自己切換，這裡代為切換
+                m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, m));
+            }, settings);
+            copy.IsChecked = m.IsChecked;
+        }
+        Item("\uE70D", "顯示標題列", OpenTitleBar);
+
+        // 中斷連線用紅字，跟其他項目分開，免得誤按
+        if (v != null)
+        {
+            menu.Items.Add(new Separator());
+            var stop = Item("\uE7E8", v.State switch { SessionState.Connecting => "取消連線", SessionState.Ended => "關閉分頁", _ => "中斷連線" },
+                            () => CloseTab(_active));
+            stop.SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
+        }
+
+        // 最底下一排：最小化、還原視窗大小（用自訂外觀，整排不會有滑過的底色）
         menu.Items.Add(new Separator());
-        Item("\uE8A7", "顯示標題列", OpenTitleBar);
-        Item("\uE921", "最小化", () => SystemCommands.MinimizeWindow(this));
-        Item("\uE923", "還原視窗大小", () => SystemCommands.RestoreWindow(this));
+        var windowRow = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(4, 0, 4, 0) };
+        Button WindowButton(string glyph, string text, Action click)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            content.Children.Add(new TextBlock { Text = glyph, FontFamily = iconFont, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+                                                 Margin = new Thickness(0, 0, 6, 0) });
+            content.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            var b = new Button { Content = content, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                                 Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(2, 0, 2, 0),
+                                 HorizontalAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(b, text);
+            b.Click += (_, _) => { menu.IsOpen = false; click(); };
+            windowRow.Children.Add(b);
+            return b;
+        }
+        WindowButton("\uE921", "最小化", () => SystemCommands.MinimizeWindow(this));
+        WindowButton("\uE923", "還原", () => SystemCommands.RestoreWindow(this));
+        var plain = new ControlTemplate(typeof(MenuItem)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
+        plain.VisualTree.SetValue(ContentPresenter.ContentSourceProperty, "Header");
+        menu.Items.Add(new MenuItem { Header = windowRow, Template = plain, Focusable = false, StaysOpenOnClick = true });
         menu.IsOpen = true;
     }
 
