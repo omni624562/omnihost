@@ -2105,8 +2105,68 @@ public partial class MainWindow : Window
             _handlePos = new Point(Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1));
     }
 
-    /// <summary>點一下（或用鍵盤、協助工具）展開標題列。</summary>
-    void HandleButton_Click(object sender, RoutedEventArgs e) => OpenTitleBar();
+    /// <summary>點一下（或用鍵盤、協助工具）在圓鈕旁邊跳出功能選單。</summary>
+    void HandleButton_Click(object sender, RoutedEventArgs e) => OpenHandleMenu();
+
+    /// <summary>
+    /// 圓鈕的功能選單：分頁切換、新增連線、截圖、中斷、設定、顯示標題列、視窗控制。
+    /// 選單跟著圓鈕出現，靠近螢幕邊緣時會自動往上或往左開。
+    /// </summary>
+    void OpenHandleMenu()
+    {
+        var menu = new ContextMenu
+        {
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
+            PlacementTarget = HandleButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
+        MenuItem Item(string glyph, string header, Action click)
+        {
+            var item = new MenuItem
+            {
+                Header = new TextBlock { Text = header, MaxWidth = 320, TextTrimming = TextTrimming.CharacterEllipsis },
+                Icon = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 },
+            };
+            AutomationProperties.SetName(item, header);
+            item.Click += (_, _) => click();
+            menu.Items.Add(item);
+            return item;
+        }
+
+        // 分頁：目前的分頁打勾，點一下切換
+        foreach (var t in _tabs)
+        {
+            var tab = t;
+            string glyph = tab == _home ? "\uE80F" : tab.View is SftpView ? "\uE8B7" : tab.View is SshView ? "\uE756" : tab.View is RdpView ? "\uE977" : "\uE7F4";
+            var item = Item(glyph, tab.Title.Text, () => SelectTab(tab));
+            item.IsChecked = tab == _active;
+            item.FontWeight = tab == _active ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+        Item("\uE710", "新增連線", () => SelectTab(_home));
+        menu.Items.Add(new Separator());
+
+        var v = _active.View;
+        if (v is VncView or RdpView && v.State == SessionState.Connected)
+        {
+            Item("\uE722", "截圖（複製到剪貼簿）", () => _ = TakeScreenshotAsync(save: false));
+            Item("\uE74E", "截圖存成圖檔…", () => _ = TakeScreenshotAsync(save: true));
+        }
+        if (v != null)
+            Item("\uE7E8", v.State switch { SessionState.Connecting => "取消連線", SessionState.Ended => "關閉分頁", _ => "中斷連線" },
+                 () => CloseTab(_active));
+        Item("\uE713", "設定…", () => Dispatcher.BeginInvoke(() =>
+        {
+            // 沿用標題列的設定選單，改在圓鈕旁邊打開
+            var settings = SettingsButton.ContextMenu;
+            settings.PlacementTarget = HandleButton;
+            settings.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            settings.IsOpen = true;
+        }));
+        menu.Items.Add(new Separator());
+        Item("\uE8A7", "顯示標題列", OpenTitleBar);
+        Item("\uE921", "最小化", () => SystemCommands.MinimizeWindow(this));
+        Item("\uE923", "還原視窗大小", () => SystemCommands.RestoreWindow(this));
+        menu.IsOpen = true;
+    }
 
     void OpenTitleBar()
     {
@@ -2148,7 +2208,7 @@ public partial class MainWindow : Window
         _handlePressed = false;
         HandleButton.ReleaseMouseCapture();
         e.Handled = true;
-        if (!_handleDragging) { OpenTitleBar(); return; }
+        if (!_handleDragging) { OpenHandleMenu(); return; }
         // 拖完存到這個分頁的伺服器，下次連同一台也在這裡
         if (_active?.View?.Profile is { } profile)
         {

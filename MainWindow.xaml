@@ -508,11 +508,11 @@
             <!-- 連線分頁最大化時標題列移到這裡，點浮動小按鈕才浮出（用 Popup 才能蓋在 RDP 上面） -->
             <Popup x:Name="TitleBarPopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
                    StaysOpen="True"/>
-            <!-- 標題列收起時的浮動小按鈕：點一下展開標題列，可拖到不礙事的位置 -->
+            <!-- 標題列收起時的浮動小按鈕：點一下在旁邊跳出功能選單，可拖到不礙事的位置 -->
             <Popup x:Name="HandlePopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
                    AllowsTransparency="True" StaysOpen="True">
                 <Button x:Name="HandleButton" Width="36" Height="36" Cursor="Hand" Focusable="False"
-                        ToolTip="顯示標題列（可拖曳移動）" AutomationProperties.Name="顯示標題列"
+                        ToolTip="功能選單（可拖曳移動）" AutomationProperties.Name="功能選單"
                         Click="HandleButton_Click" PreviewMouseLeftButtonDown="HandleButton_MouseDown"
                         PreviewMouseMove="HandleButton_MouseMove" PreviewMouseLeftButtonUp="HandleButton_MouseUp">
                     <Button.Template>
