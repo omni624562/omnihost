@@ -3,55 +3,98 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="伺服器" Width="460" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <StackPanel Margin="20">
+    <!-- 分成「連線／類型專屬／進階」三區；各區 Grid 的標籤欄固定同寬（欄位隱藏時也不位移），輸入框左右對齊 -->
+    <StackPanel Margin="20,16,20,20">
+        <StackPanel.Resources>
+            <Style x:Key="Label" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Margin" Value="0,0,12,8"/>
+            </Style>
+            <!-- 區塊標題：小字灰色＋底線 -->
+            <Style x:Key="SectionBorder" TargetType="Border">
+                <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}"/>
+                <Setter Property="Margin" Value="0,10,0,10"/>
+                <Setter Property="Padding" Value="0,0,0,4"/>
+            </Style>
+            <Style x:Key="SectionText" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </Style>
+        </StackPanel.Resources>
+
+        <!-- 類型、名稱 -->
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="86"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-            </Grid.RowDefinitions>
-            <Grid.Resources>
-                <Style TargetType="TextBlock">
-                    <Setter Property="VerticalAlignment" Value="Center"/>
-                    <Setter Property="Margin" Value="0,0,12,10"/>
-                </Style>
-            </Grid.Resources>
-            <TextBlock Text="類型"/>
-            <ComboBox x:Name="KindBox" Grid.Column="1" Width="240" HorizontalAlignment="Left" Margin="0,0,0,10" SelectedIndex="0"
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Text="類型" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="KindBox" Grid.Column="1" Margin="0,0,0,8" SelectedIndex="0"
                       SelectionChanged="KindBox_SelectionChanged">
                 <ComboBoxItem Content="VNC（Raspberry Pi 等）"/>
                 <ComboBoxItem Content="RDP（Windows 遠端桌面）"/>
                 <ComboBoxItem Content="SSH（終端機）"/>
             </ComboBox>
-            <TextBlock Grid.Row="1" Text="名稱"/>
-            <TextBox x:Name="NameBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,10" ToolTip="留白則顯示主機位址"/>
-            <TextBlock Grid.Row="2" Text="主機"/>
-            <TextBox x:Name="HostBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,10"/>
-            <TextBlock Grid.Row="3" Text="Port"/>
-            <TextBox x:Name="PortBox" Grid.Row="3" Grid.Column="1" Width="90" HorizontalAlignment="Left" Margin="0,0,0,10" Text="5900"/>
-            <TextBlock Grid.Row="4" Text="帳號"/>
-            <TextBox x:Name="UserBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,10"/>
+            <TextBlock Grid.Row="1" Text="名稱" Style="{StaticResource Label}"/>
+            <TextBox x:Name="NameBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" ToolTip="留白則顯示主機位址"/>
+        </Grid>
+
+        <!-- 連線 -->
+        <Border Style="{StaticResource SectionBorder}">
+            <TextBlock Text="連線" Style="{StaticResource SectionText}"/>
+        </Border>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="86"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Text="主機" Style="{StaticResource Label}"/>
+            <DockPanel Grid.Column="1" Margin="0,0,0,8">
+                <TextBox x:Name="PortBox" DockPanel.Dock="Right" Width="76" Text="5900" AutomationProperties.Name="Port"/>
+                <TextBlock DockPanel.Dock="Right" Text="Port" VerticalAlignment="Center" Margin="12,0,8,0"/>
+                <TextBox x:Name="HostBox" AutomationProperties.Name="主機"/>
+            </DockPanel>
+            <TextBlock Grid.Row="1" Text="帳號" Style="{StaticResource Label}"/>
+            <TextBox x:Name="UserBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8"/>
+            <CheckBox x:Name="RememberBox" Grid.Row="2" Grid.Column="1" Content="記住密碼" Margin="0,0,0,4"
+                      ToolTip="連線成功後把密碼存在 Windows 認證管理員，下次直接連上"/>
+        </Grid>
+
+        <!-- 類型專屬：VNC 編碼／RDP 本機資源與顯示／SSH 驗證與終端機 -->
+        <Border Style="{StaticResource SectionBorder}">
+            <TextBlock x:Name="KindHeader" Text="VNC" Style="{StaticResource SectionText}"/>
+        </Border>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="86"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
             <!-- VNC：編碼 -->
-            <TextBlock x:Name="EncodingLabel" Grid.Row="5" Text="編碼"/>
-            <ComboBox x:Name="EncodingBox" Grid.Row="5" Grid.Column="1" Width="160" HorizontalAlignment="Left" Margin="0,0,0,10" SelectedIndex="0">
+            <TextBlock x:Name="EncodingLabel" Text="編碼" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="EncodingBox" Grid.Column="1" Margin="0,0,0,8" SelectedIndex="0">
                 <ComboBoxItem Content="Tight（JPEG）"/>
                 <ComboBoxItem Content="ZRLE"/>
             </ComboBox>
-            <!-- RDP：本機資源與顯示 -->
-            <TextBlock x:Name="RdpLabel" Grid.Row="5" Text="選項" VerticalAlignment="Top" Margin="0,2,12,10" Visibility="Collapsed"/>
-            <StackPanel x:Name="RdpOptions" Grid.Row="5" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed">
-                <CheckBox x:Name="RdpClipboardBox" Content="剪貼簿共用"/>
-                <CheckBox x:Name="RdpFollowBox" Content="解析度跟隨分頁"/>
-                <CheckBox x:Name="RdpAudioBox" Content="遠端音效在本機播放"/>
-                <CheckBox x:Name="RdpDrivesBox" Content="分享本機磁碟（遠端可存取這台電腦的磁碟）"/>
-                <CheckBox x:Name="RdpMultimonBox" Content="全螢幕時使用所有螢幕（Ctrl+Alt+Enter 進出全螢幕）"/>
-            </StackPanel>
+            <!-- RDP：兩欄核取方塊，左緣跟輸入框切齊 -->
+            <Grid x:Name="RdpOptions" Grid.Column="1" Margin="0,0,0,4" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <CheckBox x:Name="RdpClipboardBox" Content="剪貼簿共用" Margin="0,0,16,0"/>
+                <CheckBox x:Name="RdpFollowBox" Grid.Column="1" Content="解析度跟隨分頁"/>
+                <CheckBox x:Name="RdpAudioBox" Grid.Row="1" Content="遠端音效在本機播放" Margin="0,0,16,0"/>
+                <CheckBox x:Name="RdpDrivesBox" Grid.Row="1" Grid.Column="1" Content="分享本機磁碟" ToolTip="遠端可存取這台電腦的磁碟"/>
+                <CheckBox x:Name="RdpMultimonBox" Grid.Row="2" Grid.ColumnSpan="2" Content="全螢幕時使用所有螢幕" ToolTip="Ctrl+Alt+Enter 進出全螢幕"/>
+            </Grid>
             <!-- SSH：驗證方式 -->
-            <TextBlock x:Name="SshLabel" Grid.Row="5" Text="驗證" VerticalAlignment="Top" Margin="0,2,12,10" Visibility="Collapsed"/>
-            <StackPanel x:Name="SshOptions" Grid.Row="5" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed">
+            <TextBlock x:Name="SshLabel" Text="驗證" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,6,12,8" Visibility="Collapsed"/>
+            <StackPanel x:Name="SshOptions" Grid.Column="1" Margin="0,0,0,8" Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton x:Name="SshPasswordRadio" Content="密碼" IsChecked="True" Margin="0,0,16,0" Checked="SshAuth_Changed"/>
                     <RadioButton x:Name="SshKeyRadio" Content="金鑰檔" Checked="SshAuth_Changed"/>
@@ -61,45 +104,59 @@
                     <TextBox x:Name="SshKeyBox" ToolTip="OpenSSH 格式私鑰，例如 C:\Users\你\.ssh\id_ed25519"/>
                 </DockPanel>
             </StackPanel>
-            <CheckBox x:Name="RememberBox" Grid.Row="6" Grid.Column="1" Content="記住密碼（連線成功後儲存）" Margin="0,0,0,10"/>
-            <TextBlock Grid.Row="7" Text="經由"/>
-            <ComboBox x:Name="TunnelBox" Grid.Row="7" Grid.Column="1" Margin="0,0,0,4" DisplayMemberPath="Label"/>
-            <TextBlock Grid.Row="8" Grid.Column="1" Text="經由 tunnel 時，主機與 Port 要從跳板的角度填（例如跳板本機就填 localhost）"
-                       TextWrapping="Wrap" FontSize="12" Margin="0,0,0,10"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-            <TextBlock Grid.Row="9" Text="虛擬機"/>
-            <!-- 可直接打字，也可從這台電腦的 Hyper-V 虛擬機清單選 -->
-            <ComboBox x:Name="VmBox" Grid.Row="9" Grid.Column="1" Margin="0,0,0,10" IsEditable="True" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="虛擬機"
-                      ToolTip="選填：這台電腦上的 Hyper-V 虛擬機名稱，磚的選單就能啟動它。主機是 *.mshome.net 時留白會用主機名稱"/>
-            <!-- 首頁磚的群組：可直接打字建立新群組，或選已有的 -->
-            <TextBlock Grid.Row="14" Text="群組"/>
-            <ComboBox x:Name="GroupBox" Grid.Row="14" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10"
-                      IsEditable="True" AutomationProperties.Name="群組"
-                      ToolTip="選填：首頁依群組分區顯示，群組可收合。打新名稱就建立新群組，留白則不分組"/>
-            <!-- Wake-on-LAN：實體電腦的網路卡位址 -->
-            <TextBlock Grid.Row="13" Text="網路卡位址"/>
-            <TextBox x:Name="MacBox" Grid.Row="13" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10"
-                     AutomationProperties.Name="網路卡位址"
-                     ToolTip="選填，Wake-on-LAN 用，例如 AA-BB-CC-DD-EE-FF。填了以後離線時點磚可以喚醒（直接連線才有效）。&#x0a;在同一個區域網路連上過一次會自動填入；對方電腦要在 BIOS 與網路卡設定開啟 Wake-on-LAN。"/>
             <!-- SSH：Port 轉送（同 ssh -L），終端機分頁連線期間有效 -->
-            <TextBlock x:Name="ForwardLabel" Grid.Row="10" Text="Port 轉送" Visibility="Collapsed"/>
-            <TextBox x:Name="ForwardBox" Grid.Row="10" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed"
+            <TextBlock x:Name="ForwardLabel" Grid.Row="1" Text="Port 轉送" Style="{StaticResource Label}" Visibility="Collapsed"/>
+            <TextBox x:Name="ForwardBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" Visibility="Collapsed"
                      AutomationProperties.Name="Port 轉送"
                      ToolTip="選填：「本機 Port:遠端主機:遠端 Port」，多組用逗號分開，例如 8080:localhost:80, 5432:db:5432。&#x0a;終端機分頁連線期間，連到這台電腦的 localhost:本機 Port 就會轉到遠端。"/>
             <!-- SSH：登入後自動執行的指令 -->
-            <TextBlock x:Name="StartupLabel" Grid.Row="11" Text="登入後執行" Visibility="Collapsed"/>
-            <TextBox x:Name="StartupBox" Grid.Row="11" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed"
+            <TextBlock x:Name="StartupLabel" Grid.Row="2" Text="登入後執行" Style="{StaticResource Label}" Visibility="Collapsed"/>
+            <TextBox x:Name="StartupBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" Visibility="Collapsed"
                      AutomationProperties.Name="登入後執行"
                      ToolTip="選填：終端機分頁登入後自動執行的指令，例如 cd /var/www 或 tmux attach"/>
             <!-- SSH：終端機配色（字型大小在終端機按 Ctrl＋滾輪調整） -->
-            <TextBlock x:Name="ThemeLabel" Grid.Row="12" Text="終端機配色" Visibility="Collapsed"/>
-            <ComboBox x:Name="ThemeBox" Grid.Row="12" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10"
+            <TextBlock x:Name="ThemeLabel" Grid.Row="3" Text="終端機配色" Style="{StaticResource Label}" Visibility="Collapsed"/>
+            <ComboBox x:Name="ThemeBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8"
                       Visibility="Collapsed" AutomationProperties.Name="終端機配色"
                       ToolTip="字型大小在終端機裡按 Ctrl＋滾輪（或 Ctrl＋=／Ctrl＋-）調整，Ctrl＋0 還原"/>
         </Grid>
-        <TextBlock x:Name="ErrorText" Foreground="#E24B4A" Margin="0,0,0,8" Visibility="Collapsed"/>
-        <DockPanel Margin="0,8,0,0">
+
+        <!-- 進階 -->
+        <Border Style="{StaticResource SectionBorder}">
+            <TextBlock Text="進階" Style="{StaticResource SectionText}"/>
+        </Border>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="86"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Text="經由" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="TunnelBox" Grid.Column="1" Margin="0,0,0,8" DisplayMemberPath="Label"
+                      AutomationProperties.Name="經由" SelectionChanged="TunnelBox_SelectionChanged"/>
+            <!-- 只在選了 tunnel 時顯示 -->
+            <TextBlock x:Name="TunnelHint" Grid.Row="1" Grid.Column="1" Text="主機與 Port 要從跳板的角度填，例如跳板本機就填 localhost"
+                       TextWrapping="Wrap" FontSize="12" Margin="0,-2,0,10" Visibility="Collapsed"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <TextBlock Grid.Row="2" Text="虛擬機" Style="{StaticResource Label}"/>
+            <!-- 可直接打字，也可從這台電腦的 Hyper-V 虛擬機清單選 -->
+            <ComboBox x:Name="VmBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" IsEditable="True"
+                      AutomationProperties.Name="虛擬機"
+                      ToolTip="選填：這台電腦上的 Hyper-V 虛擬機名稱，磚的選單就能啟動它。主機是 *.mshome.net 時留白會用主機名稱"/>
+            <!-- Wake-on-LAN：實體電腦的網路卡位址（虛擬機、經由 tunnel 時用不到，隱藏） -->
+            <TextBlock x:Name="MacLabel" Grid.Row="3" Text="網路卡位址" Style="{StaticResource Label}"/>
+            <TextBox x:Name="MacBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8"
+                     AutomationProperties.Name="網路卡位址"
+                     ToolTip="選填，Wake-on-LAN 用，例如 AA-BB-CC-DD-EE-FF。填了以後離線時點磚可以喚醒（直接連線才有效）。&#x0a;在同一個區域網路連上過一次會自動填入；對方電腦要在 BIOS 與網路卡設定開啟 Wake-on-LAN。"/>
+            <!-- 首頁磚的群組：可直接打字建立新群組，或選已有的 -->
+            <TextBlock Grid.Row="4" Text="群組" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="GroupBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,8"
+                      IsEditable="True" AutomationProperties.Name="群組"
+                      ToolTip="選填：首頁依群組分區顯示，群組可收合。打新名稱就建立新群組，留白則不分組"/>
+        </Grid>
+
+        <TextBlock x:Name="ErrorText" Foreground="#E24B4A" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+        <DockPanel Margin="0,16,0,0">
             <Button x:Name="DeleteButton" Content="刪除" DockPanel.Dock="Left" MinWidth="72" Visibility="Collapsed" Click="Delete_Click"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="取消" MinWidth="72" IsCancel="True"/>

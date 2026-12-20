@@ -36,6 +36,9 @@ public partial class ServerDialog : Window
         RememberBox.IsChecked = Profile.RememberPassword;
         VmBox.Text = Profile.VmName;
         MacBox.Text = Profile.MacAddress;
+        VmBox.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
+            new System.Windows.Controls.TextChangedEventHandler((_, _) => ApplyAdvanced()));
+        ApplyAdvanced();
         GroupBox.ItemsSource = groups.ToList();
         GroupBox.Text = Profile.Group;
         ForwardBox.Text = Profile.Forwards;
@@ -113,13 +116,25 @@ public partial class ServerDialog : Window
         _shownKind = SelectedKind;
         bool rdp = _shownKind == ServerKind.Rdp, ssh = _shownKind == ServerKind.Ssh, vnc = !rdp && !ssh;
         EncodingLabel.Visibility = EncodingBox.Visibility = vnc ? Visibility.Visible : Visibility.Collapsed;
-        RdpLabel.Visibility = RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
+        RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
+        KindHeader.Text = rdp ? "遠端桌面" : ssh ? "SSH" : "VNC";
         SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ThemeLabel.Visibility = ThemeBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? "Windows 帳號，網域帳號可填「網域\\帳號」" : null;
         ApplySshAuth();
+    }
+
+    void TunnelBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => ApplyAdvanced();
+
+    /// <summary>選了 tunnel 才顯示說明；虛擬機或經由 tunnel 用不到 Wake-on-LAN，隱藏網路卡位址。</summary>
+    void ApplyAdvanced()
+    {
+        if (TunnelHint == null || MacBox == null || VmBox == null) return; // InitializeComponent 期間
+        bool tunnel = (TunnelBox.SelectedItem as TunnelChoice)?.Id != null;
+        TunnelHint.Visibility = tunnel ? Visibility.Visible : Visibility.Collapsed;
+        MacLabel.Visibility = MacBox.Visibility = tunnel || VmBox.Text.Trim().Length > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     void SshAuth_Changed(object sender, RoutedEventArgs e) => ApplySshAuth();
