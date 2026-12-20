@@ -378,6 +378,7 @@ public partial class MainWindow : Window
         if (dark && merged.Count == 0) merged.Add(DarkTitleBrushes);
         else if (!dark) merged.Clear();
         UpdateTitleAutoHide();
+        if (_titleHidden && HandlePopup.IsOpen) PlaceHandle(); // 遠端分頁之間切換：圓鈕移到這台伺服器記住的位置
         UpdateResizeEdge();
         UpdateToolbar();
         tab.View?.FocusScreen();
@@ -1780,8 +1781,12 @@ public partial class MainWindow : Window
 
     // ── 標題列收起時的浮動小按鈕 ─────────────────────────
 
-    Point _handlePos = new(0.5, 0); // 在遠端畫面上的相對位置（0～1），預設上緣正中間；存在設定檔
-    Point _handleDown, _handleStartOffset;
+    Point _handlePos = new(0.5, 0); // 共用位置（0～1），預設上緣正中間；存在設定檔，沒拖過圓鈕的伺服器用這個
+    Point _handleDown, _handleStartOffset, _handleDragPos;
+
+    /// <summary>目前分頁的圓鈕位置：該伺服器拖過就用它自己的，否則用共用位置。</summary>
+    Point HandlePos => _active?.View?.Profile is { HandleX: double x, HandleY: double y }
+        ? new Point(Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1)) : _handlePos;
     bool _handlePressed, _handleDragging, _titleEntered;
     DateTime _titleOpenedAt;
 
@@ -1793,8 +1798,9 @@ public partial class MainWindow : Window
 
     void PlaceHandle()
     {
-        HandlePopup.HorizontalOffset = _handlePos.X * Math.Max(0, ContentHost.ActualWidth - HandleButton.Width);
-        HandlePopup.VerticalOffset = _handlePos.Y * Math.Max(0, ContentHost.ActualHeight - HandleButton.Height);
+        var pos = HandlePos;
+        HandlePopup.HorizontalOffset = pos.X * Math.Max(0, ContentHost.ActualWidth - HandleButton.Width);
+        HandlePopup.VerticalOffset = pos.Y * Math.Max(0, ContentHost.ActualHeight - HandleButton.Height);
     }
 
     void RestoreHandlePosition(string line)
@@ -1840,7 +1846,7 @@ public partial class MainWindow : Window
         double maxX = Math.Max(0, ContentHost.ActualWidth - HandleButton.Width), maxY = Math.Max(0, ContentHost.ActualHeight - HandleButton.Height);
         double x = Math.Clamp(_handleStartOffset.X + d.X, 0, maxX), y = Math.Clamp(_handleStartOffset.Y + d.Y, 0, maxY);
         (HandlePopup.HorizontalOffset, HandlePopup.VerticalOffset) = (x, y);
-        _handlePos = new Point(maxX > 0 ? x / maxX : 0.5, maxY > 0 ? y / maxY : 0);
+        _handleDragPos = new Point(maxX > 0 ? x / maxX : 0.5, maxY > 0 ? y / maxY : 0);
     }
 
     void HandleButton_MouseUp(object sender, MouseButtonEventArgs e)
@@ -1849,7 +1855,14 @@ public partial class MainWindow : Window
         _handlePressed = false;
         HandleButton.ReleaseMouseCapture();
         e.Handled = true;
-        if (!_handleDragging) OpenTitleBar();
+        if (!_handleDragging) { OpenTitleBar(); return; }
+        // 拖完存到這個分頁的伺服器，下次連同一台也在這裡
+        if (_active?.View?.Profile is { } profile)
+        {
+            (profile.HandleX, profile.HandleY) = (Math.Round(_handleDragPos.X, 3), Math.Round(_handleDragPos.Y, 3));
+            ServerStore.Save(_servers);
+        }
+        else _handlePos = _handleDragPos;
     }
 
     void FollowWindowSize_Changed(object sender, RoutedEventArgs e)

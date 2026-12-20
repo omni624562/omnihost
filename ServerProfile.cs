@@ -81,6 +81,10 @@ public sealed class ServerProfile : CardItem
     /// <summary>SSH 終端機配色（空白 = Campbell）。</summary>
     public string TerminalTheme { get; set; } = "";
 
+    /// <summary>分頁最大化時浮動圓鈕在遠端畫面上的相對位置（0～1）；沒拖過 = null，用共用位置。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleX { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleY { get; set; }
+
     /// <summary>終端機配色的名稱、鍵與底色（底色給分頁標題等跟終端機同色的地方用）。</summary>
     public static readonly (string Key, string Name, System.Windows.Media.Color Back)[] TerminalThemes =
     [
