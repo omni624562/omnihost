@@ -2119,6 +2119,8 @@ public partial class MainWindow : Window
             FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
             PlacementTarget = HandleButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
+        // 選單是半透明的獨立小視窗，不能用 ClearType；改用 Display 排版讓字對齊像素，才不會糊（子選單也會沿用）
+        TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
         var iconFont = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         MenuItem Item(string glyph, string header, Action? click, ItemsControl? parent = null)
         {
@@ -2200,19 +2202,26 @@ public partial class MainWindow : Window
         // 最底下一排：最小化、還原視窗大小（用自訂外觀，整排不會有滑過的底色）
         menu.Items.Add(new Separator());
         var windowRow = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(4, 0, 4, 0) };
-        Button WindowButton(string glyph, string text, Action click)
+        // 用 Border 而不是 Button：Button 按下時會搶走滑鼠擷取，選單因此先關掉，點擊就沒作用
+        void WindowButton(string glyph, string text, Action click)
         {
             var content = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
             content.Children.Add(new TextBlock { Text = glyph, FontFamily = iconFont, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
                                                  Margin = new Thickness(0, 0, 6, 0) });
             content.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
-            var b = new Button { Content = content, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-                                 Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(2, 0, 2, 0),
-                                 HorizontalAlignment = HorizontalAlignment.Stretch };
+            var b = new Border { Child = content, Background = Brushes.Transparent, CornerRadius = new CornerRadius(4),
+                                 Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(2, 0, 2, 0) };
             AutomationProperties.SetName(b, text);
-            b.Click += (_, _) => { menu.IsOpen = false; click(); };
+            b.MouseEnter += (_, _) => b.SetResourceReference(Border.BackgroundProperty, "SubtleFillColorSecondaryBrush");
+            b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
+            b.PreviewMouseLeftButtonDown += (_, e) => e.Handled = true; // 不讓外層選單項目處理
+            b.PreviewMouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                menu.IsOpen = false;
+                Dispatcher.BeginInvoke(click); // 選單關好再動視窗
+            };
             windowRow.Children.Add(b);
-            return b;
         }
         WindowButton("\uE921", "最小化", () => SystemCommands.MinimizeWindow(this));
         WindowButton("\uE923", "還原", () => SystemCommands.RestoreWindow(this));
