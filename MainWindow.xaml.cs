@@ -92,7 +92,10 @@ public partial class MainWindow : Window
 
         _edgeTimer.Tick += EdgeTimer_Tick;
         // 標題列收起時的小按鈕是獨立的 Popup 視窗，切到其他程式時要藏起來，才不會浮在別的程式上面
-        Activated += (_, _) => { if (_titleHidden && !TitleBarPopup.IsOpen) ShowHandle(true); };
+        Activated += (_, _) =>
+        {
+            if ((_titleHidden && !TitleBarPopup.IsOpen) || (_fullScreen && !FullScreenBar.IsOpen)) ShowHandle(true);
+        };
         Deactivated += (_, _) => ShowHandle(false);
         ContentHost.SizeChanged += (_, _) => { if (HandlePopup.IsOpen) PlaceHandle(); };
         ServerList.ItemsSource = _serverCards;
@@ -378,7 +381,7 @@ public partial class MainWindow : Window
         if (dark && merged.Count == 0) merged.Add(DarkTitleBrushes);
         else if (!dark) merged.Clear();
         UpdateTitleAutoHide();
-        if (_titleHidden && HandlePopup.IsOpen) PlaceHandle(); // 遠端分頁之間切換：圓鈕移到這台伺服器記住的位置
+        if ((_titleHidden || _fullScreen) && HandlePopup.IsOpen) PlaceHandle(); // 遠端分頁之間切換：圓鈕移到這台伺服器記住的位置
         UpdateResizeEdge();
         UpdateToolbar();
         tab.View?.FocusScreen();
@@ -1576,6 +1579,7 @@ public partial class MainWindow : Window
         {
             _edgeTimer.Stop();
             FullScreenBar.IsOpen = false;
+            ShowHandle(false);
             WindowStyle = WindowStyle.SingleBorderWindow;
             ResizeMode = ResizeMode.CanResize;
             WindowState = _stateBeforeFullScreen;
@@ -1584,6 +1588,7 @@ public partial class MainWindow : Window
             chrome.ResizeBorderThickness = new Thickness(6);
         }
         UpdateMaximizedLayout();
+        if (_fullScreen) ShowHandle(IsActive); // 全螢幕同最大化：只留浮動圓鈕，點了才浮出工具列
         _active.View?.FocusScreen();
     }
 
@@ -1743,24 +1748,34 @@ public partial class MainWindow : Window
     // 全螢幕時定時看游標位置：游標在 RDP 元件上時 WPF 收不到滑鼠事件，只能主動查
     readonly System.Windows.Threading.DispatcherTimer _edgeTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
 
-    /// <summary>全螢幕時，游標碰到最上緣浮出工具列，往下移開就收起。</summary>
+    /// <summary>
+    /// 全螢幕工具列點浮動圓鈕才浮出（不再碰最上緣就浮出，遠端程式也全螢幕時才不會誤觸）：
+    /// 游標移進工具列再離開就收回；浮出後一直沒移進去，3 秒後收回。收回後換回圓鈕。
+    /// </summary>
     void EdgeTimer_Tick(object? sender, EventArgs e)
     {
         if (_titleHidden) { TitleAutoHideTick(); return; }
-        if (!_fullScreen) return;
+        if (!_fullScreen || !FullScreenBar.IsOpen) return;
         var cursor = System.Windows.Forms.Cursor.Position;
         var p = PointFromScreen(new Point(cursor.X, cursor.Y));
-        bool inside = p.X >= 0 && p.X <= ActualWidth && p.Y >= 0 && p.Y <= ActualHeight;
-        if (!FullScreenBar.IsOpen)
+        bool over = p.X >= 0 && p.X <= ActualWidth && p.Y >= 0 && p.Y <= FullScreenBarContent.ActualHeight + 40;
+        if (over) _titleEntered = true;
+        if (_titleEntered ? !over : DateTime.Now - _titleOpenedAt > TimeSpan.FromSeconds(3))
         {
-            if (!inside || p.Y > 2) return;
-            FullScreenBarContent.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            FullScreenBar.HorizontalOffset = Math.Max(0, (ContentHost.ActualWidth - FullScreenBarContent.DesiredSize.Width) / 2);
-            FullScreenBar.VerticalOffset = 0;
-            FullScreenBar.IsOpen = true;
-        }
-        else if (!inside || p.Y > FullScreenBarContent.ActualHeight + 40)
             FullScreenBar.IsOpen = false;
+            ShowHandle(IsActive);
+        }
+    }
+
+    void OpenFullScreenBar()
+    {
+        ShowHandle(false);
+        FullScreenBarContent.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        FullScreenBar.HorizontalOffset = Math.Max(0, (ContentHost.ActualWidth - FullScreenBarContent.DesiredSize.Width) / 2);
+        FullScreenBar.VerticalOffset = 0;
+        FullScreenBar.IsOpen = true;
+        _titleEntered = false;
+        _titleOpenedAt = DateTime.Now;
     }
 
     /// <summary>標題列浮出後：游標移進標題列再離開就收回；點開後一直沒移進去，3 秒後收回（設定選單開著時不收）。</summary>
@@ -1813,7 +1828,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>點一下（或用鍵盤、協助工具）展開標題列。</summary>
-    void HandleButton_Click(object sender, RoutedEventArgs e) => OpenTitleBar();
+    void HandleButton_Click(object sender, RoutedEventArgs e) => OpenFromHandle();
+
+    /// <summary>全螢幕時浮出全螢幕工具列，最大化時浮出標題列。</summary>
+    void OpenFromHandle() { if (_fullScreen) OpenFullScreenBar(); else OpenTitleBar(); }
 
     void OpenTitleBar()
     {
@@ -1855,7 +1873,7 @@ public partial class MainWindow : Window
         _handlePressed = false;
         HandleButton.ReleaseMouseCapture();
         e.Handled = true;
-        if (!_handleDragging) { OpenTitleBar(); return; }
+        if (!_handleDragging) { OpenFromHandle(); return; }
         // 拖完存到這個分頁的伺服器，下次連同一台也在這裡
         if (_active?.View?.Profile is { } profile)
         {
