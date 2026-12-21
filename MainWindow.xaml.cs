@@ -140,13 +140,13 @@ public partial class MainWindow : Window
         _ = CheckOnlineAsync();
     }
 
-    // ── 磚上的在線狀態 ─────────────────────────────
+    // ── 磚上的線上狀態 ─────────────────────────────
 
     readonly System.Windows.Threading.DispatcherTimer _onlineTimer = new() { Interval = TimeSpan.FromSeconds(20) };
     bool _checkingOnline;
 
     /// <summary>
-    /// 檢查直接連線的伺服器在不在線：先 ping，沒回應（例如 Windows 預設擋 ping）再試連接埠。
+    /// 檢查直接連線的伺服器是否在線上：先 ping，沒回應（例如 Windows 預設擋 ping）再試連接埠。
     /// 能 ping 就不碰連接埠，避免在 SSH 伺服器的登入紀錄留下大量連線（也避免被 fail2ban 誤判）。
     /// 經由 tunnel 的伺服器不檢查。
     /// </summary>
@@ -1135,7 +1135,7 @@ public partial class MainWindow : Window
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         int online = _servers.Count(s => s.Online == true);
         ServerSummary.Text = _servers.Count == 0 ? ""
-            : $"{_servers.Count} 台" + (_servers.Any(s => s.Online != null) ? $" · {online} 台在線" : "");
+            : $"{_servers.Count} 台" + (_servers.Any(s => s.Online != null) ? $" · {online} 台線上" : "");
         // 沒有 tunnel 時整區縮成一行「新增 SSH tunnel」
         TunnelSection.Visibility = _tunnels.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TunnelAddLink.Visibility = _tunnels.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -1300,7 +1300,7 @@ public partial class MainWindow : Window
             if (!_groupHeaders.TryGetValue(g.Key, out var h)) _groupHeaders[g.Key] = h = new GroupHeader(g.Key);
             h.Collapsed = _collapsedGroups.Contains(g.Key);
             int online = g.Count(s => s.Online == true);
-            h.CountText = $"{g.Count()} 台" + (g.Any(s => s.Online != null) ? $" · {online} 台在線" : "");
+            h.CountText = $"{g.Count()} 台" + (g.Any(s => s.Online != null) ? $" · {online} 台線上" : "");
             h.Notify();
             cards.Add(h);
             if (!h.Collapsed) cards.AddRange(g);

@@ -141,7 +141,7 @@
                         <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,0"
                                    TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
-                            <!-- 在線小點（O2）：綠 = 在線、灰 = 離線 -->
+                            <!-- 線上狀態小點（O2）：綠 = 線上、灰 = 離線 -->
                             <Ellipse x:Name="OnlineDot" Width="7" Height="7" Margin="0,1,5,0" VerticalAlignment="Center"
                                      Visibility="Collapsed"/>
                             <TextBlock x:Name="Sub" Text="{Binding SubText}" FontSize="12" MaxWidth="148"

@@ -139,12 +139,12 @@ public sealed class ServerProfile : CardItem
     [JsonIgnore] public string TileStatus { get; set; } = "";
     /// <summary>有分頁時磚上顯示的狀態文字（取代「經由」那一行）。</summary>
     [JsonIgnore] public string TileText { get; set; } = "";
-    /// <summary>主機在不在線（null = 還沒檢查或經由 tunnel 不檢查），由主視窗定期填入。</summary>
+    /// <summary>主機是否在線上（null = 還沒檢查或經由 tunnel 不檢查），由主視窗定期填入。</summary>
     [JsonIgnore] public bool? Online { get; set; }
-    /// <summary>磚上在線小點：""（不顯示）、Online、Offline；有連線狀態文字時不顯示。</summary>
+    /// <summary>磚上的線上狀態小點：""（不顯示）、Online、Offline；有連線狀態文字時不顯示。</summary>
     [JsonIgnore] public string OnlineState => TileText.Length > 0 || Online is null ? "" : Online == true ? "Online" : "Offline";
     [JsonIgnore] public string SubText =>
-        TileText.Length > 0 ? TileText : VmStateText ?? (WakeCanBoot ? "離線 · 點一下喚醒" : null) ?? (Online is { } on ? (on ? "在線 · " : "離線 · ") + KindText : ViaText);
+        TileText.Length > 0 ? TileText : VmStateText ?? (WakeCanBoot ? "離線 · 點一下喚醒" : null) ?? (Online is { } on ? (on ? "線上 · " : "離線 · ") + KindText : ViaText);
 
     /// <summary>連不上時查到的 Hyper-V 虛擬機狀態（Off、Saved、Paused…；null = 沒查或查不到），由主視窗定期填入。</summary>
     [JsonIgnore] public string? VmState { get; set; }
