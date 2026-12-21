@@ -446,6 +446,7 @@ public partial class MainWindow : Window
             close.Click += (_, _) => CloseTab(tab);
             headerRow.Children.Add(close);
             EnableTabDrag(tab);
+            EnableTabMenu(tab);
         }
 
         _tabs.Add(tab);
@@ -507,6 +508,62 @@ public partial class MainWindow : Window
             End();
         };
         header.LostMouseCapture += (_, _) => { if (dragging) End(); };
+    }
+
+    /// <summary>
+    /// 分頁右鍵選單：重新連線、再開一個分頁（只有 SSH，VNC 與 RDP 一台只開一個）、關閉這個／其他／右邊的分頁。
+    /// 選項依當下的分頁決定，所以每次打開前重建。
+    /// </summary>
+    void EnableTabMenu(Tab tab)
+    {
+        var menu = new ContextMenu { FontFamily = SystemFonts.MessageFontFamily, FontSize = 14 }; // 字型與圓鈕選單相同
+        TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
+        UseOpaqueMenuWindow(menu);
+        void Item(string glyph, string header, Action click, bool enabled = true)
+        {
+            var item = new MenuItem
+            {
+                Header = header, IsEnabled = enabled,
+                Icon = glyph.Length > 0 ? new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 } : null,
+            };
+            item.Click += (_, _) => Dispatcher.BeginInvoke(click); // 等選單關好再動分頁
+            menu.Items.Add(item);
+        }
+        tab.Header.ContextMenu = menu;
+        tab.Header.ContextMenuOpening += (_, _) =>
+        {
+            menu.Items.Clear();
+            if (tab.View is not { } view) return;
+            Item("\uE72C", "重新連線", () => ReconnectTab(tab));
+            if (view.Profile.IsSsh)
+                Item("\uE710", "再開一個分頁", () => _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1));
+            menu.Items.Add(new Separator());
+            var others = _tabs.Where(t => t != _home && t != tab).ToList();
+            var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).ToList();
+            Item("\uE711", "關閉分頁", () => CloseTab(tab));
+            Item("", "關閉其他分頁", () => CloseTabs(others, tab), others.Count > 0);
+            Item("", "關閉右邊的分頁", () => CloseTabs(right, tab), right.Count > 0);
+        };
+    }
+
+    /// <summary>目前連線成功的分頁才沿用密碼；沒連上的可能是密碼打錯，要重新詢問。</summary>
+    static string? KnownPass(Tab tab) => tab.View?.State == SessionState.Connected ? tab.Pass : null;
+
+    /// <summary>中斷後在原本的位置重新連線。</summary>
+    void ReconnectTab(Tab tab)
+    {
+        if (tab.View is not { } view || !_tabs.Contains(tab)) return;
+        string? pass = KnownPass(tab);
+        int index = _tabs.IndexOf(tab);
+        CloseTab(tab);
+        _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: pass, at: index);
+    }
+
+    /// <summary>一次關閉多個分頁；目前的分頁也在裡面時，先切到 keep。</summary>
+    void CloseTabs(List<Tab> tabs, Tab keep)
+    {
+        if (tabs.Contains(_active)) SelectTab(keep);
+        foreach (var t in tabs.Where(_tabs.Contains)) CloseTab(t);
     }
 
     void SelectTab(Tab tab)
@@ -2086,7 +2143,7 @@ public partial class MainWindow : Window
 
     void EdgeTimer_Tick(object? sender, EventArgs e) => TitleAutoHideTick();
 
-    /// <summary>標題列浮出後：游標移進標題列再離開就收回；點開後一直沒移進去，3 秒後收回（設定選單開著時不收）。</summary>
+    /// <summary>標題列浮出後：游標移進標題列再離開就收回；點開後一直沒移進去，3 秒後收回（設定選單、分頁右鍵選單開著時不收）。</summary>
     void TitleAutoHideTick()
     {
         if (!TitleBarPopup.IsOpen) return;
@@ -2094,7 +2151,7 @@ public partial class MainWindow : Window
         var p = ContentHost.PointFromScreen(new Point(cursor.X, cursor.Y));
         bool over = p.X >= 0 && p.X <= ContentHost.ActualWidth && p.Y >= -2 && p.Y <= TitleBar.ActualHeight + 30;
         if (over) _titleEntered = true;
-        if (SettingsButton.ContextMenu?.IsOpen == true) return;
+        if (SettingsButton.ContextMenu?.IsOpen == true || _tabs.Any(t => t.Header.ContextMenu?.IsOpen == true)) return;
         if (_titleEntered ? !over : DateTime.Now - _titleOpenedAt > TimeSpan.FromSeconds(3))
         {
             TitleBarPopup.IsOpen = false;
