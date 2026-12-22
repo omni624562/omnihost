@@ -48,7 +48,7 @@ public partial class VncView : UserControl, ISessionView
         Profile = profile;
         Tunnel = tunnel;
         _resizeTimer.Tick += (_, _) => { _resizeTimer.Stop(); ApplySizeToPi(); };
-        ShowOverlay(tunnel == null ? "連線中…" : $"經由 {tunnel.DisplayName} 連線中…", profile.Address, buttons: false);
+        ShowOverlay(tunnel == null ? L.T("連線中…") : L.F($"經由 {tunnel.DisplayName} 連線中…"), profile.Address, buttons: false);
     }
 
     /// <summary>連線並持續接收畫面，直到斷線或關閉；錯誤會顯示在分頁裡。</summary>
@@ -93,7 +93,7 @@ public partial class VncView : UserControl, ISessionView
                 State = SessionState.Ended;
                 EndedWithError = error != null;
                 _endText = error ?? Profile.Address;
-                ShowOverlay(error == null ? "連線已結束" : "連線中斷", _endText, buttons: true);
+                ShowOverlay(error == null ? L.T("連線已結束") : L.T("連線中斷"), _endText, buttons: true);
                 Changed?.Invoke();
             }
         }
@@ -157,10 +157,10 @@ public partial class VncView : UserControl, ISessionView
         void UpdateDetail()
         {
             if (_client != client) return;
-            Detail = Profile.Address + (Tunnel != null ? $"（經由 {Tunnel.DisplayName}）" : "") +
+            Detail = Profile.Address + (Tunnel != null ? L.F($"（經由 {Tunnel.DisplayName}）") : "") +
                      $" · {client.DesktopName} · {client.Width}×{client.Height}" + (encoding == "" ? "" : $" · {encoding}");
             ShortDetail = $"{client.Width}×{client.Height}" + (encoding == "" ? "" : $" · {encoding}") +
-                          (Tunnel != null ? $" · 經由 {Tunnel.DisplayName}" : "");
+                          (Tunnel != null ? L.F($" · 經由 {Tunnel.DisplayName}") : "");
             Changed?.Invoke();
         }
 
@@ -190,7 +190,7 @@ public partial class VncView : UserControl, ISessionView
         client.ResizeRejected += code => Dispatcher.Invoke(() =>
         {
             if (_client != client) return;
-            Detail = ShortDetail = $"Pi 拒絕調整解析度（代碼 {code}），可在 ⚙ 取消「解析度跟隨視窗」";
+            Detail = ShortDetail = L.F($"Pi 拒絕調整解析度（代碼 {code}），可在 ⚙ 取消「解析度跟隨視窗」");
             Changed?.Invoke();
         });
     }

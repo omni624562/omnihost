@@ -14,12 +14,12 @@ public partial class ServerDialog : Window
     public ServerDialog(ServerProfile? existing, IEnumerable<TunnelProfile> tunnels, IEnumerable<string> groups)
     {
         InitializeComponent();
-        var choices = new List<TunnelChoice> { new(null, "直接連線") };
-        choices.AddRange(tunnels.Select(t => new TunnelChoice(t.Id, $"{t.DisplayName}（{t.Address}）")));
+        var choices = new List<TunnelChoice> { new(null, L.T("直接連線")) };
+        choices.AddRange(tunnels.Select(t => new TunnelChoice(t.Id, L.F($"{t.DisplayName}（{t.Address}）"))));
         TunnelBox.ItemsSource = choices;
         TunnelBox.SelectedItem = choices.FirstOrDefault(c => c.Id == existing?.TunnelId) ?? choices[0];
         Profile = existing ?? new ServerProfile();
-        Title = existing == null ? "新增伺服器" : "編輯伺服器";
+        Title = existing == null ? L.T("新增伺服器") : L.T("編輯伺服器");
         NameBox.Text = Profile.Name;
         HostBox.Text = Profile.Host;
         PortBox.Text = Profile.Port.ToString();
@@ -63,15 +63,15 @@ public partial class ServerDialog : Window
     void Save_Click(object sender, RoutedEventArgs e)
     {
         string host = HostBox.Text.Trim();
-        if (host.Length == 0) { ShowError("請輸入主機位址"); return; }
-        if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError("Port 必須是 1～65535"); return; }
+        if (host.Length == 0) { ShowError(L.T("請輸入主機位址")); return; }
+        if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError(L.T("Port 必須是 1～65535")); return; }
         bool useKey = SelectedKind == ServerKind.Ssh && SshKeyRadio.IsChecked == true;
-        if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError("找不到金鑰檔"); return; }
-        if (SelectedKind == ServerKind.Ssh && UserBox.Text.Trim().Length == 0) { ShowError("SSH 需要帳號"); return; }
+        if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError(L.T("找不到金鑰檔")); return; }
+        if (SelectedKind == ServerKind.Ssh && UserBox.Text.Trim().Length == 0) { ShowError(L.T("SSH 需要帳號")); return; }
         string forwards = SelectedKind == ServerKind.Ssh ? ForwardBox.Text.Trim() : "";
         string mac = MacBox.Text.Trim();
-        if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError("網路卡位址格式：AA-BB-CC-DD-EE-FF"); return; }
-        if (ServerProfile.ParseForwards(forwards) is null) { ShowError("Port 轉送格式：本機 Port:遠端主機:遠端 Port，多組用逗號分開"); return; }
+        if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError(L.T("網路卡位址格式：AA-BB-CC-DD-EE-FF")); return; }
+        if (ServerProfile.ParseForwards(forwards) is null) { ShowError(L.T("Port 轉送格式：本機 Port:遠端主機:遠端 Port，多組用逗號分開")); return; }
 
         // 主機、Port、經由的 tunnel 改了，或取消記住密碼，舊位址存的密碼就刪掉
         var tunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id;
@@ -121,12 +121,12 @@ public partial class ServerDialog : Window
         bool rdp = _shownKind == ServerKind.Rdp, ssh = _shownKind == ServerKind.Ssh, vnc = !rdp && !ssh;
         EncodingLabel.Visibility = EncodingBox.Visibility = vnc ? Visibility.Visible : Visibility.Collapsed;
         RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
-        KindHeader.Text = rdp ? "遠端桌面" : ssh ? "SSH" : "VNC";
+        KindHeader.Text = rdp ? L.T("遠端桌面") : ssh ? "SSH" : "VNC";
         SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ThemeLabel.Visibility = ThemeBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
-        UserBox.ToolTip = rdp ? "Windows 帳號，網域帳號可填「網域\\帳號」" : null;
+        UserBox.ToolTip = rdp ? L.T("Windows 帳號，網域帳號可填「網域\\帳號」") : null;
         ApplySshAuth();
     }
 
@@ -156,7 +156,7 @@ public partial class ServerDialog : Window
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "選擇 SSH 私鑰",
+            Title = L.T("選擇 SSH 私鑰"),
             InitialDirectory = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"),
         };
         if (dlg.ShowDialog(this) == true) SshKeyBox.Text = dlg.FileName;
@@ -164,7 +164,7 @@ public partial class ServerDialog : Window
 
     void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, $"要刪除「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。", "刪除伺服器",
+        if (MessageBox.Show(this, L.F($"要刪除「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。"), L.T("刪除伺服器"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         CredentialStore.Delete(Profile.KeyHost, Profile.Port);
         Deleted = true;

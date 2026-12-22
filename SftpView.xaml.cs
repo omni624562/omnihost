@@ -80,7 +80,7 @@ public partial class SftpView : UserControl, ISessionView
         var accent = TryFindResource("SystemAccentColor") is Color c ? c : Color.FromRgb(0x00, 0x78, 0xD4);
         Resources["SelectedRowBrush"] = new SolidColorBrush(accent) { Opacity = 0.28 };
         UpdateTransferButtons();
-        ShortDetail = tunnel == null ? "連線中…" : $"經由 {tunnel.DisplayName} 連線中…";
+        ShortDetail = tunnel == null ? L.T("連線中…") : L.F($"經由 {tunnel.DisplayName} 連線中…");
         ShowOverlay(ShortDetail, profile.Address, buttons: false);
     }
 
@@ -126,7 +126,7 @@ public partial class SftpView : UserControl, ISessionView
             if (!_closing)
             {
                 State = SessionState.Ended;
-                ShowOverlay(error == null ? "連線已結束" : "連線中斷", error ?? Profile.Address, buttons: true);
+                ShowOverlay(error == null ? L.T("連線已結束") : L.T("連線中斷"), error ?? Profile.Address, buttons: true);
                 Changed?.Invoke();
             }
         }
@@ -134,8 +134,8 @@ public partial class SftpView : UserControl, ISessionView
 
     void UpdateDetail()
     {
-        Detail = Profile.Address + (Tunnel != null ? $"（經由 {Tunnel.DisplayName}）" : "") + $" · SFTP · {_remotePath}";
-        ShortDetail = $"SFTP · {_remotePath}" + (Tunnel != null ? $" · 經由 {Tunnel.DisplayName}" : "");
+        Detail = Profile.Address + (Tunnel != null ? L.F($"（經由 {Tunnel.DisplayName}）") : "") + $" · SFTP · {_remotePath}";
+        ShortDetail = $"SFTP · {_remotePath}" + (Tunnel != null ? L.F($" · 經由 {Tunnel.DisplayName}") : "");
         Changed?.Invoke();
     }
 
@@ -168,7 +168,7 @@ public partial class SftpView : UserControl, ISessionView
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            SetTransferText($"無法開啟本機資料夾：{ex.Message}", StatusKind.Error);
+            SetTransferText(L.F($"無法開啟本機資料夾：{ex.Message}"), StatusKind.Error);
             return Task.CompletedTask;
         }
         _localPath = path;
@@ -183,7 +183,7 @@ public partial class SftpView : UserControl, ISessionView
 
     void BuildLocalCrumbs()
     {
-        var parts = new List<(string label, string path)> { ("本機", "") };
+        var parts = new List<(string label, string path)> { (L.T("本機"), "") };
         if (_localPath.Length > 0)
         {
             string root = Path.GetPathRoot(_localPath) ?? _localPath;
@@ -192,7 +192,7 @@ public partial class SftpView : UserControl, ISessionView
             foreach (var seg in _localPath[root.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
                 parts.Add((seg, acc = Path.Combine(acc, seg)));
         }
-        BuildCrumbs(LocalCrumbs, LocalCrumbScroll, parts, p => _ = ShowLocalAsync(p), "本機路徑");
+        BuildCrumbs(LocalCrumbs, LocalCrumbScroll, parts, p => _ = ShowLocalAsync(p), L.T("本機路徑"));
     }
 
     void BuildRemoteCrumbs()
@@ -201,7 +201,7 @@ public partial class SftpView : UserControl, ISessionView
         string acc = "";
         foreach (var seg in _remotePath.Split('/', StringSplitOptions.RemoveEmptyEntries))
             parts.Add((seg, acc = acc + "/" + seg));
-        BuildCrumbs(RemoteCrumbs, RemoteCrumbScroll, parts, p => _ = ShowRemoteAsync(p), "遠端路徑");
+        BuildCrumbs(RemoteCrumbs, RemoteCrumbScroll, parts, p => _ = ShowRemoteAsync(p), L.T("遠端路徑"));
     }
 
     void BuildCrumbs(StackPanel panel, ScrollViewer scroll, List<(string label, string path)> parts, Action<string> go, string what)
@@ -287,10 +287,10 @@ public partial class SftpView : UserControl, ISessionView
     void LocalNewFolder_Click(object sender, RoutedEventArgs e)
     {
         if (_localPath.Length == 0) return;
-        var dlg = new NameDialog("新增資料夾", $"在本機「{_localPath}」新增資料夾") { Owner = Window.GetWindow(this) };
+        var dlg = new NameDialog(L.T("新增資料夾"), L.F($"在本機「{_localPath}」新增資料夾")) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() != true) return;
         try { Directory.CreateDirectory(Path.Combine(_localPath, dlg.Value)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTransferText($"無法新增資料夾：{ex.Message}", StatusKind.Error); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTransferText(L.F($"無法新增資料夾：{ex.Message}"), StatusKind.Error); }
         _ = ShowLocalAsync(_localPath);
     }
 
@@ -298,7 +298,7 @@ public partial class SftpView : UserControl, ISessionView
     {
         var items = LocalList.SelectedItems.Cast<FileItem>().ToList();
         if (items.Count == 0 || _localPath.Length == 0) return;
-        if (MessageBox.Show(Window.GetWindow(this), $"要把 {Describe(items)} 移到資源回收筒嗎？", "刪除本機項目",
+        if (MessageBox.Show(Window.GetWindow(this), L.F($"要把 {Describe(items)} 移到資源回收筒嗎？"), L.T("刪除本機項目"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         try
         {
@@ -314,7 +314,7 @@ public partial class SftpView : UserControl, ISessionView
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
-            SetTransferText($"刪除失敗：{ex.Message}", StatusKind.Error);
+            SetTransferText(L.F($"刪除失敗：{ex.Message}"), StatusKind.Error);
         }
         _ = ShowLocalAsync(_localPath);
     }
@@ -336,22 +336,22 @@ public partial class SftpView : UserControl, ISessionView
         if (LocalList.SelectedItem is not FileItem item) return;
         if (item.IsDir) { _ = ShowLocalAsync(item.FullPath); return; }
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.FullPath) { UseShellExecute = true }); }
-        catch (Exception ex) { SetTransferText($"無法開啟：{ex.Message}", StatusKind.Error); }
+        catch (Exception ex) { SetTransferText(L.F($"無法開啟：{ex.Message}"), StatusKind.Error); }
     }
 
     void LocalRename_Click(object sender, RoutedEventArgs e)
     {
         if (LocalList.SelectedItem is not FileItem item || _localPath.Length == 0) return;
-        var dlg = new NameDialog("重新命名", $"把本機的「{item.Name}」改名為", item.Name) { Owner = Window.GetWindow(this) };
+        var dlg = new NameDialog(L.T("重新命名"), L.F($"把本機的「{item.Name}」改名為"), item.Name) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() != true || dlg.Value == item.Name) return;
         string target = Path.Combine(_localPath, dlg.Value);
         try
         {
             if (Path.Exists(target) && !string.Equals(target, item.FullPath, StringComparison.OrdinalIgnoreCase))
-                throw new IOException($"已有同名項目「{dlg.Value}」");
+                throw new IOException(L.F($"已有同名項目「{dlg.Value}」"));
             if (item.IsDir) Directory.Move(item.FullPath, target); else File.Move(item.FullPath, target);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTransferText($"無法重新命名：{ex.Message}", StatusKind.Error); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTransferText(L.F($"無法重新命名：{ex.Message}"), StatusKind.Error); }
         _ = ShowLocalAsync(_localPath);
     }
 
@@ -379,7 +379,7 @@ public partial class SftpView : UserControl, ISessionView
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            SetTransferText($"無法開啟遠端資料夾：{ex.Message}", StatusKind.Error);
+            SetTransferText(L.F($"無法開啟遠端資料夾：{ex.Message}"), StatusKind.Error);
             return;
         }
         _remotePath = path.Length > 1 ? path.TrimEnd('/') : path;
@@ -445,16 +445,16 @@ public partial class SftpView : UserControl, ISessionView
     async void RemoteRename_Click(object sender, RoutedEventArgs e)
     {
         if (RemoteList.SelectedItem is not FileItem item || _sftp == null) return;
-        var dlg = new NameDialog("重新命名", $"把遠端的「{item.Name}」改名為", item.Name) { Owner = Window.GetWindow(this) };
+        var dlg = new NameDialog(L.T("重新命名"), L.F($"把遠端的「{item.Name}」改名為"), item.Name) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() != true || dlg.Value == item.Name) return;
         string target = RemoteJoin(_remotePath, dlg.Value);
         try
         {
             if (await _sftp.ExistsAsync(target, CancellationToken.None))
-                throw new IOException($"已有同名項目「{dlg.Value}」");
+                throw new IOException(L.F($"已有同名項目「{dlg.Value}」"));
             await _sftp.RenameFileAsync(item.FullPath, target, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { SetTransferText($"無法重新命名：{ex.Message}", StatusKind.Error); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { SetTransferText(L.F($"無法重新命名：{ex.Message}"), StatusKind.Error); }
         await ShowRemoteAsync(_remotePath);
     }
 
@@ -479,10 +479,10 @@ public partial class SftpView : UserControl, ISessionView
     async void RemoteNewFolder_Click(object sender, RoutedEventArgs e)
     {
         if (_sftp == null) return;
-        var dlg = new NameDialog("新增資料夾", $"在遠端「{_remotePath}」新增資料夾") { Owner = Window.GetWindow(this) };
+        var dlg = new NameDialog(L.T("新增資料夾"), L.F($"在遠端「{_remotePath}」新增資料夾")) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() != true) return;
         try { await _sftp.CreateDirectoryAsync(RemoteJoin(_remotePath, dlg.Value), CancellationToken.None); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { SetTransferText($"無法新增資料夾：{ex.Message}", StatusKind.Error); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { SetTransferText(L.F($"無法新增資料夾：{ex.Message}"), StatusKind.Error); }
         await ShowRemoteAsync(_remotePath);
     }
 
@@ -490,7 +490,7 @@ public partial class SftpView : UserControl, ISessionView
     {
         var items = RemoteList.SelectedItems.Cast<FileItem>().ToList();
         if (items.Count == 0 || _sftp == null) return;
-        if (MessageBox.Show(Window.GetWindow(this), $"要永久刪除遠端的 {Describe(items)} 嗎？\n\n遠端刪除無法復原。", "刪除遠端項目",
+        if (MessageBox.Show(Window.GetWindow(this), L.F($"要永久刪除遠端的 {Describe(items)} 嗎？\n\n遠端刪除無法復原。"), L.T("刪除遠端項目"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         await RunTransferAsync("刪除", async ct =>
         {
@@ -500,7 +500,7 @@ public partial class SftpView : UserControl, ISessionView
 
     async Task DeleteRemoteAsync(FileItem item, CancellationToken ct)
     {
-        SetTransferText($"刪除：{item.FullPath}", StatusKind.Delete);
+        SetTransferText(L.F($"刪除：{item.FullPath}"), StatusKind.Delete);
         if (item.IsDir)
         {
             var children = new List<FileItem>();
@@ -513,7 +513,7 @@ public partial class SftpView : UserControl, ISessionView
     }
 
     static string Describe(List<FileItem> items) =>
-        items.Count == 1 ? $"「{items[0].Name}」" : $"「{items[0].Name}」等 {items.Count} 個項目";
+        items.Count == 1 ? L.F($"「{items[0].Name}」") : L.F($"「{items[0].Name}」等 {items.Count} 個項目");
 
     // ── 上傳／下載 ───────────────────────────────────────
 
@@ -521,7 +521,7 @@ public partial class SftpView : UserControl, ISessionView
     {
         if (LocalList.SelectedItems.Count == 0 || _localPath.Length == 0)
         {
-            SetTransferText("先在左邊選取要上傳的檔案或資料夾", StatusKind.Info);
+            SetTransferText(L.T("先在左邊選取要上傳的檔案或資料夾"), StatusKind.Info);
             return;
         }
         _ = UploadAsync(LocalList.SelectedItems.Cast<FileItem>().Select(i => i.FullPath).ToList());
@@ -531,7 +531,7 @@ public partial class SftpView : UserControl, ISessionView
     {
         if (RemoteList.SelectedItems.Count == 0 || _localPath.Length == 0)
         {
-            SetTransferText(_localPath.Length == 0 ? "先在左邊開啟要存放的資料夾" : "先在右邊選取要下載的檔案或資料夾", StatusKind.Info);
+            SetTransferText(_localPath.Length == 0 ? L.T("先在左邊開啟要存放的資料夾") : L.T("先在右邊選取要下載的檔案或資料夾"), StatusKind.Info);
             return;
         }
         _ = DownloadAsync(RemoteList.SelectedItems.Cast<FileItem>().ToList());
@@ -542,8 +542,8 @@ public partial class SftpView : UserControl, ISessionView
     {
         int up = _localPath.Length == 0 ? 0 : LocalList.SelectedItems.Count;
         int down = RemoteList.SelectedItems.Count;
-        UploadButton.Content = up > 0 ? $"上傳 {up} 項 →" : "上傳 →";
-        DownloadButton.Content = down > 0 ? $"← 下載 {down} 項" : "← 下載";
+        UploadButton.Content = up > 0 ? L.F($"上傳 {up} 項 →") : L.T("上傳 →");
+        DownloadButton.Content = down > 0 ? L.F($"← 下載 {down} 項") : L.T("← 下載");
         var accent = (Style)FindResource("AccentButtonStyle");
         var normal = (Style)FindResource(typeof(Button));
         UploadButton.Style = up > 0 ? accent : normal;
@@ -571,7 +571,7 @@ public partial class SftpView : UserControl, ISessionView
         var existing = new List<string>();
         foreach (var n in names)
             if (await _sftp.ExistsAsync(RemoteJoin(target, n), CancellationToken.None)) existing.Add(n);
-        bool? overwrite = AskOverwrite(existing, "遠端");
+        bool? overwrite = AskOverwrite(existing, L.T("遠端"));
         if (overwrite == null) return;
 
         await RunTransferAsync("上傳", async ct =>
@@ -620,7 +620,7 @@ public partial class SftpView : UserControl, ISessionView
         if (_sftp == null || items.Count == 0 || _transferCts != null || _localPath.Length == 0) return;
         string target = _localPath;
         var existing = items.Where(i => Path.Exists(Path.Combine(target, i.Name))).Select(i => i.Name).ToList();
-        bool? overwrite = AskOverwrite(existing, "本機");
+        bool? overwrite = AskOverwrite(existing, L.T("本機"));
         if (overwrite == null) return;
 
         await RunTransferAsync("下載", async ct =>
@@ -678,9 +678,9 @@ public partial class SftpView : UserControl, ISessionView
     bool? AskOverwrite(List<string> existing, string where)
     {
         if (existing.Count == 0) return true;
-        string list = string.Join("\n", existing.Take(8).Select(n => "・" + n)) + (existing.Count > 8 ? $"\n…等 {existing.Count} 個" : "");
+        string list = string.Join("\n", existing.Take(8).Select(n => "・" + n)) + (existing.Count > 8 ? L.F($"\n…等 {existing.Count} 個") : "");
         var r = MessageBox.Show(Window.GetWindow(this),
-            $"{where}已有同名項目：\n\n{list}\n\n是：覆寫　否：略過這些項目，其餘照常傳輸　取消：不傳輸", "已有同名項目",
+            L.F($"{where}已有同名項目：\n\n{list}\n\n是：覆寫　否：略過這些項目，其餘照常傳輸　取消：不傳輸"), L.T("已有同名項目"),
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         return r switch { MessageBoxResult.Yes => true, MessageBoxResult.No => false, _ => null };
     }
@@ -691,12 +691,13 @@ public partial class SftpView : UserControl, ISessionView
         _transferCts = new CancellationTokenSource();
         _doneBytes = _totalBytes = 0;
         _fileNo = _totalFiles = 0;
-        _transferWhat = what;
+        var busy = what switch { "上傳" => StatusKind.Upload, "下載" => StatusKind.Download, _ => StatusKind.Delete };
+        _transferWhat = what = L.T(what); // 呼叫端傳中文原文，用來判斷種類；之後只用來顯示
         _lastUiTick = -1000;
         UploadButton.IsEnabled = DownloadButton.IsEnabled = false;
         TransferProgress.Value = 0;
         TransferProgress.Visibility = CancelTransferButton.Visibility = Visibility.Visible;
-        SetTransferText($"{what}中…", what switch { "上傳" => StatusKind.Upload, "下載" => StatusKind.Download, _ => StatusKind.Delete });
+        SetTransferText(L.F($"{what}中…"), busy);
         string result;
         StatusKind kind;
         try
@@ -705,12 +706,12 @@ public partial class SftpView : UserControl, ISessionView
             await work(_transferCts.Token);
             double secs = _transferClock.Elapsed.TotalSeconds;
             result = _doneBytes > 0 && secs > 0
-                ? $"{what}完成：{FileItem.FormatSize(_doneBytes)}，{secs:0.0} 秒，平均 {FileItem.FormatSize((long)(_doneBytes / secs))}/s"
-                : $"{what}完成";
+                ? L.F($"{what}完成：{FileItem.FormatSize(_doneBytes)}，{secs:0.0} 秒，平均 {FileItem.FormatSize((long)(_doneBytes / secs))}/s")
+                : L.F($"{what}完成");
             kind = StatusKind.Done;
         }
-        catch (OperationCanceledException) { result = $"已取消{what}"; kind = StatusKind.Info; }
-        catch (Exception ex) { result = $"{what}失敗：{ex.Message}"; kind = StatusKind.Error; }
+        catch (OperationCanceledException) { result = L.F($"已取消{what}"); kind = StatusKind.Info; }
+        catch (Exception ex) { result = L.F($"{what}失敗：{ex.Message}"); kind = StatusKind.Error; }
         finally
         {
             _transferCts.Dispose();
@@ -735,20 +736,20 @@ public partial class SftpView : UserControl, ISessionView
         double pct = _totalBytes > 0 ? 100.0 * done / _totalBytes : 0;
         double speed = now > 0 ? done / (now / 1000.0) : 0;
         TransferProgress.Value = pct;
-        string count = _totalFiles > 1 ? $"（{Math.Min(_fileNo, _totalFiles)}/{_totalFiles}）" : "";
-        TransferText.Text = $"{_transferWhat}中：{name}{count}";
-        string stats = $"{FileItem.FormatSize(done)} / {FileItem.FormatSize(_totalBytes)}（{pct:0}%）";
+        string count = _totalFiles > 1 ? L.F($"（{Math.Min(_fileNo, _totalFiles)}/{_totalFiles}）") : "";
+        TransferText.Text = L.F($"{_transferWhat}中：{name}{count}");
+        string stats = L.F($"{FileItem.FormatSize(done)} / {FileItem.FormatSize(_totalBytes)}（{pct:0}%）");
         if (now >= 500 && speed > 0)
-            stats += $" · {FileItem.FormatSize((long)speed)}/s · 剩 {Remaining((_totalBytes - done) / speed)}";
+            stats += L.F($" · {FileItem.FormatSize((long)speed)}/s · 剩 {Remaining((_totalBytes - done) / speed)}");
         TransferStats.Text = stats;
     }
 
     static string Remaining(double secs) => secs switch
     {
-        < 1 => "不到 1 秒",
-        < 60 => $"{secs:0} 秒",
-        < 3600 => $"{(int)(secs / 60)} 分 {(int)secs % 60} 秒",
-        _ => $"{(int)(secs / 3600)} 小時 {(int)(secs % 3600) / 60} 分",
+        < 1 => L.T("不到 1 秒"),
+        < 60 => L.F($"{secs:0} 秒"),
+        < 3600 => L.F($"{(int)(secs / 60)} 分 {(int)secs % 60} 秒"),
+        _ => L.F($"{(int)(secs / 3600)} 小時 {(int)(secs % 3600) / 60} 分"),
     };
 
     enum StatusKind { None, Info, Upload, Download, Delete, Done, Error }

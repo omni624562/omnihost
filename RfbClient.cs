@@ -84,35 +84,35 @@ public sealed class RfbClient : IDisposable
         // 1. 協定版本
         var ver = await ReadAsync(s, 12, ct);
         if (!Encoding.ASCII.GetString(ver).StartsWith("RFB "))
-            throw new IOException("對方不是 VNC 伺服器");
+            throw new IOException(L.T("對方不是 VNC 伺服器"));
         await s.WriteAsync(Encoding.ASCII.GetBytes("RFB 003.008\n"), ct);
 
         // 2. 安全類型
         int count = (await ReadAsync(s, 1, ct))[0];
         if (count == 0)
-            throw new IOException("伺服器拒絕連線：" + await ReadReasonAsync(s, ct));
+            throw new IOException(L.T("伺服器拒絕連線：") + await ReadReasonAsync(s, ct));
         var types = await ReadAsync(s, count, ct);
         if (Array.IndexOf(types, SecVeNCrypt) < 0)
-            throw new IOException($"伺服器不支援 VeNCrypt（提供的類型：{string.Join(", ", types)}）");
+            throw new IOException(L.F($"伺服器不支援 VeNCrypt（提供的類型：{string.Join(", ", types)}）"));
         await s.WriteAsync(new[] { SecVeNCrypt }, ct);
 
         // 3. VeNCrypt 0.2 協商，選 X509Plain
         await ReadAsync(s, 2, ct);
         await s.WriteAsync(new byte[] { 0, 2 }, ct);
         if ((await ReadAsync(s, 1, ct))[0] != 0)
-            throw new IOException("VeNCrypt 版本不相容");
+            throw new IOException(L.T("VeNCrypt 版本不相容"));
         int subCount = (await ReadAsync(s, 1, ct))[0];
         var subs = await ReadAsync(s, subCount * 4, ct);
         bool hasX509Plain = false;
         for (int i = 0; i < subCount; i++)
             if (BinaryPrimitives.ReadUInt32BigEndian(subs.AsSpan(i * 4)) == SubX509Plain) hasX509Plain = true;
         if (!hasX509Plain)
-            throw new IOException("伺服器不支援 VeNCrypt X509Plain");
+            throw new IOException(L.T("伺服器不支援 VeNCrypt X509Plain"));
         var sel = new byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(sel, SubX509Plain);
         await s.WriteAsync(sel, ct);
         if ((await ReadAsync(s, 1, ct))[0] != 1)
-            throw new IOException("伺服器拒絕 X509Plain");
+            throw new IOException(L.T("伺服器拒絕 X509Plain"));
 
         // 4. TLS 握手，以指紋比對（pinning）決定是否信任憑證
         _ssl = new SslStream(new ActivityStream(s, this), false, (_, cert, _, _) =>
@@ -123,7 +123,7 @@ public sealed class RfbClient : IDisposable
         }
         catch (AuthenticationException)
         {
-            throw new IOException("未信任伺服器憑證，已中止連線（尚未送出帳密）");
+            throw new IOException(L.T("未信任伺服器憑證，已中止連線（尚未送出帳密）"));
         }
 
         // 5. Plain 驗證：帳號長度、密碼長度、帳號、密碼
@@ -141,8 +141,8 @@ public sealed class RfbClient : IDisposable
         if (BinaryPrimitives.ReadUInt32BigEndian(result) != 0)
         {
             string reason;
-            try { reason = await ReadReasonAsync(_ssl, ct); } catch { reason = "帳號或密碼錯誤"; }
-            throw new IOException("登入失敗：" + reason);
+            try { reason = await ReadReasonAsync(_ssl, ct); } catch { reason = L.T("帳號或密碼錯誤"); }
+            throw new IOException(L.T("登入失敗：") + reason);
         }
 
         // 6. ClientInit（shared = 1）與 ServerInit
@@ -204,7 +204,7 @@ public sealed class RfbClient : IDisposable
         }
         catch (OperationCanceledException) when (timedOut)
         {
-            throw new IOException("超過 30 秒沒有收到伺服器的回應，連線可能已中斷");
+            throw new IOException(L.T("超過 30 秒沒有收到伺服器的回應，連線可能已中斷"));
         }
         finally
         {
@@ -215,7 +215,7 @@ public sealed class RfbClient : IDisposable
 
     async Task ReceiveAsync(CancellationToken ct)
     {
-        var s = _ssl ?? throw new InvalidOperationException("尚未連線");
+        var s = _ssl ?? throw new InvalidOperationException(L.T("尚未連線"));
         while (true)
         {
             int type = (await ReadAsync(s, 1, ct))[0];
@@ -282,7 +282,7 @@ public sealed class RfbClient : IDisposable
                         else if (enc == EncTight)
                             px = await DecodeTightAsync(s, w, h, ct);
                         else
-                            throw new IOException($"不支援的編碼：{enc}");
+                            throw new IOException(L.F($"不支援的編碼：{enc}"));
                         if (enc != _lastEncoding)
                         {
                             _lastEncoding = enc;
@@ -309,7 +309,7 @@ public sealed class RfbClient : IDisposable
                         HandleExtClipboard(await ReadAsync(s, -ctLen, ct));
                     break;
                 default:
-                    throw new IOException($"未知的伺服器訊息：{type}");
+                    throw new IOException(L.F($"未知的伺服器訊息：{type}"));
             }
         }
     }
@@ -336,7 +336,7 @@ public sealed class RfbClient : IDisposable
         int ReadByte()
         {
             int b = z.ReadByte();
-            return b < 0 ? throw new IOException("ZRLE 資料不完整") : b;
+            return b < 0 ? throw new IOException(L.T("ZRLE 資料不完整")) : b;
         }
 
         int ReadRunLength()
@@ -356,7 +356,7 @@ public sealed class RfbClient : IDisposable
 
             void Fill(int start, int count, uint c)
             {
-                if (start + count > total) throw new IOException("ZRLE run 超出 tile 範圍");
+                if (start + count > total) throw new IOException(L.T("ZRLE run 超出 tile 範圍"));
                 for (int i = start; i < start + count; i++) Set(i, c);
             }
 
@@ -412,7 +412,7 @@ public sealed class RfbClient : IDisposable
                 }
             }
             else
-                throw new IOException($"未知的 ZRLE 子編碼：{sub}");
+                throw new IOException(L.F($"未知的 ZRLE 子編碼：{sub}"));
         }
         return px;
     }
@@ -446,7 +446,7 @@ public sealed class RfbClient : IDisposable
             var jpg = await ReadAsync(s, await ReadCompactLengthAsync(s, ct), ct);
             return Task.Run(() => DecodeJpeg(jpg, w, h));
         }
-        if (type > 9) throw new IOException($"不支援的 Tight 壓縮類型：{type}");
+        if (type > 9) throw new IOException(L.F($"不支援的 Tight 壓縮類型：{type}"));
 
         // Basic：bit 4-5 = 串流編號，bit 6 = 後面接濾波器編號
         int streamId = type & 3;
@@ -460,7 +460,7 @@ public sealed class RfbClient : IDisposable
             for (int i = 0; i < n; i++) palette[i] = Rgb(pb, i * 3);
         }
         else if (filter != 0 && filter != 2)
-            throw new IOException($"不支援的 Tight 濾波器：{filter}");
+            throw new IOException(L.F($"不支援的 Tight 濾波器：{filter}"));
 
         int rowBytes = palette == null ? w * 3 : palette.Length == 2 ? (w + 7) / 8 : w;
         var data = new byte[rowBytes * h];
@@ -486,7 +486,7 @@ public sealed class RfbClient : IDisposable
                 int idx = palette.Length == 2
                     ? (data[y * rowBytes + (x >> 3)] >> (7 - (x & 7))) & 1
                     : data[y * w + x];
-                if (idx >= palette.Length) throw new IOException("Tight 調色盤索引超出範圍");
+                if (idx >= palette.Length) throw new IOException(L.T("Tight 調色盤索引超出範圍"));
                 BinaryPrimitives.WriteUInt32LittleEndian(px.AsSpan((y * w + x) * 4), palette[idx]);
             }
         }
@@ -525,7 +525,7 @@ public sealed class RfbClient : IDisposable
     static byte[] DecodeJpeg(byte[] jpg, int w, int h)
     {
         var frame = new JpegBitmapDecoder(new MemoryStream(jpg), BitmapCreateOptions.None, BitmapCacheOption.Default).Frames[0];
-        if (frame.PixelWidth != w || frame.PixelHeight != h) throw new IOException("Tight JPEG 尺寸不符");
+        if (frame.PixelWidth != w || frame.PixelHeight != h) throw new IOException(L.T("Tight JPEG 尺寸不符"));
         var px = new byte[w * h * 4];
         BitmapSource src = frame.Format == PixelFormats.Bgr32 ? frame : new FormatConvertedBitmap(frame, PixelFormats.Bgr32, null, 0);
         src.CopyPixels(px, w * 4, 0);

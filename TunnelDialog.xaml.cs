@@ -17,7 +17,7 @@ public partial class TunnelDialog : Window
         InitializeComponent();
         _usedBy = usedBy;
         Profile = existing ?? new TunnelProfile();
-        Title = existing == null ? "新增 SSH tunnel" : "編輯 SSH tunnel";
+        Title = existing == null ? L.T("新增 SSH tunnel") : L.T("編輯 SSH tunnel");
         NameBox.Text = Profile.Name;
         HostBox.Text = Profile.Host;
         PortBox.Text = Profile.Port.ToString();
@@ -41,7 +41,7 @@ public partial class TunnelDialog : Window
     {
         var dlg = new OpenFileDialog
         {
-            Title = "選擇 SSH 私鑰",
+            Title = L.T("選擇 SSH 私鑰"),
             InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"),
         };
         if (dlg.ShowDialog(this) == true) KeyFileBox.Text = dlg.FileName;
@@ -51,10 +51,10 @@ public partial class TunnelDialog : Window
     {
         string host = HostBox.Text.Trim(), user = UserBox.Text.Trim();
         bool useKey = KeyRadio.IsChecked == true;
-        if (host.Length == 0) { ShowError("請輸入主機位址"); return; }
-        if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError("Port 必須是 1～65535"); return; }
-        if (user.Length == 0) { ShowError("請輸入帳號"); return; }
-        if (useKey && !File.Exists(KeyFileBox.Text.Trim())) { ShowError("找不到金鑰檔"); return; }
+        if (host.Length == 0) { ShowError(L.T("請輸入主機位址")); return; }
+        if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError(L.T("Port 必須是 1～65535")); return; }
+        if (user.Length == 0) { ShowError(L.T("請輸入帳號")); return; }
+        if (useKey && !File.Exists(KeyFileBox.Text.Trim())) { ShowError(L.T("找不到金鑰檔")); return; }
 
         // 主機或 Port 改了、改用金鑰、或取消記住密碼，舊位址存的密碼就刪掉
         bool keepPassword = !useKey && RememberBox.IsChecked == true;
@@ -73,9 +73,9 @@ public partial class TunnelDialog : Window
 
     void Delete_Click(object sender, RoutedEventArgs e)
     {
-        string extra = _usedBy > 0 ? $"\n\n有 {_usedBy} 台伺服器經由這條 tunnel，刪除後會改為直接連線。" : "";
-        if (MessageBox.Show(this, $"要刪除 SSH tunnel「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。{extra}",
-                "刪除 SSH tunnel", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        string extra = _usedBy > 0 ? L.F($"\n\n有 {_usedBy} 台伺服器經由這條 tunnel，刪除後會改為直接連線。") : "";
+        if (MessageBox.Show(this, L.F($"要刪除 SSH tunnel「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。{extra}"),
+                L.T("刪除 SSH tunnel"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         CredentialStore.Delete(Profile.Host, Profile.Port);
         Deleted = true;
         DialogResult = true;

@@ -26,7 +26,7 @@ public partial class NameDialog : Window
     {
         if (Value.Length == 0 || Value.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0)
         {
-            ErrorText.Text = "名稱不可空白，也不能包含 / \\ : * ? \" < > |";
+            ErrorText.Text = L.T("名稱不可空白，也不能包含 / \\ : * ? \" < > |");
             ErrorText.Visibility = Visibility.Visible;
             return;
         }

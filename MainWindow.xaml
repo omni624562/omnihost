@@ -54,7 +54,7 @@
             <Setter Property="HorizontalAlignment" Value="Right"/>
             <Setter Property="VerticalAlignment" Value="Top"/>
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
-            <Setter Property="ToolTip" Value="更多選項"/>
+            <Setter Property="ToolTip" Value="{local:T '更多選項'}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -98,23 +98,23 @@
 
         <!-- 伺服器磚的選單（右鍵或「⋯」） -->
         <ContextMenu x:Key="ServerMenu" x:Shared="False">
-            <MenuItem Header="連線" Click="ServerConnect_Click"/>
-            <MenuItem Header="檔案（SFTP）" Click="ServerFiles_Click"
+            <MenuItem Header="{local:T '連線'}" Click="ServerConnect_Click"/>
+            <MenuItem Header="{local:T '檔案（SFTP）'}" Click="ServerFiles_Click"
                       Visibility="{Binding IsSsh, Converter={StaticResource BoolToVis}}"
-                      AutomationProperties.Name="{Binding DisplayName, StringFormat=檔案 {0}}"/>
-            <MenuItem Header="設定免密碼登入…" Click="ServerSetupKey_Click"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '檔案 {0}'}}"/>
+            <MenuItem Header="{local:T '設定免密碼登入…'}" Click="ServerSetupKey_Click"
                       Visibility="{Binding CanSetupKey, Converter={StaticResource BoolToVis}}"
-                      AutomationProperties.Name="{Binding DisplayName, StringFormat=免密碼 {0}}"/>
-            <MenuItem Header="啟動虛擬機" Click="ServerStartVm_Click"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '免密碼 {0}'}}"/>
+            <MenuItem Header="{local:T '啟動虛擬機'}" Click="ServerStartVm_Click"
                       Visibility="{Binding CanStartVm, Converter={StaticResource BoolToVis}}"
-                      AutomationProperties.Name="{Binding DisplayName, StringFormat=啟動虛擬機 {0}}"/>
-            <MenuItem Header="喚醒（Wake-on-LAN）" Click="ServerWake_Click"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '啟動虛擬機 {0}'}}"/>
+            <MenuItem Header="{local:T '喚醒（Wake-on-LAN）'}" Click="ServerWake_Click"
                       Visibility="{Binding CanWake, Converter={StaticResource BoolToVis}}"
-                      AutomationProperties.Name="{Binding DisplayName, StringFormat=喚醒 {0}}"/>
-            <MenuItem Header="編輯" Click="ServerEdit_Click"
-                      AutomationProperties.Name="{Binding DisplayName, StringFormat=編輯 {0}}"/>
-            <MenuItem Header="複製一份…" Click="ServerDuplicate_Click"
-                      AutomationProperties.Name="{Binding DisplayName, StringFormat=複製 {0}}"/>
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '喚醒 {0}'}}"/>
+            <MenuItem Header="{local:T '編輯'}" Click="ServerEdit_Click"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '編輯 {0}'}}"/>
+            <MenuItem Header="{local:T '複製一份…'}" Click="ServerDuplicate_Click"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '複製 {0}'}}"/>
         </ContextMenu>
 
         <!-- 伺服器磚 -->
@@ -123,13 +123,13 @@
                 <Button x:Name="Tile" Style="{StaticResource TileButton}" Click="ServerConnect_Click"
                         PreviewMouseLeftButtonDown="Tile_PreviewMouseLeftButtonDown" PreviewMouseMove="Tile_PreviewMouseMove"
                         ContextMenu="{StaticResource ServerMenu}"
-                        AutomationProperties.Name="{Binding DisplayName, StringFormat=連線 {0}}">
+                        AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '連線 {0}'}}">
                     <Button.ToolTip>
                         <StackPanel>
                             <TextBlock Text="{Binding Address}" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding ViaText}"/>
                             <TextBlock Text="{Binding LastConnectedText}"/>
-                            <TextBlock Text="按一下連線；右鍵或「⋯」可開檔案、編輯" Margin="0,4,0,0"
+                            <TextBlock Text="{local:T '按一下連線；右鍵或「⋯」可開檔案、編輯'}" Margin="0,4,0,0"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         </StackPanel>
                     </Button.ToolTip>
@@ -156,7 +156,7 @@
                 <Ellipse x:Name="StateDot" Width="9" Height="9" Margin="10,10,0,0" HorizontalAlignment="Left"
                          VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed"/>
                 <Button Style="{StaticResource TileMore}" Content="&#xE712;" Click="TileMore_Click"
-                        AutomationProperties.Name="{Binding DisplayName, StringFormat=更多 {0}}"/>
+                        AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '更多 {0}'}}"/>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding TileStatus}" Value="Connecting">
@@ -200,12 +200,12 @@
         <DataTemplate DataType="{x:Type local:GroupHeader}">
             <Button Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,4,0,8"
                     Click="GroupHeader_Click" AllowDrop="True" DragOver="Tile_DragOver" Drop="Tile_Drop"
-                    AutomationProperties.Name="{Binding Name, StringFormat=群組 {0}}"
-                    ToolTip="按一下收合或展開；右鍵可整組連線；把磚拖到這裡可移進這個群組">
+                    AutomationProperties.Name="{Binding Name, StringFormat={local:T '群組 {0}'}}"
+                    ToolTip="{local:T '按一下收合或展開；右鍵可整組連線；把磚拖到這裡可移進這個群組'}">
                 <Button.ContextMenu>
                     <ContextMenu>
-                        <MenuItem Header="全部連線" Click="GroupConnectAll_Click"
-                                  AutomationProperties.Name="{Binding Name, StringFormat=全部連線 {0}}"/>
+                        <MenuItem Header="{local:T '全部連線'}" Click="GroupConnectAll_Click"
+                                  AutomationProperties.Name="{Binding Name, StringFormat={local:T '全部連線 {0}'}}"/>
                     </ContextMenu>
                 </Button.ContextMenu>
                 <Button.Template>
@@ -233,11 +233,11 @@
         <DataTemplate DataType="{x:Type local:AddServerItem}">
             <Button Width="170" Height="136" Margin="0,0,12,12" Style="{StaticResource TileButton}"
                     AllowDrop="True" DragOver="Tile_DragOver" Drop="Tile_Drop"
-                    Background="Transparent" AutomationProperties.Name="新增伺服器" Click="AddServer_Click">
+                    Background="Transparent" AutomationProperties.Name="{local:T '新增伺服器'}" Click="AddServer_Click">
                 <StackPanel>
                     <TextBlock Style="{StaticResource TileGlyph}" Text="&#xE710;" FontSize="22" Margin="0,14,0,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <TextBlock Text="新增伺服器" Margin="0,16,0,0" TextAlignment="Center"
+                    <TextBlock Text="{local:T '新增伺服器'}" Margin="0,16,0,0" TextAlignment="Center"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
             </Button>
@@ -245,11 +245,11 @@
         <!-- SSH tunnel 磚：點一下編輯 -->
         <DataTemplate DataType="{x:Type local:TunnelProfile}">
             <Button Width="170" Height="136" Margin="0,0,12,12" Style="{StaticResource TileButton}" Click="TunnelEdit_Click"
-                    AutomationProperties.Name="{Binding DisplayName, StringFormat=編輯 tunnel {0}}">
+                    AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '編輯 tunnel {0}'}}">
                 <Button.ToolTip>
                     <StackPanel>
                         <TextBlock Text="{Binding Address}" FontWeight="SemiBold"/>
-                        <TextBlock Text="按一下編輯" Margin="0,4,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Text="{local:T '按一下編輯'}" Margin="0,4,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
                 </Button.ToolTip>
                 <StackPanel Width="148">
@@ -265,11 +265,11 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:AddTunnelItem}">
             <Button Width="170" Height="136" Margin="0,0,12,12" Style="{StaticResource TileButton}"
-                    Background="Transparent" AutomationProperties.Name="新增 SSH tunnel" Click="AddTunnel_Click">
+                    Background="Transparent" AutomationProperties.Name="{local:T '新增 SSH tunnel'}" Click="AddTunnel_Click">
                 <StackPanel>
                     <TextBlock Style="{StaticResource TileGlyph}" Text="&#xE710;" FontSize="22" Margin="0,14,0,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <TextBlock Text="新增 SSH tunnel" Margin="0,16,0,0" TextAlignment="Center"
+                    <TextBlock Text="{local:T '新增 SSH tunnel'}" Margin="0,16,0,0" TextAlignment="Center"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
             </Button>
@@ -362,13 +362,13 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
                 <StackPanel x:Name="TabStrip" Orientation="Horizontal" VerticalAlignment="Bottom"/>
                 <Button Style="{StaticResource TitleIconButton}" Content="&#xE710;" FontSize="12" Margin="2,0,0,0"
-                        ToolTip="回首頁開新連線" AutomationProperties.Name="新連線" Click="NewTab_Click"/>
+                        ToolTip="{local:T '回首頁開新連線'}" AutomationProperties.Name="{local:T '新連線'}" Click="NewTab_Click"/>
             </StackPanel>
             <!-- 右側：首頁顯示狀態；連線分頁顯示細節、中斷、截圖。設定選單都在 -->
             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
                 <StackPanel x:Name="IdleStatus" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="Gray" Margin="10,0,6,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="StatusText" Text="未連線" MaxWidth="420" TextTrimming="CharacterEllipsis"
+                    <TextBlock x:Name="StatusText" Text="{local:T '未連線'}" MaxWidth="420" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" Margin="0,0,6,0"
                                WindowChrome.IsHitTestVisibleInChrome="True"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
@@ -376,9 +376,9 @@
                 <!-- SSH 終端機分頁：常用指令片段 -->
                 <!-- 同步輸入：打開時，目前 SSH 分頁打的字也送到其他已連線的 SSH 分頁 -->
                 <Button x:Name="BroadcastButton" Style="{StaticResource TitleIconButton}" Content="&#xE895;" Visibility="Collapsed"
-                        ToolTip="同步輸入到所有 SSH 分頁（目前關閉）" AutomationProperties.Name="同步輸入" Click="BroadcastButton_Click"/>
+                        ToolTip="{local:T '同步輸入到所有 SSH 分頁（目前關閉）'}" AutomationProperties.Name="{local:T '同步輸入'}" Click="BroadcastButton_Click"/>
                 <Button x:Name="SnippetButton" Style="{StaticResource TitleIconButton}" Content="&#xE943;" Visibility="Collapsed"
-                        ToolTip="指令片段" AutomationProperties.Name="指令片段" Click="SnippetButton_Click"/>
+                        ToolTip="{local:T '指令片段'}" AutomationProperties.Name="{local:T '指令片段'}" Click="SnippetButton_Click"/>
                 <!-- SSH 分割窗格：右邊再開一個連到同一台的終端機 -->
                 <Button x:Name="SplitButton" Style="{StaticResource TitleIconButton}" Content="&#xE8A0;" Visibility="Collapsed"
                         Click="SplitButton_Click"/>
@@ -388,39 +388,47 @@
                 <Button x:Name="DisconnectButton" Style="{StaticResource TitleIconButton}" Content="&#xE7E8;" Visibility="Collapsed"
                         Click="DisconnectButton_Click"/>
                 <Button x:Name="SettingsButton" Style="{StaticResource TitleIconButton}" Content="&#xE713;"
-                        ToolTip="設定" AutomationProperties.Name="設定" Click="SettingsButton_Click">
+                        ToolTip="{local:T '設定'}" AutomationProperties.Name="{local:T '設定'}" Click="SettingsButton_Click">
                     <Button.ContextMenu>
                         <!-- 選單會沿用按鈕的圖示字型，需改回系統字型才能顯示中文 -->
                         <ContextMenu FontFamily="{x:Static SystemFonts.MessageFontFamily}"
                                      FontSize="{x:Static SystemFonts.MessageFontSize}">
-                            <MenuItem x:Name="ClipboardSync" Header="同步剪貼簿" IsCheckable="True" IsChecked="True"/>
-                            <MenuItem x:Name="FollowWindowSize" Header="解析度跟隨視窗" IsCheckable="True" IsChecked="True"
+                            <MenuItem x:Name="ClipboardSync" Header="{local:T '同步剪貼簿'}" IsCheckable="True" IsChecked="True"/>
+                            <MenuItem x:Name="FollowWindowSize" Header="{local:T '解析度跟隨視窗'}" IsCheckable="True" IsChecked="True"
                                       Checked="FollowWindowSize_Changed"/>
-                            <MenuItem x:Name="RequireHello" Header="啟動時用 Windows Hello 解鎖" IsCheckable="True" Click="RequireHello_Click"/>
-                            <MenuItem x:Name="IdleLock" Header="閒置 10 分鐘自動鎖定" IsCheckable="True" Click="IdleLock_Click"/>
-                            <MenuItem x:Name="RestoreTabs" Header="啟動時重開上次的分頁" IsCheckable="True"/>
-                            <MenuItem x:Name="CloseToTray" Header="關閉視窗時縮到通知區" IsCheckable="True" Click="CloseToTray_Click"/>
+                            <MenuItem x:Name="RequireHello" Header="{local:T '啟動時用 Windows Hello 解鎖'}" IsCheckable="True" Click="RequireHello_Click"/>
+                            <MenuItem x:Name="IdleLock" Header="{local:T '閒置 10 分鐘自動鎖定'}" IsCheckable="True" Click="IdleLock_Click"/>
+                            <MenuItem x:Name="RestoreTabs" Header="{local:T '啟動時重開上次的分頁'}" IsCheckable="True"/>
+                            <MenuItem x:Name="CloseToTray" Header="{local:T '關閉視窗時縮到通知區'}" IsCheckable="True" Click="CloseToTray_Click"/>
+                            <!-- 語言名稱不翻譯，切到看不懂的語言時才找得回來 -->
+                            <MenuItem x:Name="LanguageMenu" Header="語言 / Language" SubmenuOpened="LanguageMenu_Opened">
+                                <!-- 有子選單的項目左邊不留打勾的位置，往右移讓文字和其他項目對齊 -->
+                                <MenuItem.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" Margin="26,0,0,0"/></DataTemplate></MenuItem.HeaderTemplate>
+                                <MenuItem Header="{local:T '跟隨 Windows'}" Tag="" IsCheckable="True" Click="Language_Click"/>
+                                <MenuItem Header="繁體中文" Tag="zh-TW" IsCheckable="True" Click="Language_Click"/>
+                                <MenuItem Header="English" Tag="en" IsCheckable="True" Click="Language_Click"/>
+                            </MenuItem>
                             <Separator/>
-                            <MenuItem Header="匯出伺服器清單…" Click="ExportServers_Click"/>
-                            <MenuItem Header="匯入伺服器清單或 .rdp 檔…" Click="ImportServers_Click"/>
+                            <MenuItem Header="{local:T '匯出伺服器清單…'}" Click="ExportServers_Click"/>
+                            <MenuItem Header="{local:T '匯入伺服器清單或 .rdp 檔…'}" Click="ImportServers_Click"/>
                             <Separator/>
-                            <MenuItem Header="管理已信任的主機金鑰…" Click="KnownHosts_Click"/>
+                            <MenuItem Header="{local:T '管理已信任的主機金鑰…'}" Click="KnownHosts_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
                 <!-- 送出 Ctrl+Alt+Del 到遠端（VNC、RDP）；本機按這組鍵會被 Windows 攔下來 -->
                 <Button x:Name="CadButton" Style="{StaticResource TitleIconButton}" Content="&#xE765;" Visibility="Collapsed"
-                        ToolTip="送出 Ctrl+Alt+Del" AutomationProperties.Name="送出 Ctrl+Alt+Del" Click="CadButton_Click"/>
+                        ToolTip="{local:T '送出 Ctrl+Alt+Del'}" AutomationProperties.Name="{local:T '送出 Ctrl+Alt+Del'}" Click="CadButton_Click"/>
                 <Button x:Name="ScreenshotButton" Style="{StaticResource TitleIconButton}" Content="&#xE722;" Visibility="Collapsed"
-                        ToolTip="截圖" AutomationProperties.Name="截圖" Click="ScreenshotButton_Click"/>
+                        ToolTip="{local:T '截圖'}" AutomationProperties.Name="{local:T '截圖'}" Click="ScreenshotButton_Click"/>
             </StackPanel>
             <StackPanel Grid.Column="4" Orientation="Horizontal">
-                <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="最小化"
-                        AutomationProperties.Name="最小化" Click="Minimize_Click"/>
-                <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="最大化"
-                        AutomationProperties.Name="最大化" Click="Maximize_Click"/>
-                <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" ToolTip="關閉"
-                        AutomationProperties.Name="關閉視窗" Click="CloseWindow_Click"/>
+                <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="{local:T '最小化'}"
+                        AutomationProperties.Name="{local:T '最小化'}" Click="Minimize_Click"/>
+                <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="{local:T '最大化'}"
+                        AutomationProperties.Name="{local:T '最大化'}" Click="Maximize_Click"/>
+                <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" ToolTip="{local:T '關閉'}"
+                        AutomationProperties.Name="{local:T '關閉視窗'}" Click="CloseWindow_Click"/>
             </StackPanel>
         </Grid>
         <!-- 內容區：首頁與各連線分頁疊在一起，只顯示目前分頁 -->
@@ -435,38 +443,38 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="伺服器" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="{local:T '伺服器'}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <TextBlock x:Name="ServerSummary" Grid.Column="1" Margin="12,3,0,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         <!-- 磚的排序：自訂（可拖曳磚調整）、名稱、最近連線 -->
                         <Button x:Name="SortButton" Grid.Column="2" Margin="0,0,8,0" Padding="10,5" Click="SortButton_Click"
-                                Background="Transparent" BorderThickness="0" ToolTip="磚的排列方式；自訂順序可直接拖曳磚調整"
-                                AutomationProperties.Name="排序">
+                                Background="Transparent" BorderThickness="0" ToolTip="{local:T '磚的排列方式；自訂順序可直接拖曳磚調整'}"
+                                AutomationProperties.Name="{local:T '排序'}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE8CB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"
                                            VerticalAlignment="Center" Margin="0,1,6,0"/>
-                                <TextBlock x:Name="SortText" Text="自訂順序" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SortText" Text="{local:T '自訂順序'}" VerticalAlignment="Center"/>
                             </StackPanel>
                             <Button.ContextMenu>
                                 <ContextMenu>
-                                    <MenuItem x:Name="SortCustom" Header="自訂順序（拖曳磚調整）" Tag="custom" IsCheckable="True" Click="SortMode_Click"/>
-                                    <MenuItem x:Name="SortName" Header="名稱" Tag="name" IsCheckable="True" Click="SortMode_Click"/>
-                                    <MenuItem x:Name="SortRecent" Header="最近連線" Tag="recent" IsCheckable="True" Click="SortMode_Click"/>
+                                    <MenuItem x:Name="SortCustom" Header="{local:T '自訂順序（拖曳磚調整）'}" Tag="custom" IsCheckable="True" Click="SortMode_Click"/>
+                                    <MenuItem x:Name="SortName" Header="{local:T '名稱'}" Tag="name" IsCheckable="True" Click="SortMode_Click"/>
+                                    <MenuItem x:Name="SortRecent" Header="{local:T '最近連線'}" Tag="recent" IsCheckable="True" Click="SortMode_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
                         <Grid Grid.Column="3" Width="220">
                             <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
-                                     Padding="30,5,10,5" ToolTip="Ctrl+F 搜尋，Enter 連線第一台，Esc 清除"
-                                     AutomationProperties.Name="搜尋伺服器"/>
+                                     Padding="30,5,10,5" ToolTip="{local:T 'Ctrl+F 搜尋，Enter 連線第一台，Esc 清除'}"
+                                     AutomationProperties.Name="{local:T '搜尋伺服器'}"/>
                             <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
                                        Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                            <TextBlock x:Name="SearchHint" Text="搜尋名稱或位址（Ctrl+F）" Margin="31,0,0,0" VerticalAlignment="Center"
+                            <TextBlock x:Name="SearchHint" Text="{local:T '搜尋名稱或位址（Ctrl+F）'}" Margin="31,0,0,0" VerticalAlignment="Center"
                                        IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
                         </Grid>
                     </Grid>
-                    <TextBlock x:Name="NoMatch" Text="找不到符合的伺服器" Margin="0,4,0,14" Visibility="Collapsed"
+                    <TextBlock x:Name="NoMatch" Text="{local:T '找不到符合的伺服器'}" Margin="0,4,0,14" Visibility="Collapsed"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ItemsControl x:Name="ServerList">
                         <ItemsControl.ItemsPanel>
@@ -478,7 +486,7 @@
                     <!-- 有 tunnel 時才顯示整區；沒有時縮成一行 -->
                     <StackPanel x:Name="TunnelSection">
                         <TextBlock Text="SSH tunnel" FontSize="18" FontWeight="SemiBold" Margin="0,12,0,4"/>
-                        <TextBlock Text="跳板主機：伺服器可以選擇經由 tunnel 連線，同一條 tunnel 可供多台伺服器共用。"
+                        <TextBlock Text="{local:T '跳板主機：伺服器可以選擇經由 tunnel 連線，同一條 tunnel 可供多台伺服器共用。'}"
                                    Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         <ItemsControl x:Name="TunnelList">
                             <ItemsControl.ItemsPanel>
@@ -489,12 +497,12 @@
                         </ItemsControl>
                     </StackPanel>
                     <Button x:Name="TunnelAddLink" Style="{StaticResource TitleButton}" HorizontalAlignment="Left"
-                            Margin="-10,6,0,0" Click="AddTunnel_Click" AutomationProperties.Name="新增 SSH tunnel"
-                            ToolTip="跳板主機：伺服器可以選擇經由 tunnel 連線，同一條 tunnel 可供多台伺服器共用。">
+                            Margin="-10,6,0,0" Click="AddTunnel_Click" AutomationProperties.Name="{local:T '新增 SSH tunnel'}"
+                            ToolTip="{local:T '跳板主機：伺服器可以選擇經由 tunnel 連線，同一條 tunnel 可供多台伺服器共用。'}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
                                        VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock Text="新增 SSH tunnel（跳板主機）" VerticalAlignment="Center"/>
+                            <TextBlock Text="{local:T '新增 SSH tunnel（跳板主機）'}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -504,11 +512,11 @@
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,40">
                     <TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="40"
                                HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <TextBlock Text="Remote Hub 已鎖定" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,0"/>
-                    <TextBlock x:Name="LockText" Text="請用 Windows Hello 驗證身分" HorizontalAlignment="Center" TextAlignment="Center"
+                    <TextBlock Text="{local:T 'Remote Hub 已鎖定'}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                    <TextBlock x:Name="LockText" Text="{local:T '請用 Windows Hello 驗證身分'}" HorizontalAlignment="Center" TextAlignment="Center"
                                TextWrapping="Wrap" MaxWidth="380" Margin="0,6,0,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <Button x:Name="UnlockButton" Content="解鎖" MinWidth="120" HorizontalAlignment="Center" Margin="0,20,0,0"
+                    <Button x:Name="UnlockButton" Content="{local:T '解鎖'}" MinWidth="120" HorizontalAlignment="Center" Margin="0,20,0,0"
                             Style="{DynamicResource AccentButtonStyle}" Click="Unlock_Click"/>
                 </StackPanel>
             </Grid>
@@ -519,7 +527,7 @@
             <Popup x:Name="HandlePopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
                    AllowsTransparency="True" StaysOpen="True">
                 <Button x:Name="HandleButton" Width="36" Height="36" Cursor="Hand" Focusable="False"
-                        ToolTip="功能選單（可拖曳移動）" AutomationProperties.Name="功能選單"
+                        ToolTip="{local:T '功能選單（可拖曳移動）'}" AutomationProperties.Name="{local:T '功能選單'}"
                         Click="HandleButton_Click" PreviewMouseLeftButtonDown="HandleButton_MouseDown"
                         PreviewMouseMove="HandleButton_MouseMove" PreviewMouseLeftButtonUp="HandleButton_MouseUp">
                     <Button.Template>
@@ -557,12 +565,12 @@
                         <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.35" Color="Black"/>
                     </Border.Effect>
                     <StackPanel>
-                        <TextBox x:Name="QuickBox" AutomationProperties.Name="快速連線搜尋"
+                        <TextBox x:Name="QuickBox" AutomationProperties.Name="{local:T '快速連線搜尋'}"
                                  TextChanged="QuickBox_TextChanged" PreviewKeyDown="QuickBox_PreviewKeyDown"/>
-                        <TextBlock x:Name="QuickEmpty" Text="找不到符合的伺服器" Margin="8,10,0,4" Visibility="Collapsed"
+                        <TextBlock x:Name="QuickEmpty" Text="{local:T '找不到符合的伺服器'}" Margin="8,10,0,4" Visibility="Collapsed"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         <ListBox x:Name="QuickList" MaxHeight="320" Margin="0,6,0,0" Background="Transparent" BorderThickness="0"
-                                 AutomationProperties.Name="快速連線清單" MouseLeftButtonUp="QuickList_MouseLeftButtonUp">
+                                 AutomationProperties.Name="{local:T '快速連線清單'}" MouseLeftButtonUp="QuickList_MouseLeftButtonUp">
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:ServerProfile}">
                                     <DockPanel>
@@ -579,7 +587,7 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Text="↑↓ 選擇　Enter 連線　Esc 關閉" FontSize="12" Margin="8,6,0,0"
+                        <TextBlock Text="{local:T '↑↓ 選擇　Enter 連線　Esc 關閉'}" FontSize="12" Margin="8,6,0,0"
                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
                     </StackPanel>
                 </Border>

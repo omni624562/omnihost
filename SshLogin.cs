@@ -57,7 +57,7 @@ static class SshLogin
                                           Func<string, string, string, bool>? verifyHostKey)
     {
         string key = $"ssh:{p.KeyHost}:{p.Port}";
-        string label = tunnel == null ? $"{p.Host}:{p.Port}" : $"{p.DisplayName}（{p.Host}:{p.Port}，經由 {tunnel.DisplayName}）";
+        string label = tunnel == null ? $"{p.Host}:{p.Port}" : L.F($"{p.DisplayName}（{p.Host}:{p.Port}，經由 {tunnel.DisplayName}）");
         bool rejected = false;
         client.HostKeyReceived += (_, e) =>
         {
@@ -65,7 +65,7 @@ static class SshLogin
             rejected = !e.CanTrust;
         };
         try { await client.ConnectAsync(CancellationToken.None); }
-        catch (Exception) when (rejected) { throw new IOException("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）"); }
-        catch (SshAuthenticationException) { throw new IOException("SSH 登入失敗，請確認帳號密碼或金鑰"); }
+        catch (Exception) when (rejected) { throw new IOException(L.T("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）")); }
+        catch (SshAuthenticationException) { throw new IOException(L.T("SSH 登入失敗，請確認帳號密碼或金鑰")); }
     }
 }

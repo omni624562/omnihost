@@ -26,15 +26,15 @@ static class SshKeySetup
             };
             foreach (var a in new[] { "-q", "-t", "ed25519", "-N", "", "-C", $"remotehub@{Environment.MachineName}", "-f", keyPath })
                 psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi) ?? throw new IOException("無法執行 ssh-keygen");
+            using var p = Process.Start(psi) ?? throw new IOException(L.T("無法執行 ssh-keygen"));
             string err = await p.StandardError.ReadToEndAsync();
             await p.WaitForExitAsync();
-            if (p.ExitCode != 0 || !File.Exists(keyPath)) throw new IOException("產生金鑰失敗：" + err.Trim());
+            if (p.ExitCode != 0 || !File.Exists(keyPath)) throw new IOException(L.T("產生金鑰失敗：") + err.Trim());
         }
         string pub = keyPath + ".pub";
-        if (!File.Exists(pub)) throw new IOException($"找不到公鑰檔 {pub}");
+        if (!File.Exists(pub)) throw new IOException(L.F($"找不到公鑰檔 {pub}"));
         string line = (await File.ReadAllTextAsync(pub)).Trim();
-        if (!IsSafePublicKey(line)) throw new IOException($"公鑰檔 {pub} 的格式無法辨識");
+        if (!IsSafePublicKey(line)) throw new IOException(L.F($"公鑰檔 {pub} 的格式無法辨識"));
         return line;
     }
 
@@ -45,7 +45,7 @@ static class SshKeySetup
     /// <summary>在伺服器上執行：建立 ~/.ssh、設定權限，公鑰還沒加過才加進 authorized_keys（重複執行不會重複加）。</summary>
     public static string InstallScript(string publicKey)
     {
-        if (!IsSafePublicKey(publicKey)) throw new ArgumentException("公鑰格式不正確", nameof(publicKey));
+        if (!IsSafePublicKey(publicKey)) throw new ArgumentException(L.T("公鑰格式不正確"), nameof(publicKey));
         return "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys && " +
                $"(grep -qxF '{publicKey}' ~/.ssh/authorized_keys || echo '{publicKey}' >> ~/.ssh/authorized_keys)";
     }

@@ -177,12 +177,12 @@ public sealed class TunnelManager
         catch (Exception) when (rejected)
         {
             ssh.Dispose();
-            throw new IOException("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）");
+            throw new IOException(L.T("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）"));
         }
         catch (SshAuthenticationException)
         {
             ssh.Dispose();
-            throw new IOException($"SSH tunnel「{t.DisplayName}」登入失敗，請確認帳號密碼");
+            throw new IOException(L.F($"SSH tunnel「{t.DisplayName}」登入失敗，請確認帳號密碼"));
         }
         catch
         {

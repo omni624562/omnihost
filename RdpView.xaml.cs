@@ -188,7 +188,7 @@ public partial class RdpView : UserControl, ISessionView
             adv.ContainerHandledFullScreen = 1;      // 全螢幕由容器處理，本程式不處理 → 快速鍵按了也不會進入全螢幕
             rdp.SecuredSettings3.AudioRedirectionMode = Profile.RdpAudio ? 0 : 2; // 0 = 本機播放，2 = 不播放
 
-            ShortDetail = Tunnel == null ? "連線中…" : $"經由 {Tunnel.DisplayName} 連線中…";
+            ShortDetail = Tunnel == null ? L.T("連線中…") : L.F($"經由 {Tunnel.DisplayName} 連線中…");
             Changed?.Invoke();
             rdp.Connect();
             error = await _ended.Task;
@@ -204,7 +204,7 @@ public partial class RdpView : UserControl, ISessionView
             {
                 State = SessionState.Ended;
                 EndedWithError = error != null;
-                ShowOverlay(error == null ? "連線已結束" : "連線中斷", error ?? Profile.Address);
+                ShowOverlay(error == null ? L.T("連線已結束") : L.T("連線中斷"), error ?? Profile.Address);
                 Changed?.Invoke();
             }
         }
@@ -228,7 +228,7 @@ public partial class RdpView : UserControl, ISessionView
     {
         ComEventsHelper.Combine(ocx, EventsIid, DispLoginComplete, new Action(OnLoginComplete));
         ComEventsHelper.Combine(ocx, EventsIid, DispDisconnected, new Action<int>(OnDisconnected));
-        ComEventsHelper.Combine(ocx, EventsIid, DispFatalError, new Action<int>(code => _ended?.TrySetResult($"遠端桌面元件發生錯誤（代碼 {code}）")));
+        ComEventsHelper.Combine(ocx, EventsIid, DispFatalError, new Action<int>(code => _ended?.TrySetResult(L.F($"遠端桌面元件發生錯誤（代碼 {code}）"))));
         ComEventsHelper.Combine(ocx, EventsIid, DispRemoteDesktopSizeChange, new Action<int, int>((w, h) => { _remoteW = w; _remoteH = h; UpdateDetail(); }));
     }
 
@@ -249,7 +249,7 @@ public partial class RdpView : UserControl, ISessionView
         if (!_loggedIn && reason is ReasonLogonFailed or ReasonNoSuchUser)
         {
             LogonFailed = true;
-            error = "帳號或密碼錯誤";
+            error = L.T("帳號或密碼錯誤");
         }
         else if (reason is not (1 or 2 or 3) && _ax?.Ocx is { } ocx)
         {
@@ -261,13 +261,13 @@ public partial class RdpView : UserControl, ISessionView
                 raw = (string)rdp.GetErrorDescription((uint)reason, (uint)rdp.ExtendedDisconnectReason);
             }
             catch (Exception) { }
-            _errorDetail = string.IsNullOrWhiteSpace(raw) ? null : raw.Trim() + $"\n（代碼 {reason}）";
+            _errorDetail = string.IsNullOrWhiteSpace(raw) ? null : raw.Trim() + L.F($"\n（代碼 {reason}）");
             error = reason switch
             {
-                260 or 520 => "找不到這台電腦，請確認主機名稱是否正確。",
-                264 or 516 => "連不上這台電腦。它可能還沒開機、正在開機，或沒有開啟遠端桌面。",
-                2308 => "與遠端電腦的連線中斷了（網路斷線，或遠端電腦關機、重新開機）。",
-                _ => _errorDetail == null ? $"連線中斷（代碼 {reason}）" : "遠端桌面連線中斷。",
+                260 or 520 => L.T("找不到這台電腦，請確認主機名稱是否正確。"),
+                264 or 516 => L.T("連不上這台電腦。它可能還沒開機、正在開機，或沒有開啟遠端桌面。"),
+                2308 => L.T("與遠端電腦的連線中斷了（網路斷線，或遠端電腦關機、重新開機）。"),
+                _ => _errorDetail == null ? L.F($"連線中斷（代碼 {reason}）") : L.T("遠端桌面連線中斷。"),
             };
         }
         _ended?.TrySetResult(error);
@@ -285,14 +285,14 @@ public partial class RdpView : UserControl, ISessionView
     {
         bool show = OverlayDetail.Visibility != Visibility.Visible;
         OverlayDetail.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        DetailToggle.Content = show ? "隱藏詳細資訊" : "顯示詳細資訊";
+        DetailToggle.Content = show ? L.T("隱藏詳細資訊") : L.T("顯示詳細資訊");
     }
 
     void UpdateDetail()
     {
-        Detail = Profile.Address + (Tunnel != null ? $"（經由 {Tunnel.DisplayName}）" : "") +
+        Detail = Profile.Address + (Tunnel != null ? L.F($"（經由 {Tunnel.DisplayName}）") : "") +
                  $" · RDP · {_remoteW}×{_remoteH}";
-        ShortDetail = $"RDP · {_remoteW}×{_remoteH}" + (Tunnel != null ? $" · 經由 {Tunnel.DisplayName}" : "");
+        ShortDetail = $"RDP · {_remoteW}×{_remoteH}" + (Tunnel != null ? L.F($" · 經由 {Tunnel.DisplayName}") : "");
         Changed?.Invoke();
     }
 
@@ -329,7 +329,7 @@ public partial class RdpView : UserControl, ISessionView
         OverlayText.Text = _endText = text;
         OverlayDetail.Text = _errorDetail ?? "";
         OverlayDetail.Visibility = Visibility.Collapsed;
-        DetailToggle.Content = "顯示詳細資訊";
+        DetailToggle.Content = L.T("顯示詳細資訊");
         DetailToggle.Visibility = _errorDetail != null ? Visibility.Visible : Visibility.Collapsed;
         Overlay.Visibility = Visibility.Visible;
     }

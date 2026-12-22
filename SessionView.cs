@@ -41,16 +41,16 @@ static class OverlayLook
     public static string Friendly(Exception ex) => ex switch
     {
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionRefused }
-            => "對方拒絕連線：伺服器上的服務可能沒有執行，或 Port 不對。",
+            => L.T("對方拒絕連線：伺服器上的服務可能沒有執行，或 Port 不對。"),
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.TimedOut }
-            => "連線逾時：這台電腦可能沒開機，或不在網路上。",
+            => L.T("連線逾時：這台電腦可能沒開機，或不在網路上。"),
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.HostNotFound or System.Net.Sockets.SocketError.NoData or System.Net.Sockets.SocketError.TryAgain }
-            => "找不到這台電腦，請確認主機名稱是否正確。",
+            => L.T("找不到這台電腦，請確認主機名稱是否正確。"),
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.HostUnreachable or System.Net.Sockets.SocketError.NetworkUnreachable }
-            => "連不到這台電腦所在的網路。",
+            => L.T("連不到這台電腦所在的網路。"),
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionReset or System.Net.Sockets.SocketError.ConnectionAborted }
-            => "與伺服器的連線中斷了。",
-        System.IO.EndOfStreamException => "與伺服器的連線中斷了。",
+            => L.T("與伺服器的連線中斷了。"),
+        System.IO.EndOfStreamException => L.T("與伺服器的連線中斷了。"),
         System.IO.IOException { InnerException: System.Net.Sockets.SocketException se } => Friendly(se),
         _ => ex.Message,
     };
@@ -58,8 +58,8 @@ static class OverlayLook
 
     public static void Apply(System.Windows.Controls.TextBlock icon, string title)
     {
-        bool broken = title.Contains("中斷");
-        icon.Text = broken ? "\uE7BA" : title.Contains("連線中") ? "\uE895" : "\uE7E8"; // 警告、同步、電源
+        bool broken = title == L.T("連線中斷");
+        icon.Text = broken ? "\uE7BA" : title == L.T("連線已結束") ? "\uE7E8" : "\uE895"; // 警告、電源、同步（連線中）
         icon.Foreground = broken ? Warn : Gray;
     }
 }

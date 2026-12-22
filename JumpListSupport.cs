@@ -63,7 +63,7 @@ static class JumpListSupport
                 Arguments = "--connect " + s.Id,
                 ApplicationPath = exe,
                 IconResourcePath = exe,
-                CustomCategory = "最近連線",
+                CustomCategory = L.T("最近連線"),
             });
         JumpList.SetJumpList(Application.Current, list);
         list.Apply();

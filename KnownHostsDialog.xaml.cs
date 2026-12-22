@@ -48,11 +48,11 @@ public partial class KnownHostsDialog : Window
         string rest = ssh ? key[4..] : key;
         var names = _servers.Where(s => rest == $"{s.KeyHost}:{s.Port}" && (ssh ? s.Kind == ServerKind.Ssh : s.Kind == ServerKind.Vnc))
                             .Select(s => s.DisplayName)
-                            .Concat(ssh ? _tunnels.Where(t => rest == $"{t.Host}:{t.Port}").Select(t => t.DisplayName + "（tunnel）") : [])
+                            .Concat(ssh ? _tunnels.Where(t => rest == $"{t.Host}:{t.Port}").Select(t => t.DisplayName + L.T("（tunnel）")) : [])
                             .ToList();
         int tilde = rest.IndexOf('~');
-        string host = tilde < 0 ? rest : rest[..tilde] + (rest.LastIndexOf(':') is int c && c > tilde ? rest[c..] : "") + "（經由 tunnel）";
-        return new Entry(key, names.Count > 0 ? string.Join("、", names) : "（已刪除或不明）",
+        string host = tilde < 0 ? rest : rest[..tilde] + (rest.LastIndexOf(':') is int c && c > tilde ? rest[c..] : "") + L.T("（經由 tunnel）");
+        return new Entry(key, names.Count > 0 ? string.Join(L.T("、"), names) : L.T("（已刪除或不明）"),
                          (ssh ? "SSH " : "VNC ") + host, fp);
     }
 
@@ -62,15 +62,15 @@ public partial class KnownHostsDialog : Window
     {
         var keys = List.SelectedItems.Cast<Entry>().Select(x => x.Key).ToHashSet();
         if (keys.Count == 0) return;
-        if (MessageBox.Show(this, $"刪除 {keys.Count} 筆記錄？\n\n下次連線到這些主機時，會再顯示指紋請你確認。",
-                            "刪除已信任的主機金鑰", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(this, L.F($"刪除 {keys.Count} 筆記錄？\n\n下次連線到這些主機時，會再顯示指紋請你確認。"),
+                            L.T("刪除已信任的主機金鑰"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         try
         {
             File.WriteAllLines(_path, File.ReadAllLines(_path).Where(l => !keys.Contains(l.Split(' ', 2)[0])));
         }
         catch (IOException ex)
         {
-            MessageBox.Show(this, "無法寫入：" + ex.Message, "刪除失敗", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("無法寫入：") + ex.Message, L.T("刪除失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         Reload();
     }

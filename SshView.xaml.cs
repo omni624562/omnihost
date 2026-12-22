@@ -53,7 +53,7 @@ public partial class SshView : UserControl, ISessionView
         InitializeComponent();
         Profile = profile;
         Tunnel = tunnel;
-        ShortDetail = tunnel == null ? "連線中…" : $"經由 {tunnel.DisplayName} 連線中…";
+        ShortDetail = tunnel == null ? L.T("連線中…") : L.F($"經由 {tunnel.DisplayName} 連線中…");
     }
 
     public async Task RunAsync(string? password, TunnelManager tunnels)
@@ -86,7 +86,7 @@ public partial class SshView : UserControl, ISessionView
             _shell = ssh.CreateShellStream("xterm-256color", (uint)_cols, (uint)_rows, 0, 0, 65536);
             _shell.DataReceived += (_, e) => OnOutput(e.Data);
             // 使用者 exit 時 shell 關閉但 SSH 連線還在；連線本身斷了才算意外中斷（會自動重連）
-            _shell.Closed += (_, _) => _ended.TrySetResult(ssh.IsConnected ? null : "與伺服器的連線中斷了");
+            _shell.Closed += (_, _) => _ended.TrySetResult(ssh.IsConnected ? null : L.T("與伺服器的連線中斷了"));
             _shell.ErrorOccurred += (_, e) => _ended.TrySetResult(e.Exception.Message);
 
             State = SessionState.Connected;
@@ -109,7 +109,7 @@ public partial class SshView : UserControl, ISessionView
                 State = SessionState.Ended;
                 EndedWithError = error != null;
                 _endText = error ?? Profile.Address;
-                ShowOverlay(error == null ? "連線已結束" : "連線中斷", _endText);
+                ShowOverlay(error == null ? L.T("連線已結束") : L.T("連線中斷"), _endText);
                 Changed?.Invoke();
             }
         }
@@ -131,6 +131,7 @@ public partial class SshView : UserControl, ISessionView
             Path.Combine(AppContext.BaseDirectory, "Assets", "terminal"), CoreWebView2HostResourceAccessKind.Deny);
         core.WebMessageReceived += OnWebMessage;
         core.NewWindowRequested += (_, e) => e.Handled = true; // 頁面不開新視窗，網址一律由 OpenUrl 處理
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.L10N = " + L.Json); // 終端機網頁的文字也跟著介面語言
         core.Navigate("https://remotehub.terminal/terminal.html");
         return await _ready.Task;
     }
@@ -211,12 +212,12 @@ public partial class SshView : UserControl, ISessionView
             catch (Exception ex) when (ex is System.Net.Sockets.SocketException or SshException or InvalidOperationException)
             {
                 failed.Add(ex is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.AddressAlreadyInUse }
-                    ? $"本機 Port {local} 已被其他程式（或另一個分頁）使用" : $"{label}：{ex.Message}");
+                    ? L.F($"本機 Port {local} 已被其他程式（或另一個分頁）使用") : L.F($"{label}：{ex.Message}"));
             }
         }
         if (_forwards.Count == 0 && failed.Count == 0) return;
-        Toast((_forwards.Count > 0 ? "Port 轉送：" + string.Join("、", _forwards) : "") +
-              (failed.Count > 0 ? (_forwards.Count > 0 ? "\n" : "") + "無法轉送：" + string.Join("、", failed) : ""));
+        Toast((_forwards.Count > 0 ? L.T("Port 轉送：") + string.Join(L.T("、"), _forwards) : "") +
+              (failed.Count > 0 ? (_forwards.Count > 0 ? "\n" : "") + L.T("無法轉送：") + string.Join(L.T("、"), failed) : ""));
     }
 
     string _host = "";
@@ -251,7 +252,7 @@ public partial class SshView : UserControl, ISessionView
         var files = paths.Where(File.Exists).ToList();
         if (files.Count == 0)
         {
-            Toast(paths.Count > 0 ? "不能拖曳資料夾，請改用「檔案」分頁上傳" : "沒有可上傳的檔案");
+            Toast(paths.Count > 0 ? L.T("不能拖曳資料夾，請改用「檔案」分頁上傳") : L.T("沒有可上傳的檔案"));
             return;
         }
         _uploading = true;
@@ -266,7 +267,7 @@ public partial class SshView : UserControl, ISessionView
                 string name = Path.GetFileName(file);
                 string target = dir.TrimEnd('/') + "/" + name;
                 if (await Task.Run(() => sftp.Exists(target)) &&
-                    MessageBox.Show(Window.GetWindow(this), $"「{dir}」裡已經有「{name}」，要覆蓋嗎？", "上傳檔案",
+                    MessageBox.Show(Window.GetWindow(this), L.F($"「{dir}」裡已經有「{name}」，要覆蓋嗎？"), L.T("上傳檔案"),
                                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) continue;
                 long size = new FileInfo(file).Length;
                 int shown = -1;
@@ -276,15 +277,15 @@ public partial class SshView : UserControl, ISessionView
                     int pct = size == 0 ? 100 : (int)(uploaded * 100 / (ulong)size);
                     if (pct == shown) return;
                     shown = pct;
-                    Dispatcher.BeginInvoke(() => Toast($"上傳 {name}（{pct}%）{(files.Count > 1 ? $"　{done + 1}/{files.Count}" : "")}", sticky: true));
+                    Dispatcher.BeginInvoke(() => Toast(L.F($"上傳 {name}（{pct}%）{(files.Count > 1 ? $"　{done + 1}/{files.Count}" : "")}"), sticky: true));
                 }));
                 done++;
             }
-            Toast(done == 0 ? "沒有上傳任何檔案" : $"已上傳 {done} 個檔案到 {dir}");
+            Toast(done == 0 ? L.T("沒有上傳任何檔案") : L.F($"已上傳 {done} 個檔案到 {dir}"));
         }
         catch (Exception ex)
         {
-            Toast("上傳失敗：" + (ex is OperationCanceledException ? "已取消" : OverlayLook.Friendly(ex)));
+            Toast(L.T("上傳失敗：") + (ex is OperationCanceledException ? L.T("已取消") : OverlayLook.Friendly(ex)));
         }
         finally { _uploading = false; FocusScreen(); }
     }
@@ -359,7 +360,7 @@ public partial class SshView : UserControl, ISessionView
         if (text.Length > 0 && _log != null)
         {
             try { _log.Write(LogText(text)); }
-            catch (IOException) { StopLog(); Toast("記錄檔寫入失敗，已停止記錄"); }
+            catch (IOException) { StopLog(); Toast(L.T("記錄檔寫入失敗，已停止記錄")); }
         }
     }
 
@@ -375,12 +376,12 @@ public partial class SshView : UserControl, ISessionView
         if (_log != null) return LogPath;
         try
         {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Remote Hub 記錄");
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), L.T("Remote Hub 記錄"));
             Directory.CreateDirectory(dir);
             string name = string.Concat(Profile.DisplayName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
             string path = Path.Combine(dir, $"{name}_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
             _log = new StreamWriter(path, append: false, new UTF8Encoding(true)) { AutoFlush = true };
-            _log.WriteLine($"# {Profile.Address}  {DateTime.Now:yyyy/MM/dd HH:mm:ss} 開始記錄");
+            _log.WriteLine(L.F($"# {Profile.Address}  {DateTime.Now:yyyy/MM/dd HH:mm:ss} 開始記錄"));
             LogPath = path;
             return path;
         }
@@ -390,7 +391,7 @@ public partial class SshView : UserControl, ISessionView
     public void StopLog()
     {
         if (_log == null) return;
-        try { _log.WriteLine(); _log.WriteLine($"# {DateTime.Now:yyyy/MM/dd HH:mm:ss} 停止記錄"); _log.Dispose(); }
+        try { _log.WriteLine(); _log.WriteLine(L.F($"# {DateTime.Now:yyyy/MM/dd HH:mm:ss} 停止記錄")); _log.Dispose(); }
         catch (IOException) { }
         _log = null;
         LogPath = null;
@@ -411,9 +412,9 @@ public partial class SshView : UserControl, ISessionView
     void UpdateDetail()
     {
         if (State != SessionState.Connected) return;
-        Detail = Profile.Address + (Tunnel != null ? $"（經由 {Tunnel.DisplayName}）" : "") + $" · SSH · {_cols}×{_rows}" +
-                 (_forwards.Count > 0 ? "\nPort 轉送：" + string.Join("、", _forwards) : "");
-        ShortDetail = $"SSH · {_cols}×{_rows}" + (Tunnel != null ? $" · 經由 {Tunnel.DisplayName}" : "");
+        Detail = Profile.Address + (Tunnel != null ? L.F($"（經由 {Tunnel.DisplayName}）") : "") + $" · SSH · {_cols}×{_rows}" +
+                 (_forwards.Count > 0 ? L.T("\nPort 轉送：") + string.Join(L.T("、"), _forwards) : "");
+        ShortDetail = $"SSH · {_cols}×{_rows}" + (Tunnel != null ? L.F($" · 經由 {Tunnel.DisplayName}") : "");
         Changed?.Invoke();
     }
 

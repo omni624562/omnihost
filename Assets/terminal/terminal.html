@@ -33,6 +33,13 @@
 <script>
   // 與主程式的溝通：postMessage 送出輸入／大小／複製貼上，主程式送來 output 寫進終端機
   const post = m => window.chrome.webview.postMessage(m);
+  // 翻譯：中文原文查主程式給的語言檔，查不到就顯示中文
+  const T = s => (window.L10N && window.L10N[s]) || s;
+  document.getElementById('drop').textContent = T('放開以上傳到目前的資料夾');
+  document.getElementById('q').placeholder = T('搜尋');
+  document.getElementById('up').title = T('往上找（Enter）');
+  document.getElementById('down').title = T('往下找（Shift+Enter）');
+  document.getElementById('close').title = T('關閉（Esc）');
 
   const term = new Terminal({
     fontFamily: "'Cascadia Mono', Consolas, 'Microsoft JhengHei UI', monospace",
@@ -55,7 +62,7 @@
   term.loadAddon(new WebLinksAddon.WebLinksAddon(
     (e, uri) => { if (e.ctrlKey) post({ type: 'openUrl', url: uri }); },
     {
-      hover: (e, text) => { termEl.title = 'Ctrl＋點一下開啟：' + text; },
+      hover: (e, text) => { termEl.title = T('Ctrl＋點一下開啟：') + text; },
       leave: () => { termEl.title = ''; }
     }));  term.open(document.getElementById('term'));
   fit.fit();
@@ -138,7 +145,7 @@
     if (size === term.options.fontSize) return;
     term.options.fontSize = size;
     fit.fit();
-    showToast('字型大小 ' + size + (size === DefaultFontSize ? '（預設）' : ''));
+    showToast(T('字型大小 ') + size + (size === DefaultFontSize ? T('（預設）') : ''));
     clearTimeout(fontSaveTimer);
     fontSaveTimer = setTimeout(() => post({ type: 'fontSize', size }), 600); // 停下來才存
   }
@@ -179,7 +186,7 @@
     }
   }
   function showMatch(i) {
-    if (!matches.length) { cur = -1; term.clearSelection(); count.textContent = q.value ? '找不到' : ''; return; }
+    if (!matches.length) { cur = -1; term.clearSelection(); count.textContent = q.value ? T('找不到') : ''; return; }
     cur = (i + matches.length) % matches.length;
     const m = matches[cur];
     term.select(m.x, m.y, m.len);

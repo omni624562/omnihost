@@ -89,13 +89,13 @@ public sealed class ServerProfile : CardItem
     /// <summary>可選的顏色標籤：鍵、名稱與顏色。</summary>
     public static readonly (string Key, string Name, System.Windows.Media.Color Color)[] ColorTags =
     [
-        ("", "無", System.Windows.Media.Colors.Transparent),
-        ("red", "紅", System.Windows.Media.Color.FromRgb(0xE2, 0x4B, 0x4A)),
-        ("orange", "橙", System.Windows.Media.Color.FromRgb(0xE8, 0x83, 0x3A)),
-        ("yellow", "黃", System.Windows.Media.Color.FromRgb(0xE5, 0xB9, 0x2E)),
-        ("green", "綠", System.Windows.Media.Color.FromRgb(0x3F, 0xA3, 0x4D)),
-        ("blue", "藍", System.Windows.Media.Color.FromRgb(0x37, 0x8A, 0xDD)),
-        ("purple", "紫", System.Windows.Media.Color.FromRgb(0x7F, 0x77, 0xDD)),
+        ("", L.T("無"), System.Windows.Media.Colors.Transparent),
+        ("red", L.T("紅"), System.Windows.Media.Color.FromRgb(0xE2, 0x4B, 0x4A)),
+        ("orange", L.T("橙"), System.Windows.Media.Color.FromRgb(0xE8, 0x83, 0x3A)),
+        ("yellow", L.T("黃"), System.Windows.Media.Color.FromRgb(0xE5, 0xB9, 0x2E)),
+        ("green", L.T("綠"), System.Windows.Media.Color.FromRgb(0x3F, 0xA3, 0x4D)),
+        ("blue", L.T("藍"), System.Windows.Media.Color.FromRgb(0x37, 0x8A, 0xDD)),
+        ("purple", L.T("紫"), System.Windows.Media.Color.FromRgb(0x7F, 0x77, 0xDD)),
     ];
 
     /// <summary>顏色標籤的畫刷（沒設定 = null）。</summary>
@@ -107,7 +107,7 @@ public sealed class ServerProfile : CardItem
     /// <summary>終端機配色的名稱、鍵與底色（底色給分頁標題等跟終端機同色的地方用）。</summary>
     public static readonly (string Key, string Name, System.Windows.Media.Color Back)[] TerminalThemes =
     [
-        ("", "Campbell（預設）", System.Windows.Media.Color.FromRgb(0x0C, 0x0C, 0x0C)),
+        ("", L.T("Campbell（預設）"), System.Windows.Media.Color.FromRgb(0x0C, 0x0C, 0x0C)),
         ("one-half-dark", "One Half Dark", System.Windows.Media.Color.FromRgb(0x28, 0x2C, 0x34)),
         ("solarized-dark", "Solarized Dark", System.Windows.Media.Color.FromRgb(0x00, 0x2B, 0x36)),
         ("tango-dark", "Tango Dark", System.Windows.Media.Color.FromRgb(0x00, 0x00, 0x00)),
@@ -133,7 +133,7 @@ public sealed class ServerProfile : CardItem
     [JsonIgnore] public bool Booting { get; set; }
 
     /// <summary>卡片上顯示的「經由」文字，由主視窗依 tunnel 名稱填入。</summary>
-    [JsonIgnore] public string ViaText { get; set; } = "直接連線";
+    [JsonIgnore] public string ViaText { get; set; } = L.T("直接連線");
 
     /// <summary>磚上的連線狀態（""、Connecting、Connected、Ended），由主視窗依開著的分頁填入。</summary>
     [JsonIgnore] public string TileStatus { get; set; } = "";
@@ -144,7 +144,7 @@ public sealed class ServerProfile : CardItem
     /// <summary>磚上的線上狀態小點：""（不顯示）、Online、Offline；有連線狀態文字時不顯示。</summary>
     [JsonIgnore] public string OnlineState => TileText.Length > 0 || Online is null ? "" : Online == true ? "Online" : "Offline";
     [JsonIgnore] public string SubText =>
-        TileText.Length > 0 ? TileText : VmStateText ?? (WakeCanBoot ? "離線 · 點一下喚醒" : null) ?? (Online is { } on ? (on ? "線上 · " : "離線 · ") + KindText : ViaText);
+        TileText.Length > 0 ? TileText : VmStateText ?? (WakeCanBoot ? L.T("離線 · 點一下喚醒") : null) ?? (Online is { } on ? (on ? L.T("線上 · ") : L.T("離線 · ")) + KindText : ViaText);
 
     /// <summary>連不上時查到的 Hyper-V 虛擬機狀態（Off、Saved、Paused…；null = 沒查或查不到），由主視窗定期填入。</summary>
     [JsonIgnore] public string? VmState { get; set; }
@@ -152,9 +152,9 @@ public sealed class ServerProfile : CardItem
     [JsonIgnore] public bool VmCanBoot => CanStartVm && VmState is "Off" or "Saved";
     [JsonIgnore] string? VmStateText => VmState switch
     {
-        "Off" => "已關機 · 點一下開機",
-        "Saved" => "已儲存 · 點一下開機",
-        "Paused" => "虛擬機已暫停",
+        "Off" => L.T("已關機 · 點一下開機"),
+        "Saved" => L.T("已儲存 · 點一下開機"),
+        "Paused" => L.T("虛擬機已暫停"),
         _ => null,
     };
 
@@ -167,7 +167,7 @@ public sealed class ServerProfile : CardItem
     [JsonIgnore] public string DisplayName => Name.Length > 0 ? Name : Host;
     [JsonIgnore] public string Address => (User.Length > 0 ? User + "@" : "") + Host + (Port == DefaultPort(Kind) ? "" : ":" + Port);
     [JsonIgnore] public string LastConnectedText =>
-        LastConnected is { } t ? "上次連線：" + t.ToString("yyyy/MM/dd HH:mm") : "尚未連線";
+        LastConnected is { } t ? L.T("上次連線：") + t.ToString("yyyy/MM/dd HH:mm") : L.T("尚未連線");
 }
 
 /// <summary>卡片清單最後的「新增伺服器」項目。</summary>

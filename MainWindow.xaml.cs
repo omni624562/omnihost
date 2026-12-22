@@ -56,8 +56,8 @@ public partial class MainWindow : Window
         _tunnelManager = new TunnelManager
         {
             AskSecret = AskTunnelSecret,
-            VerifyHostKey = (t, key, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰",
-                label: $"SSH tunnel「{t.DisplayName}」（{t.Host}:{t.Port}）"),
+            VerifyHostKey = (t, key, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"),
+                label: L.F($"SSH tunnel「{t.DisplayName}」（{t.Host}:{t.Port}）")),
         };
         string savedSort = "custom";
         try
@@ -105,7 +105,7 @@ public partial class MainWindow : Window
         ContentHost.SizeChanged += (_, _) => { if (HandlePopup.IsOpen) PlaceHandle(); };
         ServerList.ItemsSource = _serverCards;
         TunnelList.ItemsSource = _tunnelCards;
-        _home = AddTab("首頁", HomePage, closable: false, icon: "", iconOnly: true);
+        _home = AddTab(L.T("首頁"), HomePage, closable: false, icon: "", iconOnly: true);
         _active = _home;
         SelectTab(_home);
         SetSort(savedSort); // 也會更新磚
@@ -237,6 +237,22 @@ public partial class MainWindow : Window
         }
     }
 
+    string _language = L.Setting; // 介面語言的選擇（"" = 跟隨 Windows），下次啟動生效
+
+    void LanguageMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        foreach (MenuItem m in LanguageMenu.Items) m.IsChecked = (string)m.Tag == _language;
+    }
+
+    void Language_Click(object sender, RoutedEventArgs e)
+    {
+        string language = (string)((MenuItem)sender).Tag;
+        if (language == _language) return;
+        _language = language;
+        SaveSettings();
+        MessageBox.Show(this, L.T("重新啟動 Remote Hub 後會換成新的語言。"), L.T("語言"), MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     void CloseToTray_Click(object sender, RoutedEventArgs e)
     {
         UpdateTray();
@@ -292,7 +308,7 @@ public partial class MainWindow : Window
         _tabBeforeLock = _active;
         SelectTab(_home);
         Lock();
-        LockText.Text = "閒置超過 10 分鐘，已自動鎖定。\n連線仍在背景進行，解鎖後回到原本的分頁。";
+        LockText.Text = L.T("閒置超過 10 分鐘，已自動鎖定。\n連線仍在背景進行，解鎖後回到原本的分頁。");
         UnlockButton.Focus(); // 鍵盤焦點離開遠端畫面，鎖定時打字不會送到遠端
     }
 
@@ -324,7 +340,7 @@ public partial class MainWindow : Window
                  string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###}", _handlePos.X, _handlePos.Y),
                  string.Join("\t", _collapsedGroups), RequireHello.IsChecked ? "1" : "0",
                  RestoreTabs.IsChecked ? "1" : "0", _openTabsAtClose ?? _savedTabs, IdleLock.IsChecked ? "1" : "0",
-                 CloseToTray.IsChecked ? "1" : "0"]);
+                 CloseToTray.IsChecked ? "1" : "0", _language]);
         }
         catch (IOException) { }
     }
@@ -406,7 +422,7 @@ public partial class MainWindow : Window
             Padding = new Thickness(iconOnly ? 10 : 12, 0, closable ? 4 : (iconOnly ? 10 : 12), 0),
             ToolTip = title,
         };
-        AutomationProperties.SetName(select, "分頁 " + title);
+        AutomationProperties.SetName(select, L.T("分頁 ") + title);
         var headerRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         headerRow.Children.Add(select);
         // 連線分頁的頁籤上緣有顏色標籤色條（伺服器沒設定顏色時隱藏）
@@ -439,10 +455,10 @@ public partial class MainWindow : Window
             {
                 Content = "", Style = (Style)FindResource("TitleButton"),
                 FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 9,
-                Padding = new Thickness(6, 0, 6, 0), Height = 22, Margin = new Thickness(0, 0, 4, 0), ToolTip = "關閉分頁",
+                Padding = new Thickness(6, 0, 6, 0), Height = 22, Margin = new Thickness(0, 0, 4, 0), ToolTip = L.T("關閉分頁"),
             };
             close.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush"); // 深色標題列時跟著變
-            AutomationProperties.SetName(close, "關閉 " + title);
+            AutomationProperties.SetName(close, L.T("關閉 ") + title);
             close.Click += (_, _) => CloseTab(tab);
             headerRow.Children.Add(close);
             EnableTabDrag(tab);
@@ -534,15 +550,15 @@ public partial class MainWindow : Window
         {
             menu.Items.Clear();
             if (tab.View is not { } view) return;
-            Item("\uE72C", "重新連線", () => ReconnectTab(tab));
+            Item("\uE72C", L.T("重新連線"), () => ReconnectTab(tab));
             if (view.Profile.IsSsh)
-                Item("\uE710", "再開一個分頁", () => _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1));
+                Item("\uE710", L.T("再開一個分頁"), () => _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1));
             menu.Items.Add(new Separator());
             var others = _tabs.Where(t => t != _home && t != tab).ToList();
             var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).ToList();
-            Item("\uE711", "關閉分頁", () => CloseTab(tab));
-            Item("", "關閉其他分頁", () => CloseTabs(others, tab), others.Count > 0);
-            Item("", "關閉右邊的分頁", () => CloseTabs(right, tab), right.Count > 0);
+            Item("\uE711", L.T("關閉分頁"), () => CloseTab(tab));
+            Item("", L.T("關閉其他分頁"), () => CloseTabs(others, tab), others.Count > 0);
+            Item("", L.T("關閉右邊的分頁"), () => CloseTabs(right, tab), right.Count > 0);
         };
     }
 
@@ -642,23 +658,23 @@ public partial class MainWindow : Window
         LogButton.Visibility = v is SshView { State: SessionState.Connected } or SshView { LogPath: not null } ? Visibility.Visible : Visibility.Collapsed;
         UpdateLogButton();
         SplitButton.Visibility = v is SshView { State: SessionState.Connected } || _active.Split != null ? Visibility.Visible : Visibility.Collapsed;
-        string splitTip = _active.Split != null ? "關閉右邊窗格" : "分割窗格（右邊再開一個終端機）";
+        string splitTip = _active.Split != null ? L.T("關閉右邊窗格") : L.T("分割窗格（右邊再開一個終端機）");
         SplitButton.ToolTip = splitTip;
         AutomationProperties.SetName(SplitButton, splitTip);
         if (v == null) return;
         // 連線細節（例如「RDP · 1920×992」）放在作用中頁籤的提示裡，標題列只留圖示
         var detail = v.State switch
         {
-            SessionState.Connecting => "連線中…",
-            SessionState.Ended => "連線已結束",
+            SessionState.Connecting => L.T("連線中…"),
+            SessionState.Ended => L.T("連線已結束"),
             _ => v.Detail.Length > 0 ? v.Detail : v.ShortDetail,
         };
         _active.Select.ToolTip = _active.Title.Text + (detail.Length > 0 ? "\n" + detail : "");
         string action = v.State switch
         {
-            SessionState.Connecting => "取消連線",
-            SessionState.Ended => "關閉分頁",
-            _ => "中斷連線",
+            SessionState.Connecting => L.T("取消連線"),
+            SessionState.Ended => L.T("關閉分頁"),
+            _ => L.T("中斷連線"),
         };
         DisconnectButton.ToolTip = action;
         AutomationProperties.SetName(DisconnectButton, action);
@@ -667,7 +683,7 @@ public partial class MainWindow : Window
     void UpdateHomeStatus()
     {
         int n = Views.Count(v => v.State == SessionState.Connected);
-        SetStatus(n > 0 ? $"{n} 個連線中" : "未連線", n > 0 ? DotOk : DotIdle);
+        SetStatus(n > 0 ? L.F($"{n} 個連線中") : L.T("未連線"), n > 0 ? DotOk : DotIdle);
     }
 
     void DisconnectButton_Click(object sender, RoutedEventArgs e) => CloseTab(_active);
@@ -694,7 +710,7 @@ public partial class MainWindow : Window
         if (tab.View is not SshView main || tab.Content is not Grid host || tab.Split != null) return;
         var split = new SshView(main.Profile, main.Tunnel)
         {
-            VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰", label),
+            VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
             AskPassphrase = () => AskKeyPassphrase(main.Profile),
         };
         split.ProfileChanged += () => ServerStore.Save(_servers);
@@ -733,19 +749,19 @@ public partial class MainWindow : Window
         if (ssh.LogPath is { } path)
         {
             ssh.StopLog();
-            ssh.ShowNotice("記錄已存到 " + path, false);
+            ssh.ShowNotice(L.T("記錄已存到 ") + path, false);
         }
-        else if (ssh.StartLog() is { } started) ssh.ShowNotice("開始記錄終端機輸出：" + started, false);
-        else ssh.ShowNotice("無法建立記錄檔（文件資料夾無法寫入）", false);
+        else if (ssh.StartLog() is { } started) ssh.ShowNotice(L.T("開始記錄終端機輸出：") + started, false);
+        else ssh.ShowNotice(L.T("無法建立記錄檔（文件資料夾無法寫入）"), false);
         UpdateToolbar();
     }
 
     void UpdateLogButton()
     {
         string? path = (_active.View as SshView)?.LogPath;
-        string tip = path != null ? "停止記錄（記錄中：" + path + "）" : "開始記錄終端機輸出（存成文字檔）";
+        string tip = path != null ? L.T("停止記錄（記錄中：") + path + L.T("）") : L.T("開始記錄終端機輸出（存成文字檔）");
         LogButton.ToolTip = tip;
-        AutomationProperties.SetName(LogButton, path != null ? "停止記錄" : "開始記錄");
+        AutomationProperties.SetName(LogButton, path != null ? L.T("停止記錄") : L.T("開始記錄"));
         if (path != null) LogButton.Foreground = new SolidColorBrush(Color.FromRgb(0xE2, 0x4B, 0x4A));
         else LogButton.ClearValue(ForegroundProperty);
     }
@@ -773,9 +789,9 @@ public partial class MainWindow : Window
             };
             menu.Items.Add(item);
         }
-        if (snippets.Count == 0) menu.Items.Add(new MenuItem { Header = "還沒有指令片段", IsEnabled = false });
+        if (snippets.Count == 0) menu.Items.Add(new MenuItem { Header = L.T("還沒有指令片段"), IsEnabled = false });
         menu.Items.Add(new Separator());
-        var edit = new MenuItem { Header = "編輯指令片段…" };
+        var edit = new MenuItem { Header = L.T("編輯指令片段…") };
         edit.Click += (_, _) => new SnippetsDialog { Owner = this }.ShowDialog();
         menu.Items.Add(edit);
         menu.IsOpen = true;
@@ -790,9 +806,9 @@ public partial class MainWindow : Window
             FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
             PlacementTarget = ScreenshotButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        var copy = new MenuItem { Header = "複製到剪貼簿" };
+        var copy = new MenuItem { Header = L.T("複製到剪貼簿") };
         copy.Click += (_, _) => _ = TakeScreenshotAsync(save: false);
-        var save = new MenuItem { Header = "存成圖檔…" };
+        var save = new MenuItem { Header = L.T("存成圖檔…") };
         save.Click += (_, _) => _ = TakeScreenshotAsync(save: true);
         menu.Items.Add(copy);
         menu.Items.Add(save);
@@ -808,19 +824,19 @@ public partial class MainWindow : Window
         await Task.Delay(250);
         var image = view.CaptureScreen();
         if (_titleHidden) ShowHandle(IsActive);
-        if (image == null) { MessageBox.Show(this, "無法擷取遠端畫面。", "截圖", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (image == null) { MessageBox.Show(this, L.T("無法擷取遠端畫面。"), L.T("截圖"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (!save)
         {
-            try { Clipboard.SetImage(image); SetStatus("已複製遠端畫面到剪貼簿", DotOk); }
-            catch (ExternalException) { MessageBox.Show(this, "剪貼簿被其他程式占用，請再試一次。", "截圖", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            try { Clipboard.SetImage(image); SetStatus(L.T("已複製遠端畫面到剪貼簿"), DotOk); }
+            catch (ExternalException) { MessageBox.Show(this, L.T("剪貼簿被其他程式占用，請再試一次。"), L.T("截圖"), MessageBoxButton.OK, MessageBoxImage.Warning); }
             return;
         }
         var name = string.Concat(view.Profile.DisplayName.Split(System.IO.Path.GetInvalidFileNameChars()));
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "儲存截圖",
+            Title = L.T("儲存截圖"),
             FileName = $"{name} {DateTime.Now:yyyyMMdd-HHmmss}.png",
-            Filter = "PNG 圖檔|*.png",
+            Filter = L.T("PNG 圖檔|*.png"),
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
         };
         if (dlg.ShowDialog(this) != true) return;
@@ -830,11 +846,11 @@ public partial class MainWindow : Window
             encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
             using var file = File.Create(dlg.FileName);
             encoder.Save(file);
-            SetStatus("已儲存截圖：" + System.IO.Path.GetFileName(dlg.FileName), DotOk);
+            SetStatus(L.T("已儲存截圖：") + System.IO.Path.GetFileName(dlg.FileName), DotOk);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, "無法儲存截圖：" + ex.Message, "截圖", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("無法儲存截圖：") + ex.Message, L.T("截圖"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -860,9 +876,9 @@ public partial class MainWindow : Window
         var terminals = Views.OfType<SshView>().Where(v => v.State == SessionState.Connected).ToList();
         if (_broadcast) BroadcastButton.Foreground = new SolidColorBrush(Color.FromRgb(0x37, 0x8A, 0xDD));
         else BroadcastButton.ClearValue(ForegroundProperty);
-        BroadcastButton.ToolTip = $"同步輸入到所有 SSH 分頁（目前{(_broadcast ? "開啟" : "關閉")}）";
+        BroadcastButton.ToolTip = _broadcast ? L.T("同步輸入到所有 SSH 分頁（目前開啟）") : L.T("同步輸入到所有 SSH 分頁（目前關閉）");
         foreach (var v in terminals)
-            v.ShowNotice(_broadcast ? $"同步輸入中：打的字會送到全部 {terminals.Count} 個 SSH 分頁" : "已關閉同步輸入", _broadcast);
+            v.ShowNotice(_broadcast ? L.F($"同步輸入中：打的字會送到全部 {terminals.Count} 個 SSH 分頁") : L.T("已關閉同步輸入"), _broadcast);
     }
 
     // ── 剪貼簿 ───────────────────────────────────────────
@@ -993,7 +1009,7 @@ public partial class MainWindow : Window
         TunnelProfile? tunnel = null;
         if (profile.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
         {
-            SetStatus($"找不到「{profile.DisplayName}」設定的 SSH tunnel，請編輯伺服器重新選擇", DotError);
+            SetStatus(L.F($"找不到「{profile.DisplayName}」設定的 SSH tunnel，請編輯伺服器重新選擇"), DotError);
             return;
         }
 
@@ -1002,7 +1018,7 @@ public partial class MainWindow : Window
         string? pass = knownPass ?? (profile.RememberPassword ? CredentialStore.Load(keyHost, port) : null);
         if (pass == null && !profile.UsesKeyFile) // SSH 用金鑰檔登入時不需要密碼
         {
-            var dlg = new PasswordDialog((retry != null ? retry + "\n" : "") + $"連線到「{profile.DisplayName}」（{profile.Address}）",
+            var dlg = new PasswordDialog((retry != null ? retry + "\n" : "") + L.F($"連線到「{profile.DisplayName}」（{profile.Address}）"),
                                          profile.RememberPassword) { Owner = this };
             if (dlg.ShowDialog() != true) return;
             pass = dlg.Password;
@@ -1028,7 +1044,7 @@ public partial class MainWindow : Window
         {
             var sftp = new SftpView(profile, tunnel)
             {
-                VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰", label),
+                VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
                 AskPassphrase = () => AskKeyPassphrase(profile),
             };
             view = sftp;
@@ -1038,7 +1054,7 @@ public partial class MainWindow : Window
         {
             var ssh = new SshView(profile, tunnel)
             {
-                VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, "SSH 主機金鑰", label),
+                VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
                 AskPassphrase = () => AskKeyPassphrase(profile),
             };
             view = ssh;
@@ -1050,7 +1066,7 @@ public partial class MainWindow : Window
             vnc.RemoteClipboard += SetLocalClipboard;
             view = vnc;
             run = () => vnc.RunAsync(pass!, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
-                label: tunnel == null ? $"{profile.Host}:{port}" : $"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）"));
+                label: tunnel == null ? $"{profile.Host}:{port}" : L.F($"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）")));
         }
         // 同一台開多個分頁時編號：SSH 77、SSH 77 (2)…
         var used = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).Select(t => t.Number).ToHashSet();
@@ -1111,7 +1127,7 @@ public partial class MainWindow : Window
         if (view is RdpView { LogonFailed: true } && _tabs.Contains(tab))
         {
             CredentialStore.Delete(keyHost, port);
-            await ConnectToAsync(profile, files, "帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。");
+            await ConnectToAsync(profile, files, L.T("帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。"));
         }
         // VNC、RDP、SSH 終端機登入過後意外中斷（或自動重連中又失敗）：自動重新連線
         // （RDP 元件自己會先試著重連短暫的斷線，放棄後才會走到這裡）
@@ -1126,13 +1142,13 @@ public partial class MainWindow : Window
     {
         if (attempt > RetryDelays.Length)
         {
-            view.ShowRetry("自動重新連線失敗，請按「重新連線」再試");
+            view.ShowRetry(L.T("自動重新連線失敗，請按「重新連線」再試"));
             return;
         }
         for (int s = RetryDelays[attempt - 1]; s > 0; s--)
         {
             if (!_tabs.Contains(tab)) return;
-            view.ShowRetry($"{s} 秒後自動重新連線（第 {attempt} 次，共 {RetryDelays.Length} 次）");
+            view.ShowRetry(L.F($"{s} 秒後自動重新連線（第 {attempt} 次，共 {RetryDelays.Length} 次）"));
             await Task.Delay(1000);
         }
         if (!_tabs.Contains(tab)) return;
@@ -1169,13 +1185,13 @@ public partial class MainWindow : Window
     {
         foreach (var s in _servers)
             s.ViaText = s.KindText + " · " + (s.TunnelId is { } id
-                ? "經由：" + (_tunnels.FirstOrDefault(t => t.Id == id)?.DisplayName ?? "（已刪除的 tunnel）")
-                : "直接連線");
+                ? L.T("經由：") + (_tunnels.FirstOrDefault(t => t.Id == id)?.DisplayName ?? L.T("（已刪除的 tunnel）"))
+                : L.T("直接連線"));
         foreach (var s in _servers) SetTileStatus(s);
         foreach (var t in _tunnels)
         {
             int users = _tunnelManager.UsersOf(t.Id);
-            t.StatusText = (t.UseKeyFile ? "金鑰檔" : "密碼") + (users > 0 ? $"　● 使用中（{users}）" : "");
+            t.StatusText = (t.UseKeyFile ? L.T("金鑰檔") : L.T("密碼")) + (users > 0 ? L.F($"　● 使用中（{users}）") : "");
         }
         foreach (var s in _servers) s.Notify();
         foreach (var t in _tunnels) t.Notify();
@@ -1192,7 +1208,7 @@ public partial class MainWindow : Window
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         int online = _servers.Count(s => s.Online == true);
         ServerSummary.Text = _servers.Count == 0 ? ""
-            : $"{_servers.Count} 台" + (_servers.Any(s => s.Online != null) ? $" · {online} 台線上" : "");
+            : L.F($"{_servers.Count} 台") + (_servers.Any(s => s.Online != null) ? L.F($" · {online} 台線上") : "");
         // 沒有 tunnel 時整區縮成一行「新增 SSH tunnel」
         TunnelSection.Visibility = _tunnels.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TunnelAddLink.Visibility = _tunnels.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -1214,19 +1230,19 @@ public partial class MainWindow : Window
     {
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "匯出伺服器清單", Filter = "Remote Hub 伺服器清單 (*.json)|*.json",
-            FileName = $"RemoteHub 伺服器清單 {DateTime.Now:yyyyMMdd}.json",
+            Title = L.T("匯出伺服器清單"), Filter = L.T("Remote Hub 伺服器清單 (*.json)|*.json"),
+            FileName = L.F($"RemoteHub 伺服器清單 {DateTime.Now:yyyyMMdd}.json"),
         };
         if (dlg.ShowDialog(this) != true) return;
         try
         {
             File.WriteAllText(dlg.FileName, System.Text.Json.JsonSerializer.Serialize(
                 new ExportFile { Servers = _servers, Tunnels = _tunnels }, ExportOptions));
-            SetStatus($"已匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 條 SSH tunnel（不含密碼）", DotOk);
+            SetStatus(L.F($"已匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 條 SSH tunnel（不含密碼）"), DotOk);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, ex.Message, "匯出失敗", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, L.T("匯出失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1235,8 +1251,8 @@ public partial class MainWindow : Window
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "匯入伺服器清單",
-            Filter = "伺服器清單或遠端桌面檔 (*.json;*.rdp)|*.json;*.rdp|Remote Hub 伺服器清單 (*.json)|*.json|遠端桌面連線 (*.rdp)|*.rdp",
+            Title = L.T("匯入伺服器清單"),
+            Filter = L.T("伺服器清單或遠端桌面檔 (*.json;*.rdp)|*.json;*.rdp|Remote Hub 伺服器清單 (*.json)|*.json|遠端桌面連線 (*.rdp)|*.rdp"),
             Multiselect = true,
         };
         if (dlg.ShowDialog(this) != true) return;
@@ -1247,19 +1263,19 @@ public partial class MainWindow : Window
         }
         if (dlg.FileNames.Length > 1)
         {
-            MessageBox.Show(this, "伺服器清單（.json）一次只能匯入一個檔案。", "匯入", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("伺服器清單（.json）一次只能匯入一個檔案。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         ExportFile? file;
         try { file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(File.ReadAllText(dlg.FileName)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            MessageBox.Show(this, "無法讀取這個檔案：" + ex.Message, "匯入失敗", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("無法讀取這個檔案：") + ex.Message, L.T("匯入失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (file == null || (file.Servers.Count == 0 && file.Tunnels.Count == 0))
         {
-            MessageBox.Show(this, "這個檔案裡沒有伺服器。", "匯入", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("這個檔案裡沒有伺服器。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         int addedT = 0, addedS = 0, skipped = 0;
@@ -1282,9 +1298,9 @@ public partial class MainWindow : Window
         TunnelStore.Save(_tunnels);
         RefreshServers();
         _ = CheckOnlineAsync();
-        MessageBox.Show(this, $"已加入 {addedS} 台伺服器、{addedT} 條 SSH tunnel" + (skipped > 0 ? $"，略過 {skipped} 項已存在的。" : "。") +
-                              "\n\n密碼不會匯出，第一次連線時需要再輸入。",
-                        "匯入伺服器清單", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(this, L.F($"已加入 {addedS} 台伺服器、{addedT} 條 SSH tunnel") + (skipped > 0 ? L.F($"，略過 {skipped} 項已存在的。") : L.T("。")) +
+                              L.T("\n\n密碼不會匯出，第一次連線時需要再輸入。"),
+                        L.T("匯入伺服器清單"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     /// <summary>匯入 Windows 遠端桌面的 .rdp 檔（可一次選多個）；同主機、Port、帳號的 RDP 伺服器已存在就略過。</summary>
@@ -1306,9 +1322,9 @@ public partial class MainWindow : Window
             RefreshServers();
             _ = CheckOnlineAsync();
         }
-        MessageBox.Show(this, $"已加入 {added} 台遠端桌面伺服器" + (skipped > 0 ? $"，略過 {skipped} 台已存在的" : "") +
-                              (failed > 0 ? $"，{failed} 個檔案讀不到主機" : "") + "。\n\n密碼不會從 .rdp 檔匯入，第一次連線時需要再輸入。",
-                        "匯入遠端桌面檔", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(this, L.F($"已加入 {added} 台遠端桌面伺服器") + (skipped > 0 ? L.F($"，略過 {skipped} 台已存在的") : "") +
+                              (failed > 0 ? L.F($"，{failed} 個檔案讀不到主機") : "") + L.T("。\n\n密碼不會從 .rdp 檔匯入，第一次連線時需要再輸入。"),
+                        L.T("匯入遠端桌面檔"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     // ── 磚的排序 ─────────────────────────────────────────
@@ -1319,7 +1335,7 @@ public partial class MainWindow : Window
     void SetSort(string mode)
     {
         _sort = mode is "name" or "recent" ? mode : "custom";
-        SortText.Text = _sort switch { "name" => "名稱", "recent" => "最近連線", _ => "自訂順序" };
+        SortText.Text = _sort switch { "name" => L.T("名稱"), "recent" => L.T("最近連線"), _ => L.T("自訂順序") };
         SortCustom.IsChecked = _sort == "custom";
         SortName.IsChecked = _sort == "name";
         SortRecent.IsChecked = _sort == "recent";
@@ -1357,7 +1373,7 @@ public partial class MainWindow : Window
             if (!_groupHeaders.TryGetValue(g.Key, out var h)) _groupHeaders[g.Key] = h = new GroupHeader(g.Key);
             h.Collapsed = _collapsedGroups.Contains(g.Key);
             int online = g.Count(s => s.Online == true);
-            h.CountText = $"{g.Count()} 台" + (g.Any(s => s.Online != null) ? $" · {online} 台線上" : "");
+            h.CountText = L.F($"{g.Count()} 台") + (g.Any(s => s.Online != null) ? L.F($" · {online} 台線上") : "");
             h.Notify();
             cards.Add(h);
             if (!h.Collapsed) cards.AddRange(g);
@@ -1481,15 +1497,15 @@ public partial class MainWindow : Window
             {
                 // SSH 可開多個分頁，列出各有幾個；點磚會再開一個終端機
                 static string Part(string name, int n) => n == 0 ? "" : n == 1 ? name : $"{name} ×{n}";
-                var parts = new[] { Part("終端機", live.Count(v => v is not SftpView)), Part("檔案", live.Count(v => v is SftpView)) }
+                var parts = new[] { Part(L.T("終端機"), live.Count(v => v is not SftpView)), Part(L.T("檔案"), live.Count(v => v is SftpView)) }
                             .Where(x => x.Length > 0);
-                s.TileText = "已連線（" + string.Join("、", parts) + "）";
+                s.TileText = L.T("已連線（") + string.Join(L.T("、"), parts) + L.T("）");
             }
-            else s.TileText = "已連線 · 點一下切換";
+            else s.TileText = L.T("已連線 · 點一下切換");
         }
-        else if (views.Any(v => v.State == SessionState.Connecting)) (s.TileStatus, s.TileText) = ("Connecting", "連線中…");
-        else if (views.Count > 0) (s.TileStatus, s.TileText) = ("Ended", "連線中斷 · 點一下重連");
-        else if (s.Booting) (s.TileStatus, s.TileText) = ("Connecting", "開機中，好了自動連線");
+        else if (views.Any(v => v.State == SessionState.Connecting)) (s.TileStatus, s.TileText) = ("Connecting", L.T("連線中…"));
+        else if (views.Count > 0) (s.TileStatus, s.TileText) = ("Ended", L.T("連線中斷 · 點一下重連"));
+        else if (s.Booting) (s.TileStatus, s.TileText) = ("Connecting", L.T("開機中，好了自動連線"));
         else (s.TileStatus, s.TileText) = ("", "");
     }
 
@@ -1537,8 +1553,8 @@ public partial class MainWindow : Window
     (string secret, bool remember)? AskTunnelSecret(TunnelProfile t, bool passphrase) => Dispatcher.Invoke(() =>
     {
         string prompt = passphrase
-            ? $"SSH tunnel「{t.DisplayName}」的金鑰檔需要密語"
-            : $"SSH tunnel「{t.DisplayName}」（{t.Address}）的密碼";
+            ? L.F($"SSH tunnel「{t.DisplayName}」的金鑰檔需要密語")
+            : L.F($"SSH tunnel「{t.DisplayName}」（{t.Address}）的密碼");
         var dlg = new PasswordDialog(prompt, t.RememberPassword, showRemember: !passphrase) { Owner = this, Title = "SSH tunnel" };
         return dlg.ShowDialog() == true ? (dlg.Password, dlg.Remember) : ((string, bool)?)null;
     });
@@ -1581,10 +1597,10 @@ public partial class MainWindow : Window
         if (((FrameworkElement)sender).DataContext is not ServerProfile p) return;
         var copy = System.Text.Json.JsonSerializer.Deserialize<ServerProfile>(System.Text.Json.JsonSerializer.Serialize(p))!;
         copy.Id = Guid.NewGuid();
-        copy.Name = p.DisplayName + "（複本）";
+        copy.Name = p.DisplayName + L.T("（複本）");
         copy.LastConnected = null;
         copy.HandleX = copy.HandleY = null;
-        var dlg = new ServerDialog(copy, _tunnels, Groups(_servers).Select(g => g.Key)) { Owner = this, Title = "複製伺服器" };
+        var dlg = new ServerDialog(copy, _tunnels, Groups(_servers).Select(g => g.Key)) { Owner = this, Title = L.T("複製伺服器") };
         dlg.DeleteButton.Visibility = Visibility.Collapsed; // 還沒加入清單，不需要刪除
         if (dlg.ShowDialog() != true) return;
         _servers.Insert(_servers.IndexOf(p) + 1, copy);
@@ -1602,13 +1618,13 @@ public partial class MainWindow : Window
     };
 
     static string TabTitle(ServerProfile p, bool files, int number = 1) =>
-        (files ? $"{p.DisplayName}（檔案）" : p.DisplayName) + (number > 1 ? $" ({number})" : "");
+        (files ? L.F($"{p.DisplayName}（檔案）") : p.DisplayName) + (number > 1 ? $" ({number})" : "");
 
     /// <summary>SSH 金鑰檔需要密語時詢問（可能從背景執行緒呼叫）。</summary>
     string? AskKeyPassphrase(ServerProfile profile) => Dispatcher.Invoke(() =>
     {
-        var dlg = new PasswordDialog($"金鑰檔「{System.IO.Path.GetFileName(profile.SshKeyFile)}」需要密語",
-                                     false, showRemember: false) { Owner = this, Title = "SSH 金鑰" };
+        var dlg = new PasswordDialog(L.F($"金鑰檔「{System.IO.Path.GetFileName(profile.SshKeyFile)}」需要密語"),
+                                     false, showRemember: false) { Owner = this, Title = L.T("SSH 金鑰") };
         return dlg.ShowDialog() == true ? dlg.Password : null;
     });
 
@@ -1626,27 +1642,27 @@ public partial class MainWindow : Window
         if (((FrameworkElement)sender).DataContext is not ServerProfile p || !p.CanSetupKey) return;
         string keyPath = SshKeySetup.KeyPath;
         if (MessageBox.Show(this,
-                $"把這台電腦的 SSH 金鑰裝到「{p.DisplayName}」（{p.Address}），之後連線不必再輸入密碼。\n\n" +
-                $"金鑰：{keyPath}" + (File.Exists(keyPath) ? "（使用現有的）" : "（還沒有，會自動產生）") + "\n" +
-                "需要輸入一次這台伺服器的密碼；設定成功後會刪除已存的密碼。",
-                "設定免密碼登入", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+                L.F($"把這台電腦的 SSH 金鑰裝到「{p.DisplayName}」（{p.Address}），之後連線不必再輸入密碼。\n\n") +
+                L.F($"金鑰：{keyPath}") + (File.Exists(keyPath) ? L.T("（使用現有的）") : L.T("（還沒有，會自動產生）")) + "\n" +
+                L.T("需要輸入一次這台伺服器的密碼；設定成功後會刪除已存的密碼。"),
+                L.T("設定免密碼登入"), MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
 
         TunnelProfile? tunnel = null;
         if (p.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
         {
-            SetStatus($"找不到「{p.DisplayName}」設定的 SSH tunnel，請編輯伺服器重新選擇", DotError);
+            SetStatus(L.F($"找不到「{p.DisplayName}」設定的 SSH tunnel，請編輯伺服器重新選擇"), DotError);
             return;
         }
         string? pass = p.RememberPassword ? CredentialStore.Load(p.KeyHost, p.Port) : null;
         if (pass == null)
         {
-            var dlg = new PasswordDialog($"「{p.DisplayName}」（{p.Address}）的密碼（只用這一次）", false, showRemember: false) { Owner = this };
+            var dlg = new PasswordDialog(L.F($"「{p.DisplayName}」（{p.Address}）的密碼（只用這一次）"), false, showRemember: false) { Owner = this };
             if (dlg.ShowDialog() != true) return;
             pass = dlg.Password;
         }
 
-        SetStatus($"正在設定「{p.DisplayName}」的免密碼登入…", DotBusy);
-        Func<string, string, string, bool> verify = (key, label, fp) => Dispatcher.Invoke(() => CheckFingerprint(key, fp, "SSH 主機金鑰", label));
+        SetStatus(L.F($"正在設定「{p.DisplayName}」的免密碼登入…"), DotBusy);
+        Func<string, string, string, bool> verify = (key, label, fp) => Dispatcher.Invoke(() => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label));
         TunnelLease? lease = null;
         try
         {
@@ -1663,7 +1679,7 @@ public partial class MainWindow : Window
             {
                 await SshLogin.ConnectAsync(ssh, p, tunnel, verify);
                 var cmd = await Task.Run(() => ssh.RunCommand(SshKeySetup.InstallScript(pub)));
-                if (cmd.ExitStatus != 0) throw new IOException("伺服器上加入公鑰失敗：" + cmd.Error.Trim());
+                if (cmd.ExitStatus != 0) throw new IOException(L.T("伺服器上加入公鑰失敗：") + cmd.Error.Trim());
             }
             // 2. 改用金鑰重新登入，確認真的可以免密碼
             var keyed = new ServerProfile
@@ -1678,15 +1694,15 @@ public partial class MainWindow : Window
             CredentialStore.Delete(p.KeyHost, p.Port);
             ServerStore.Save(_servers);
             RefreshServers();
-            SetStatus($"「{p.DisplayName}」已設定免密碼登入", DotOk);
-            MessageBox.Show(this, $"「{p.DisplayName}」已改用金鑰登入，之後連線不必再輸入密碼。\n已存的密碼已刪除。",
-                            "設定免密碼登入", MessageBoxButton.OK, MessageBoxImage.Information);
+            SetStatus(L.F($"「{p.DisplayName}」已設定免密碼登入"), DotOk);
+            MessageBox.Show(this, L.F($"「{p.DisplayName}」已改用金鑰登入，之後連線不必再輸入密碼。\n已存的密碼已刪除。"),
+                            L.T("設定免密碼登入"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            string msg = ex is OperationCanceledException ? "已取消" : ex.Message;
-            SetStatus($"「{p.DisplayName}」免密碼登入設定失敗：{msg}", DotError);
-            MessageBox.Show(this, $"沒有變更任何設定。\n\n{msg}", "設定免密碼登入失敗", MessageBoxButton.OK, MessageBoxImage.Warning);
+            string msg = ex is OperationCanceledException ? L.T("已取消") : ex.Message;
+            SetStatus(L.F($"「{p.DisplayName}」免密碼登入設定失敗：{msg}"), DotError);
+            MessageBox.Show(this, L.F($"沒有變更任何設定。\n\n{msg}"), L.T("設定免密碼登入失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { lease?.Dispose(); }
     }
@@ -1721,12 +1737,12 @@ public partial class MainWindow : Window
     {
         if (!_locked || !UnlockButton.IsEnabled) return;
         UnlockButton.IsEnabled = false;
-        LockText.Text = "請在 Windows 安全性視窗完成驗證";
-        int result = await VerifyHelloAsync("解鎖 Remote Hub");
+        LockText.Text = L.T("請在 Windows 安全性視窗完成驗證");
+        int result = await VerifyHelloAsync(L.T("解鎖 Remote Hub"));
         UnlockButton.IsEnabled = true;
         if (result != WindowsHello.Verified)
         {
-            LockText.Text = HelloResultText(result) + "\n按「解鎖」再試一次。";
+            LockText.Text = HelloResultText(result) + L.T("\n按「解鎖」再試一次。");
             return;
         }
         _locked = false;
@@ -1754,7 +1770,7 @@ public partial class MainWindow : Window
                 return;
             }
         }
-        int result = await VerifyHelloAsync(want ? "開啟啟動時解鎖" : "關閉啟動時解鎖");
+        int result = await VerifyHelloAsync(want ? L.T("開啟啟動時解鎖") : L.T("關閉啟動時解鎖"));
         if (result != WindowsHello.Verified)
         {
             if (result != WindowsHello.Canceled)
@@ -1763,7 +1779,7 @@ public partial class MainWindow : Window
         }
         RequireHello.IsChecked = want;
         SaveSettings();
-        SetStatus(want ? "下次啟動時需要用 Windows Hello 解鎖" : "已關閉啟動時解鎖", DotOk);
+        SetStatus(want ? L.T("下次啟動時需要用 Windows Hello 解鎖") : L.T("已關閉啟動時解鎖"), DotOk);
     }
 
     /// <summary>跳出 Windows Hello 驗證視窗；出錯時回傳 -1。</summary>
@@ -1775,13 +1791,13 @@ public partial class MainWindow : Window
 
     static string HelloResultText(int code) => code switch
     {
-        1 => "這台電腦沒有可用的 Windows Hello 裝置。",
-        2 => "尚未設定 Windows Hello。請到「設定 → 帳戶 → 登入選項」設定 PIN、臉部或指紋。",
-        3 => "Windows Hello 已被系統原則停用。",
-        4 => "Windows Hello 裝置忙碌中，請稍後再試。",
-        5 => "驗證失敗次數過多，請稍後再試。",
-        6 => "已取消驗證。",
-        _ => "無法使用 Windows Hello 驗證。",
+        1 => L.T("這台電腦沒有可用的 Windows Hello 裝置。"),
+        2 => L.T("尚未設定 Windows Hello。請到「設定 → 帳戶 → 登入選項」設定 PIN、臉部或指紋。"),
+        3 => L.T("Windows Hello 已被系統原則停用。"),
+        4 => L.T("Windows Hello 裝置忙碌中，請稍後再試。"),
+        5 => L.T("驗證失敗次數過多，請稍後再試。"),
+        6 => L.T("已取消驗證。"),
+        _ => L.T("無法使用 Windows Hello 驗證。"),
     };
 
     /// <summary>點磚連線。</summary>
@@ -1790,16 +1806,16 @@ public partial class MainWindow : Window
         // 虛擬機關機中：問要不要開機，好了自動連線
         if (p.VmCanBoot && !p.Booting && !_tabs.Any(t => t.View?.Profile == p))
         {
-            if (MessageBox.Show(this, $"虛擬機「{p.VmTarget}」目前{(p.VmState == "Saved" ? "已儲存（休眠）" : "已關機")}。\n\n要開機，並在開機完成後自動連線嗎？",
-                                "啟動虛擬機", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (MessageBox.Show(this, L.F($"虛擬機「{p.VmTarget}」目前{(p.VmState == "Saved" ? L.T("已儲存（休眠）") : L.T("已關機"))}。\n\n要開機，並在開機完成後自動連線嗎？"),
+                                L.T("啟動虛擬機"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 _ = StartVmAndConnectAsync(p);
             return;
         }
         // 能喚醒的電腦離線中：問要不要喚醒，好了自動連線
         if (p.WakeCanBoot && !p.Booting && !_tabs.Any(t => t.View?.Profile == p))
         {
-            if (MessageBox.Show(this, $"「{p.DisplayName}」目前離線。\n\n要用 Wake-on-LAN 喚醒，並在開機完成後自動連線嗎？",
-                                "喚醒電腦", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (MessageBox.Show(this, L.F($"「{p.DisplayName}」目前離線。\n\n要用 Wake-on-LAN 喚醒，並在開機完成後自動連線嗎？"),
+                                L.T("喚醒電腦"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 _ = WakeAndConnectAsync(p);
             return;
         }
@@ -1818,10 +1834,10 @@ public partial class MainWindow : Window
         try { await WakeOnLan.SendAsync(mac); }
         catch (System.Net.Sockets.SocketException ex)
         {
-            MessageBox.Show(this, "無法送出喚醒封包：" + ex.Message, "喚醒電腦", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("無法送出喚醒封包：") + ex.Message, L.T("喚醒電腦"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        SetStatus($"已送出喚醒封包給「{p.DisplayName}」", DotOk);
+        SetStatus(L.F($"已送出喚醒封包給「{p.DisplayName}」"), DotOk);
         _ = ConnectWhenBootedAsync(p);
     }
 
@@ -1848,12 +1864,12 @@ public partial class MainWindow : Window
         if (code == 4) { _ = ConnectToAsync(p); return; }         // 原本就在執行：直接連線
         string? text = code switch
         {
-            2 => $"找不到名為「{name}」的 Hyper-V 虛擬機。\n\n請按磚的「編輯」，在「虛擬機」欄填入 Hyper-V 管理員裡顯示的名稱。",
+            2 => L.F($"找不到名為「{name}」的 Hyper-V 虛擬機。\n\n請按磚的「編輯」，在「虛擬機」欄填入 Hyper-V 管理員裡顯示的名稱。"),
             -1 => null, // 使用者在 UAC 按了取消
-            _ => $"無法啟動虛擬機「{name}」。請確認 Hyper-V 已啟用，或在 Hyper-V 管理員裡手動啟動。",
+            _ => L.F($"無法啟動虛擬機「{name}」。請確認 Hyper-V 已啟用，或在 Hyper-V 管理員裡手動啟動。"),
         };
         if (text != null)
-            MessageBox.Show(this, text, "啟動虛擬機", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, text, L.T("啟動虛擬機"), MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     /// <summary>
@@ -1885,7 +1901,7 @@ public partial class MainWindow : Window
         if (up) p.Online = true;
         RefreshServers();
         if (!_servers.Contains(p) || !wasBooting) return;
-        if (!up) { SetStatus($"「{p.DisplayName}」開機 3 分鐘仍無法連線，請稍後再試", DotError); return; }
+        if (!up) { SetStatus(L.F($"「{p.DisplayName}」開機 3 分鐘仍無法連線，請稍後再試"), DotError); return; }
 
         // 剛開機的 Windows 網路還在辨識、遠端桌面服務還沒就緒，頭一兩次常連不上：
         // 沒登入過就失敗（帳密錯誤除外）時，每 10 秒重試，最多 6 次；使用者關掉分頁或自己連線就停止
@@ -1899,7 +1915,7 @@ public partial class MainWindow : Window
             for (int s = 10; s > 0; s--)
             {
                 if (!_tabs.Contains(tab) || tab.View != rdp) return;
-                rdp.ShowRetry($"剛開機，{s} 秒後再試（第 {i} 次，共 6 次）");
+                rdp.ShowRetry(L.F($"剛開機，{s} 秒後再試（第 {i} 次，共 6 次）"));
                 await Task.Delay(1000);
             }
             if (!_tabs.Contains(tab)) return;
@@ -2009,8 +2025,8 @@ public partial class MainWindow : Window
     {
         bool max = WindowState == WindowState.Maximized;
         MaximizeButton.Content = max ? "" : "";
-        MaximizeButton.ToolTip = max ? "還原" : "最大化";
-        AutomationProperties.SetName(MaximizeButton, max ? "還原" : "最大化");
+        MaximizeButton.ToolTip = max ? L.T("還原") : L.T("最大化");
+        AutomationProperties.SetName(MaximizeButton, max ? L.T("還原") : L.T("最大化"));
         if (max && PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
         {
             const int SM_CXSIZEFRAME = 32, SM_CXPADDEDBORDER = 92;
@@ -2249,49 +2265,55 @@ public partial class MainWindow : Window
             else icon.Text = "\uE80F"; // 首頁
             var item = new MenuItem { Header = row, Icon = icon, InputGestureText = on ? "✓" : "" };
             if (on) item.SetResourceReference(BackgroundProperty, "SubtleFillColorSecondaryBrush");
-            AutomationProperties.SetName(item, (on ? "目前分頁 " : "分頁 ") + tab.Title.Text);
+            AutomationProperties.SetName(item, (on ? L.T("目前分頁 ") : L.T("分頁 ")) + tab.Title.Text);
             item.Click += (_, _) => SelectTab(tab);
             menu.Items.Add(item);
         }
-        Item("\uE710", "新增連線", () => SelectTab(_home));
+        Item("\uE710", L.T("新增連線"), () => SelectTab(_home));
         menu.Items.Add(new Separator());
 
         var v = _active.View;
         // 截圖：複製、存檔收進子選單
         if (v is VncView or RdpView && v.State == SessionState.Connected)
         {
-            Item("\uE765", "送出 Ctrl+Alt+Del", () => Dispatcher.BeginInvoke(SendCtrlAltDel)); // 選單關好、焦點回到遠端再送
-            var shot = Item("\uE722", "截圖", null);
-            Item("", "複製到剪貼簿", () => _ = TakeScreenshotAsync(save: false), shot);
-            Item("", "存成圖檔…", () => _ = TakeScreenshotAsync(save: true), shot);
+            Item("\uE765", L.T("送出 Ctrl+Alt+Del"), () => Dispatcher.BeginInvoke(SendCtrlAltDel)); // 選單關好、焦點回到遠端再送
+            var shot = Item("\uE722", L.T("截圖"), null);
+            Item("", L.T("複製到剪貼簿"), () => _ = TakeScreenshotAsync(save: false), shot);
+            Item("", L.T("存成圖檔…"), () => _ = TakeScreenshotAsync(save: true), shot);
         }
         // 設定：照標題列設定選單的項目做成子選單，點了就交給原本的項目處理
-        var settings = Item("\uE713", "設定", null);
-        foreach (var src in SettingsButton.ContextMenu.Items)
+        var settings = Item("\uE713", L.T("設定"), null);
+        LanguageMenu_Opened(this, new RoutedEventArgs()); // 先更新語言的打勾
+        void CopyMenu(ItemsControl from, MenuItem to)
         {
-            if (src is Separator) { settings.Items.Add(new Separator()); continue; }
+          foreach (var src in from.Items)
+          {
+            if (src is Separator) { to.Items.Add(new Separator()); continue; }
             if (src is not MenuItem m) continue;
+            if (m.HasItems) { CopyMenu(m, Item("", m.Header?.ToString() ?? "", null, to)); continue; }
             var copy = Item("", m.Header?.ToString() ?? "", () =>
             {
                 if (m.IsCheckable) m.IsChecked = !m.IsChecked; // 原本的項目點一下會自己切換，這裡代為切換
                 m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, m));
-            }, settings);
+            }, to);
             copy.IsChecked = m.IsChecked;
+          }
         }
-        Item("\uE70D", "顯示標題列", OpenTitleBar);
+        CopyMenu(SettingsButton.ContextMenu, settings);
+        Item("\uE70D", L.T("顯示標題列"), OpenTitleBar);
 
         // 中斷連線用紅字，跟其他項目分開，免得誤按
         if (v != null)
         {
             menu.Items.Add(new Separator());
-            var stop = Item("\uE7E8", v.State switch { SessionState.Connecting => "取消連線", SessionState.Ended => "關閉分頁", _ => "中斷連線" },
+            var stop = Item("\uE7E8", v.State switch { SessionState.Connecting => L.T("取消連線"), SessionState.Ended => L.T("關閉分頁"), _ => L.T("中斷連線") },
                             () => CloseTab(_active));
             stop.SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
         }
 
         // 最小化：用一般選單項目（自訂的整排按鈕點了收不到）；等選單關好再縮小視窗
         menu.Items.Add(new Separator());
-        Item("\uE921", "最小化", () => Dispatcher.BeginInvoke(() => SystemCommands.MinimizeWindow(this)));
+        Item("\uE921", L.T("最小化"), () => Dispatcher.BeginInvoke(() => SystemCommands.MinimizeWindow(this)));
         menu.IsOpen = true;
     }
 
@@ -2383,8 +2405,9 @@ public partial class MainWindow : Window
     /// 第一次連線詢問是否信任憑證（或 SSH 主機金鑰）並記錄指紋；之後指紋不同就拒絕（同 SSH known_hosts）。
     /// key 是 known_hosts 裡的鍵，label 是顯示給使用者看的名稱。
     /// </summary>
-    bool CheckFingerprint(string key, string fp, string what = "伺服器憑證", string? label = null)
+    bool CheckFingerprint(string key, string fp, string? what = null, string? label = null)
     {
+        what ??= L.T("伺服器憑證");
         label ??= key;
         var known = File.Exists(KnownHostsPath)
             ? File.ReadAllLines(KnownHostsPath).Select(l => l.Split(' ', 2)).FirstOrDefault(p => p.Length == 2 && p[0] == key)
@@ -2395,10 +2418,10 @@ public partial class MainWindow : Window
             if (known[1] == fp) return true;
             // 指紋變了：重灌或換過金鑰時是正常的，讓使用者選擇改信任新的；預設「否」，避免不小心信任冒充的主機
             bool replace = Dispatcher.Invoke(() => MessageBox.Show(this,
-                $"{label} 的{what}指紋和上次記錄的不同，已暫停連線。\n\n記錄：{known[1]}\n目前：{fp}\n\n" +
-                $"如果對方重灌過系統或更換過{what}，指紋改變是正常的，可以選「是」改為信任新的指紋並繼續連線。\n" +
-                "不確定原因請選「否」：也可能是有人冒充這台主機。",
-                $"{what}不符", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
+                L.F($"{label} 的{what}指紋和上次記錄的不同，已暫停連線。\n\n記錄：{known[1]}\n目前：{fp}\n\n") +
+                L.F($"如果對方重灌過系統或更換過{what}，指紋改變是正常的，可以選「是」改為信任新的指紋並繼續連線。\n") +
+                L.T("不確定原因請選「否」：也可能是有人冒充這台主機。"),
+                L.F($"{what}不符"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
             if (!replace) return false;
             try
             {
@@ -2410,8 +2433,8 @@ public partial class MainWindow : Window
         }
 
         bool trust = Dispatcher.Invoke(() => MessageBox.Show(this,
-            $"第一次連線到 {label}。\n\n{what} SHA-256 指紋：\n{fp}\n\n要信任嗎？",
-            $"確認{what}", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+            L.F($"第一次連線到 {label}。\n\n{what} SHA-256 指紋：\n{fp}\n\n要信任嗎？"),
+            L.F($"確認{what}"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
         if (trust)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(KnownHostsPath)!);
