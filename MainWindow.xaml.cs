@@ -9,7 +9,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Shell;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 public partial class MainWindow : Window
 {
@@ -250,7 +250,7 @@ public partial class MainWindow : Window
         if (language == _language) return;
         _language = language;
         SaveSettings();
-        MessageBox.Show(this, L.T("重新啟動 Remote Hub 後會換成新的語言。"), L.T("語言"), MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(this, L.T("重新啟動 OmniHost 後會換成新的語言。"), L.T("語言"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     void CloseToTray_Click(object sender, RoutedEventArgs e)
@@ -1125,7 +1125,7 @@ public partial class MainWindow : Window
 
         await run();
 
-        // RDP 帳號或密碼錯誤：刪掉存著的（錯誤）密碼，用 Remote Hub 的視窗重問；登入成功才會再記住
+        // RDP 帳號或密碼錯誤：刪掉存著的（錯誤）密碼，用 OmniHost 的視窗重問；登入成功才會再記住
         if (view is RdpView { LogonFailed: true } && _tabs.Contains(tab))
         {
             CredentialStore.Delete(keyHost, port);
@@ -1232,8 +1232,8 @@ public partial class MainWindow : Window
     {
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = L.T("匯出伺服器清單"), Filter = L.T("Remote Hub 伺服器清單 (*.json)|*.json"),
-            FileName = L.F($"RemoteHub 伺服器清單 {DateTime.Now:yyyyMMdd}.json"),
+            Title = L.T("匯出伺服器清單"), Filter = L.T("OmniHost 伺服器清單 (*.json)|*.json"),
+            FileName = L.F($"OmniHost 伺服器清單 {DateTime.Now:yyyyMMdd}.json"),
         };
         if (dlg.ShowDialog(this) != true) return;
         try
@@ -1254,7 +1254,7 @@ public partial class MainWindow : Window
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
             Title = L.T("匯入伺服器清單"),
-            Filter = L.T("伺服器清單或遠端桌面檔 (*.json;*.rdp)|*.json;*.rdp|Remote Hub 伺服器清單 (*.json)|*.json|遠端桌面連線 (*.rdp)|*.rdp"),
+            Filter = L.T("伺服器清單或遠端桌面檔 (*.json;*.rdp)|*.json;*.rdp|OmniHost 伺服器清單 (*.json)|*.json|遠端桌面連線 (*.rdp)|*.rdp"),
             Multiselect = true,
         };
         if (dlg.ShowDialog(this) != true) return;
@@ -1740,7 +1740,7 @@ public partial class MainWindow : Window
         if (!_locked || !UnlockButton.IsEnabled) return;
         UnlockButton.IsEnabled = false;
         LockText.Text = L.T("請在 Windows 安全性視窗完成驗證");
-        int result = await VerifyHelloAsync(L.T("解鎖 Remote Hub"));
+        int result = await VerifyHelloAsync(L.T("解鎖 OmniHost"));
         UnlockButton.IsEnabled = true;
         if (result != WindowsHello.Verified)
         {

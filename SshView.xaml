@@ -1,7 +1,7 @@
-<UserControl x:Class="RemoteHub.SshView"
+<UserControl x:Class="OmniHost.SshView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:RemoteHub"
+             xmlns:local="clr-namespace:OmniHost"
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf">
     <Grid Background="#0C0C0C">
         <!-- WebView2 也是 Win32 視窗，WPF 元素蓋不上去，結束畫面出現時要把它藏起來 -->

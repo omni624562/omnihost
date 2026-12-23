@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 免密碼登入：使用這台電腦的 ~/.ssh/id_ed25519（沒有就用 Windows 內建 ssh-keygen 產生），
@@ -24,7 +24,7 @@ static class SshKeySetup
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             };
-            foreach (var a in new[] { "-q", "-t", "ed25519", "-N", "", "-C", $"remotehub@{Environment.MachineName}", "-f", keyPath })
+            foreach (var a in new[] { "-q", "-t", "ed25519", "-N", "", "-C", $"omnihost@{Environment.MachineName}", "-f", keyPath })
                 psi.ArgumentList.Add(a);
             using var p = Process.Start(psi) ?? throw new IOException(L.T("無法執行 ssh-keygen"));
             string err = await p.StandardError.ReadToEndAsync();

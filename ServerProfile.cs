@@ -2,7 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 卡片資料的共同基底：Notify() 通知畫面重新讀取所有屬性，
@@ -188,7 +188,7 @@ public sealed class AddServerItem
     public static readonly AddServerItem Instance = new();
 }
 
-/// <summary>伺服器清單存在 %APPDATA%\RemoteHub\servers.json。</summary>
+/// <summary>伺服器清單存在 %APPDATA%\OmniHost\servers.json。</summary>
 static class ServerStore
 {
     static readonly string Dir = AppPaths.DataDir;

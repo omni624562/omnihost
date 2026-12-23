@@ -6,7 +6,7 @@ using System.Windows.Media;
 using Renci.SshNet;
 using Renci.SshNet.Sftp;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>清單中的一個檔案或資料夾（本機或遠端）。</summary>
 public sealed class FileItem
@@ -69,7 +69,7 @@ public partial class SftpView : UserControl, ISessionView
     string _remotePath = "/";
     CancellationTokenSource? _transferCts;
 
-    const string RemoteDragFormat = "RemoteHub.RemoteItems";
+    const string RemoteDragFormat = "OmniHost.RemoteItems";
 
     public SftpView(ServerProfile profile, TunnelProfile? tunnel)
     {

@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>新增或編輯一台伺服器。按「刪除」時 Deleted = true。</summary>
 public partial class ServerDialog : Window

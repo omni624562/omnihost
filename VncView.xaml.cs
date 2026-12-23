@@ -5,7 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 一個 VNC 連線分頁：負責連線（必要時經由 SSH tunnel）、顯示畫面、轉送滑鼠鍵盤、解析度跟隨。

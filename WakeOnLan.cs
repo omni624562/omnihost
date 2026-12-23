@@ -3,7 +3,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>Wake-on-LAN：送喚醒封包（magic packet），以及從 ARP 表查出同一個區域網路主機的網路卡位址。</summary>
 static class WakeOnLan

@@ -1,6 +1,6 @@
 using WinForms = System.Windows.Forms;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 通知區（系統匣）圖示：關閉視窗時縮到這裡，連線在背景繼續。
@@ -20,7 +20,7 @@ sealed class TrayIcon : IDisposable
         menu.Opening += (_, _) =>
         {
             menu.Items.Clear();
-            menu.Items.Add(L.T("開啟 Remote Hub"), null, (_, _) => show()).Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
+            menu.Items.Add(L.T("開啟 OmniHost"), null, (_, _) => show()).Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
             var list = _servers().ToList();
             if (list.Count > 0) menu.Items.Add(new WinForms.ToolStripSeparator());
             foreach (var p in list)
@@ -34,7 +34,7 @@ sealed class TrayIcon : IDisposable
         _icon = new WinForms.NotifyIcon
         {
             Icon = new System.Drawing.Icon(stream, WinForms.SystemInformation.SmallIconSize),
-            Text = "Remote Hub",
+            Text = "OmniHost",
             ContextMenuStrip = menu,
         };
         _icon.MouseDoubleClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) show(); };
@@ -44,7 +44,7 @@ sealed class TrayIcon : IDisposable
 
     /// <summary>第一次縮到通知區時提示一下，免得以為程式關掉了。</summary>
     public void ShowHint() =>
-        _icon.ShowBalloonTip(4000, L.T("Remote Hub 仍在執行"), L.T("已縮到通知區，連線在背景繼續。按兩下圖示開回視窗，右鍵可直接連線或結束程式。"), WinForms.ToolTipIcon.None);
+        _icon.ShowBalloonTip(4000, L.T("OmniHost 仍在執行"), L.T("已縮到通知區，連線在背景繼續。按兩下圖示開回視窗，右鍵可直接連線或結束程式。"), WinForms.ToolTipIcon.None);
 
     public void Dispose()
     {

@@ -1,7 +1,7 @@
 using System.IO;
 using System.Windows;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>編輯 SSH 指令片段：一行一個指令。</summary>
 public partial class SnippetsDialog : Window

@@ -1,7 +1,7 @@
-<UserControl x:Class="RemoteHub.SftpView"
+<UserControl x:Class="OmniHost.SftpView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:RemoteHub">
+             xmlns:local="clr-namespace:OmniHost">
     <UserControl.Resources>
         <Style x:Key="PaneIcon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>

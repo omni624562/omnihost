@@ -1,7 +1,7 @@
-<UserControl x:Class="RemoteHub.RdpView"
+<UserControl x:Class="OmniHost.RdpView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:RemoteHub"
+             xmlns:local="clr-namespace:OmniHost"
              xmlns:wfi="clr-namespace:System.Windows.Forms.Integration;assembly=WindowsFormsIntegration">
     <Grid>
         <!-- RDP 元件是 Win32 視窗，WPF 元素無法蓋在它上面，所以結束畫面出現時要把它藏起來 -->

@@ -3,7 +3,7 @@ using System.IO.Pipes;
 using System.Windows;
 using System.Windows.Shell;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 工作列跳躍清單：在工作列的程式圖示按右鍵，列出最近連過的伺服器，點一下就連線。
@@ -12,7 +12,7 @@ namespace RemoteHub;
 /// </summary>
 static class JumpListSupport
 {
-    static readonly string PipeName = "RemoteHub-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+    static readonly string PipeName = "OmniHost-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
         System.Text.Encoding.UTF8.GetBytes(AppPaths.DataDir.ToLowerInvariant())))[..12];
 
     /// <summary>把要連線的伺服器交給已開著的程式；沒有開著的程式就回傳 false。</summary>

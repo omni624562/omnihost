@@ -1,4 +1,4 @@
-namespace RemoteHub;
+namespace OmniHost;
 
 public enum SessionState { Connecting, Connected, Ended }
 

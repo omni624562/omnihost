@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 一個 RDP 連線分頁：內嵌 Windows 內建的遠端桌面元件（mstscax.dll，MsRdpClient9NotSafeForScripting），
@@ -25,8 +25,8 @@ public partial class RdpView : UserControl, ISessionView
 
     /// <summary>
     /// 關掉元件自己的「認證無效」Windows 視窗：IMsRdpClientNonScriptable5.put_AllowPromptingForCredentials
-    /// （vtable 第 63 格，取自 mstscax.dll 型別庫）。在那個視窗打的密碼 Remote Hub 讀不到也記不住，
-    /// 所以改成直接中斷，由 Remote Hub 自己重問。
+    /// （vtable 第 63 格，取自 mstscax.dll 型別庫）。在那個視窗打的密碼 OmniHost 讀不到也記不住，
+    /// 所以改成直接中斷，由 OmniHost 自己重問。
     /// </summary>
     static void DisallowCredentialPrompt(object ocx)
     {

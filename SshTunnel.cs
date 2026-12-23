@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>一條 SSH tunnel（跳板主機）。密碼存在 Windows 認證管理員（以主機:Port 為鍵）。</summary>
 public sealed class TunnelProfile : CardItem
@@ -30,7 +30,7 @@ public sealed class AddTunnelItem
     public static readonly AddTunnelItem Instance = new();
 }
 
-/// <summary>tunnel 清單存在 %APPDATA%\RemoteHub\tunnels.json。</summary>
+/// <summary>tunnel 清單存在 %APPDATA%\OmniHost\tunnels.json。</summary>
 static class TunnelStore
 {
     static readonly string FilePath = AppPaths.File("tunnels.json");

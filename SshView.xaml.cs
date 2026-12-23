@@ -8,7 +8,7 @@ using Microsoft.Web.WebView2.Core;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 一個 SSH 終端機分頁：WebView2 顯示 xterm.js（隨程式附帶，離線可用），SSH.NET 開互動式 shell，
@@ -129,12 +129,12 @@ public partial class SshView : UserControl, ISessionView
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.IsZoomControlEnabled = false;
-        core.SetVirtualHostNameToFolderMapping("remotehub.terminal",
+        core.SetVirtualHostNameToFolderMapping("omnihost.terminal",
             Path.Combine(AppContext.BaseDirectory, "Assets", "terminal"), CoreWebView2HostResourceAccessKind.Deny);
         core.WebMessageReceived += OnWebMessage;
         core.NewWindowRequested += (_, e) => e.Handled = true; // 頁面不開新視窗，網址一律由 OpenUrl 處理
         await core.AddScriptToExecuteOnDocumentCreatedAsync("window.L10N = " + L.Json); // 終端機網頁的文字也跟著介面語言
-        core.Navigate("https://remotehub.terminal/terminal.html");
+        core.Navigate("https://omnihost.terminal/terminal.html");
         return await _ready.Task;
     }
 
@@ -372,13 +372,13 @@ public partial class SshView : UserControl, ISessionView
     /// <summary>正在記錄時的檔案路徑（null = 沒有記錄）。</summary>
     public string? LogPath { get; private set; }
 
-    /// <summary>開始記錄到「文件\Remote Hub 記錄\名稱_日期時間.txt」，回傳檔案路徑；失敗回傳 null。</summary>
+    /// <summary>開始記錄到「文件\OmniHost 記錄\名稱_日期時間.txt」，回傳檔案路徑；失敗回傳 null。</summary>
     public string? StartLog()
     {
         if (_log != null) return LogPath;
         try
         {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), L.T("Remote Hub 記錄"));
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), L.T("OmniHost 記錄"));
             Directory.CreateDirectory(dir);
             string name = string.Concat(Profile.DisplayName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
             string stem = Path.Combine(dir, $"{name}_{DateTime.Now:yyyyMMdd_HHmmss}"), path = stem + ".txt";

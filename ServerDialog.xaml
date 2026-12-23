@@ -1,7 +1,7 @@
-<Window x:Class="RemoteHub.ServerDialog"
+<Window x:Class="OmniHost.ServerDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:RemoteHub"
+        xmlns:local="clr-namespace:OmniHost"
         Title="{local:T '伺服器@@單數'}" Width="460" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <!-- 分成「連線／類型專屬／進階」三區；各區 Grid 的標籤欄固定同寬（欄位隱藏時也不位移），輸入框左右對齊 -->
@@ -121,7 +121,7 @@
                       ToolTip="{local:T '字型大小在終端機裡按 Ctrl＋滾輪（或 Ctrl＋=／Ctrl＋-）調整，Ctrl＋0 還原'}"/>
             <!-- SSH：登入後自動記錄終端機輸出 -->
             <CheckBox x:Name="AutoLogBox" Grid.Row="4" Grid.Column="1" Content="{local:T '連線後自動記錄'}" Margin="0,0,0,8" Visibility="Collapsed"
-                      ToolTip="{local:T '終端機的輸出存成文字檔，每次連線一個檔案，放在「文件」的「Remote Hub 記錄」資料夾'}"/>
+                      ToolTip="{local:T '終端機的輸出存成文字檔，每次連線一個檔案，放在「文件」的「OmniHost 記錄」資料夾'}"/>
         </Grid>
 
         <!-- 進階 -->

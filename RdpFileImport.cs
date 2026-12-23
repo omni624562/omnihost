@@ -1,6 +1,6 @@
 using System.IO;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 讀取 Windows 遠端桌面（mstsc）存的 .rdp 檔，轉成 RDP 伺服器。

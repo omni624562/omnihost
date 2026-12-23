@@ -1,7 +1,7 @@
-<Window x:Class="RemoteHub.SnippetsDialog"
+<Window x:Class="OmniHost.SnippetsDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:RemoteHub"
+        xmlns:local="clr-namespace:OmniHost"
         Title="{local:T 'SSH 指令片段'}" Width="520" Height="420" MinWidth="360" MinHeight="260"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <Grid Margin="20">

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// Windows Hello 驗證（臉部、指紋或 PIN）：Windows.Security.Credentials.UI.UserConsentVerifier。

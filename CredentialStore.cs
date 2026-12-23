@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>以 Windows 認證管理員（一般認證）儲存密碼，可在「控制台 → 認證管理員」查看或刪除。</summary>
 static class CredentialStore
@@ -38,15 +38,19 @@ static class CredentialStore
     static extern void CredFree(IntPtr buffer);
 
     static string Target(string host, int port) => $"{AppPaths.CredentialPrefix}:{host}:{port}";
-    static string LegacyTarget(string host, int port) => $"{AppPaths.LegacyCredentialPrefix}:{host}:{port}";
+    static IEnumerable<string> LegacyTargets(string host, int port) => AppPaths.LegacyCredentialPrefixes.Select(p => $"{p}:{host}:{port}");
 
     public static string? Load(string host, int port)
     {
         if (Read(Target(host, port)) is { } found) return found.password;
-        // 改名前存的密碼：搬到新名稱並刪掉舊項目（避免使用者取消「記住」後舊密碼又被讀回來）
-        if (Read(LegacyTarget(host, port)) is not { } old) return null;
-        if (Save(host, port, old.user, old.password)) CredDelete(LegacyTarget(host, port), CredTypeGeneric, 0);
-        return old.password;
+        // 改名前存的密碼：複製到新名稱，舊項目留著給舊版用；使用者取消「記住」時由 Delete 一起刪除
+        foreach (string target in LegacyTargets(host, port))
+            if (Read(target) is { } old)
+            {
+                Save(host, port, old.user, old.password);
+                return old.password;
+            }
+        return null;
     }
 
     static (string user, string password)? Read(string target)
@@ -83,6 +87,6 @@ static class CredentialStore
     public static void Delete(string host, int port)
     {
         CredDelete(Target(host, port), CredTypeGeneric, 0);
-        CredDelete(LegacyTarget(host, port), CredTypeGeneric, 0);
+        foreach (string target in LegacyTargets(host, port)) CredDelete(target, CredTypeGeneric, 0);
     }
 }

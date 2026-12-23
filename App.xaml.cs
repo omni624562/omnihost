@@ -2,7 +2,7 @@
 using System.Data;
 using System.Windows;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// Interaction logic for App.xaml

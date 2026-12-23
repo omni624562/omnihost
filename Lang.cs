@@ -3,7 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows.Markup;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 介面語言。程式裡直接寫中文原文，顯示時用原文去查語言檔（Lang\*.json，內嵌在程式裡）；查不到就顯示中文。
@@ -34,7 +34,7 @@ static class L
         // 跟隨 Windows：中文用繁體中文，其他語言用英文
         string lang = setting.Length > 0 ? setting : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? "zh-TW" : "en";
         if (!Languages.Contains(lang)) return "{}";
-        using var stream = typeof(L).Assembly.GetManifestResourceStream($"RemoteHub.Lang.{lang}.json")!;
+        using var stream = typeof(L).Assembly.GetManifestResourceStream($"OmniHost.Lang.{lang}.json")!;
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }

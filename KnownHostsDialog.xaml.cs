@@ -2,7 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
 /// 管理已信任的主機金鑰（known_hosts.txt，每行「鍵 指紋」）：列出並刪除。

@@ -1,7 +1,7 @@
-<UserControl x:Class="RemoteHub.VncView"
+<UserControl x:Class="OmniHost.VncView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:RemoteHub">
+             xmlns:local="clr-namespace:OmniHost">
     <Grid>
         <Border x:Name="ScreenHost" Background="Black" SizeChanged="ScreenHost_SizeChanged">
             <Image x:Name="Screen" Stretch="Uniform" Focusable="True"

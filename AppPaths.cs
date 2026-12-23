@@ -1,16 +1,16 @@
 using System.IO;
 
-namespace RemoteHub;
+namespace OmniHost;
 
 /// <summary>
-/// 設定檔存放位置：預設 %APPDATA%\RemoteHub。
-/// 設定環境變數 REMOTEHUB_DATA 可改到其他資料夾（自動化測試用，避免碰到使用者的真實設定）。
-/// 舊名稱 VNC Pi Viewer 的設定（%APPDATA%\VncPiViewer）第一次執行時會複製過來，舊資料夾保留不動。
+/// 設定檔存放位置：預設 %APPDATA%\OmniHost。
+/// 設定環境變數 OMNIHOST_DATA 可改到其他資料夾（自動化測試用，避免碰到使用者的真實設定）。
+/// 舊名稱（Remote Hub、VNC Pi Viewer）的設定第一次執行時會複製過來，舊資料夾保留不動。
 /// </summary>
 static class AppPaths
 {
     static readonly string? Override =
-        Environment.GetEnvironmentVariable("REMOTEHUB_DATA") is { Length: > 0 } d ? d : null;
+        Environment.GetEnvironmentVariable("OMNIHOST_DATA") is { Length: > 0 } d ? d : null;
 
     public static readonly string DataDir = Override ?? DefaultDataDir();
 
@@ -20,10 +20,10 @@ static class AppPaths
     /// 認證管理員的項目前綴。改用其他資料夾時加上該資料夾的雜湊，
     /// 測試建立或刪除的密碼不會碰到使用者真正存的密碼。
     /// </summary>
-    public static readonly string CredentialPrefix = Prefix("RemoteHub");
+    public static readonly string CredentialPrefix = Prefix("OmniHost");
 
-    /// <summary>改名前的前綴；讀不到新項目時改讀舊項目並搬過來。</summary>
-    public static readonly string LegacyCredentialPrefix = Prefix("VncPiViewer");
+    /// <summary>改名前的前綴（新的在前）；讀不到新項目時改讀舊項目並複製過來。</summary>
+    public static readonly string[] LegacyCredentialPrefixes = [Prefix("RemoteHub"), Prefix("VncPiViewer")];
 
     static string Prefix(string name) =>
         Override == null ? name
@@ -33,8 +33,9 @@ static class AppPaths
     static string DefaultDataDir()
     {
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        string dir = Path.Combine(appData, "RemoteHub");
-        MigrateDir(Path.Combine(appData, "VncPiViewer"), dir);
+        string dir = Path.Combine(appData, "OmniHost");
+        MigrateDir(Path.Combine(appData, "RemoteHub"), dir);
+        MigrateDir(Path.Combine(appData, "VncPiViewer"), dir); // 上一行已建立新資料夾時不會做任何事
         return dir;
     }
 
