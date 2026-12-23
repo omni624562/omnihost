@@ -423,6 +423,8 @@
                         ToolTip="{local:T '截圖'}" AutomationProperties.Name="{local:T '截圖'}" Click="ScreenshotButton_Click"/>
             </StackPanel>
             <StackPanel Grid.Column="4" Orientation="Horizontal">
+                <!-- 遠端畫面分頁才有：收起標題列、蓋住工作列，只留遠端畫面 -->
+                <Button x:Name="FullscreenButton" Style="{StaticResource CaptionButton}" Visibility="Collapsed" Click="Fullscreen_Click"/>
                 <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="{local:T '最小化'}"
                         AutomationProperties.Name="{local:T '最小化'}" Click="Minimize_Click"/>
                 <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="{local:T '最大化'}"
@@ -520,7 +522,7 @@
                             Style="{DynamicResource AccentButtonStyle}" Click="Unlock_Click"/>
                 </StackPanel>
             </Grid>
-            <!-- 連線分頁最大化時標題列移到這裡，點浮動小按鈕才浮出（用 Popup 才能蓋在 RDP 上面） -->
+            <!-- 遠端畫面全螢幕時標題列移到這裡，點浮動小按鈕才浮出（用 Popup 才能蓋在 RDP 上面） -->
             <Popup x:Name="TitleBarPopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Relative"
                    StaysOpen="True"/>
             <!-- 標題列收起時的浮動小按鈕：點一下在旁邊跳出功能選單，可拖到不礙事的位置 -->

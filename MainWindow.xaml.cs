@@ -349,7 +349,7 @@ public partial class MainWindow : Window
     string SavePlacement()
     {
         var r = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
-        bool max = WindowState == WindowState.Maximized;
+        bool max = WindowState == WindowState.Maximized && !(_fullscreen && !_maximizedBeforeFullscreen);
         var c = System.Globalization.CultureInfo.InvariantCulture;
         return string.Join(",", ((double[])[r.Left, r.Top, r.Width, r.Height]).Select(v => Math.Round(v).ToString(c))) + (max ? ",1" : ",0");
     }
@@ -634,6 +634,7 @@ public partial class MainWindow : Window
         if (_active == tab) SelectTab(_tabs[Math.Min(index, _tabs.Count - 1)]);
         RefreshServers(); // 更新 tunnel 使用狀態
         UpdateHomeStatus();
+        if (_fullscreen) _ = LeaveFullscreenIfEmptyAsync();
     }
 
     static readonly Brush DotOk = new SolidColorBrush(Color.FromRgb(0x1D, 0x9E, 0x75));
@@ -657,6 +658,7 @@ public partial class MainWindow : Window
         BroadcastButton.Visibility = SnippetButton.Visibility;
         LogButton.Visibility = v is SshView { State: SessionState.Connected } or SshView { LogPath: not null } ? Visibility.Visible : Visibility.Collapsed;
         UpdateLogButton();
+        FullscreenButton.Visibility = v is VncView or RdpView or SshView ? Visibility.Visible : Visibility.Collapsed;
         SplitButton.Visibility = v is SshView { State: SessionState.Connected } || _active.Split != null ? Visibility.Visible : Visibility.Collapsed;
         string splitTip = _active.Split != null ? L.T("關閉右邊窗格") : L.T("分割窗格（右邊再開一個終端機）");
         SplitButton.ToolTip = splitTip;
@@ -2012,7 +2014,48 @@ public partial class MainWindow : Window
     }
     void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
-    void Window_StateChanged(object? sender, EventArgs e) => UpdateMaximizedLayout();
+    void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Normal) _fullscreen = false; // 還原視窗就不再是全螢幕；最小化不算，開回來還是全螢幕
+        UpdateMaximizedLayout();
+    }
+
+    // ── 全螢幕：最大化保留標題列與工作列，全螢幕才收起來 ─────────
+
+    bool _fullscreen;                // 使用者按了全螢幕；首頁與檔案分頁照樣顯示標題列，切回遠端畫面再收起
+    bool _maximizedBeforeFullscreen; // 離開全螢幕時要回到最大化還是一般大小
+
+    static bool IsScreen(ISessionView? v) => v is VncView or RdpView or SshView;
+
+    // 按鈕可能在浮出的標題列上，等點擊處理完再移動標題列
+    void Fullscreen_Click(object sender, RoutedEventArgs e) => Dispatcher.BeginInvoke(() => { if (_fullscreen) ExitFullscreen(); else EnterFullscreen(); });
+
+    void EnterFullscreen()
+    {
+        _maximizedBeforeFullscreen = WindowState == WindowState.Maximized;
+        _fullscreen = true;
+        if (_maximizedBeforeFullscreen) UpdateTitleAutoHide();
+        else SystemCommands.MaximizeWindow(this); // 最大化後在 Window_StateChanged 收起標題列
+    }
+
+    /// <summary>
+    /// 最後一個遠端畫面關掉就離開全螢幕。重新連線是先關再開同一台，不算：
+    /// 等這次操作做完、輸入密碼的視窗也關掉後再看。
+    /// </summary>
+    async Task LeaveFullscreenIfEmptyAsync()
+    {
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        while (OwnedWindows.Count > 0) await Task.Delay(200);
+        if (_fullscreen && !_tabs.Any(t => IsScreen(t.View))) ExitFullscreen();
+    }
+
+    /// <summary>離開全螢幕，回到進入前的視窗大小。</summary>
+    void ExitFullscreen()
+    {
+        _fullscreen = false;
+        UpdateTitleAutoHide();
+        if (!_maximizedBeforeFullscreen) SystemCommands.RestoreWindow(this);
+    }
 
     [DllImport("user32.dll")]
     static extern int GetSystemMetrics(int index);
@@ -2055,12 +2098,16 @@ public partial class MainWindow : Window
     bool _titleHidden;
 
     /// <summary>
-    /// 遠端畫面分頁（VNC、RDP、SSH）在最大化時收起標題列：標題列移進 Popup，點浮動小按鈕才浮出。
+    /// 遠端畫面分頁（VNC、RDP、SSH）在全螢幕時收起標題列：標題列移進 Popup，點浮動小按鈕才浮出。
     /// 遠端畫面多出標題列的高度，也不會跟遠端程式的視窗按鈕疊成兩排。
     /// </summary>
     void UpdateTitleAutoHide()
     {
-        bool hide = WindowState == WindowState.Maximized && _active?.View is VncView or RdpView or SshView;
+        string tip = _fullscreen ? L.T("離開全螢幕") : L.T("全螢幕");
+        FullscreenButton.Content = _fullscreen ? "\uE73F" : "\uE740";
+        FullscreenButton.ToolTip = tip;
+        AutomationProperties.SetName(FullscreenButton, tip);
+        bool hide = _fullscreen && WindowState == WindowState.Maximized && IsScreen(_active?.View);
         if (hide == _titleHidden) return;
         _titleHidden = hide;
         var chrome = WindowChrome.GetWindowChrome(this);
@@ -2110,7 +2157,7 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
 
     /// <summary>
-    /// 遠端畫面分頁最大化時蓋住工作列：視窗撐到整個螢幕（加上最大化時超出邊緣的那圈），
+    /// 遠端畫面分頁全螢幕時蓋住工作列：視窗撐到整個螢幕（加上最大化時超出邊緣的那圈），
     /// 並告訴工作列這是全螢幕視窗，視窗在前景時工作列退到後面。cover = false 時回到一般最大化的範圍。
     /// 有 WS_CAPTION 的視窗最大化時會被 Windows 限制在工作區域內，所以蓋住期間暫時拿掉。
     /// </summary>
@@ -2144,12 +2191,12 @@ public partial class MainWindow : Window
         SetWindowPos(hwnd, IntPtr.Zero, r.Left - f, r.Top - f, r.Right - r.Left + 2 * f, r.Bottom - r.Top + 2 * f, flags);
     }
 
-    /// <summary>收起狀態下浮出的標題列不能拖曳，空白處按兩下還原視窗。</summary>
+    /// <summary>收起狀態下浮出的標題列不能拖曳，空白處按兩下離開全螢幕。</summary>
     void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_titleHidden && e.ClickCount == 2 && e.OriginalSource == TitleBar)
         {
-            SystemCommands.RestoreWindow(this);
+            ExitFullscreen();
             e.Handled = true;
         }
     }
@@ -2301,6 +2348,7 @@ public partial class MainWindow : Window
         }
         CopyMenu(SettingsButton.ContextMenu, settings);
         Item("\uE70D", L.T("顯示標題列"), OpenTitleBar);
+        Item("\uE73F", L.T("離開全螢幕"), ExitFullscreen);
 
         // 中斷連線用紅字，跟其他項目分開，免得誤按
         if (v != null)

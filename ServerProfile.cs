@@ -79,7 +79,7 @@ public sealed class ServerProfile : CardItem
     /// <summary>SSH 終端機配色（空白 = Campbell）。</summary>
     public string TerminalTheme { get; set; } = "";
 
-    /// <summary>分頁最大化時浮動圓鈕在遠端畫面上的相對位置（0～1）；沒拖過 = null，用共用位置。</summary>
+    /// <summary>全螢幕時浮動圓鈕在遠端畫面上的相對位置（0～1）；沒拖過 = null，用共用位置。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleX { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleY { get; set; }
 
