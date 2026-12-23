@@ -85,10 +85,16 @@ public partial class SshView : UserControl, ISessionView
 
             if (Profile.AutoLog) StartLog(); // 開 shell 之前就開始，登入訊息也記得到
             _shell = ssh.CreateShellStream("xterm-256color", (uint)_cols, (uint)_rows, 0, 0, 65536);
-            _shell.DataReceived += (_, e) => OnOutput(e.Data);
-            // 使用者 exit 時 shell 關閉但 SSH 連線還在；連線本身斷了才算意外中斷（會自動重連）
-            _shell.Closed += (_, _) => _ended.TrySetResult(ssh.IsConnected ? null : L.T("與伺服器的連線中斷了"));
             _shell.ErrorOccurred += (_, e) => _ended.TrySetResult(e.Exception.Message);
+            // 直接讀取輸出，不用 DataReceived 事件：事件要等 shell 開好才能掛上，伺服器太快時會漏掉最前面的登入訊息
+            var (shell, ended) = (_shell, _ended);
+            _ = Task.Factory.StartNew(() =>
+            {
+                var buffer = new byte[65536];
+                while (shell.Read(buffer, 0, buffer.Length) is > 0 and int n) OnOutput(buffer[..n]);
+                // 使用者 exit 時 shell 關閉但 SSH 連線還在；連線本身斷了才算意外中斷（會自動重連）
+                ended.TrySetResult(ssh.IsConnected ? null : L.T("與伺服器的連線中斷了"));
+            }, TaskCreationOptions.LongRunning);
 
             State = SessionState.Connected;
             LoggedIn?.Invoke();
