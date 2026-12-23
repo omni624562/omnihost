@@ -815,7 +815,7 @@ public partial class SftpView : UserControl, ISessionView
     {
         if (_sftp == null || items.Count == 0 || _transferCts != null || _localPath.Length == 0) return;
         string target = _localPath;
-        var existing = items.Where(i => Path.Exists(Path.Combine(target, i.Name))).Select(i => i.Name).ToList();
+        var existing = items.Where(i => Path.Exists(Path.Combine(target, RemoteEdits.SafeName(i.Name)))).Select(i => i.Name).ToList();
         bool? overwrite = AskOverwrite(existing, L.T("本機"));
         if (overwrite == null) return;
 
@@ -826,7 +826,7 @@ public partial class SftpView : UserControl, ISessionView
             foreach (var i in items)
             {
                 if (existing.Contains(i.Name) && overwrite == false) continue;
-                await DownloadItemAsync(i, Path.Combine(target, i.Name), ct);
+                await DownloadItemAsync(i, Path.Combine(target, RemoteEdits.SafeName(i.Name)), ct);
             }
         });
     }
@@ -849,7 +849,7 @@ public partial class SftpView : UserControl, ISessionView
             var children = new List<FileItem>();
             await foreach (var f in _sftp!.ListDirectoryAsync(item.FullPath, ct))
                 if (f.Name is not ("." or "..") && !(f.IsSymbolicLink && f.IsDirectory)) children.Add(ToItem(f));
-            foreach (var c in children) await DownloadItemAsync(c, Path.Combine(local, c.Name), ct);
+            foreach (var c in children) await DownloadItemAsync(c, Path.Combine(local, RemoteEdits.SafeName(c.Name)), ct);
             return;
         }
         long before = _doneBytes;

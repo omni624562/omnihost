@@ -58,13 +58,22 @@ static class RemoteEdits
     public static RemoteEdit? Find(string server, string path) => All.Find(e => e.Server == server && e.RemotePath == path);
     public static List<RemoteEdit> Unsent() => All.Where(e => e.HasUnsent()).ToList();
 
-    /// <summary>每個檔案放在各自的資料夾，檔名才能維持原樣；Windows 不允許的字元改成底線。</summary>
+    /// <summary>
+    /// 伺服器給的檔名轉成本機可用的檔名：Windows 不允許的字元改成底線。
+    /// 「\」「:」也會換掉，檔名裡的「..\」或「C:\」才不會寫到指定的資料夾以外。
+    /// </summary>
+    public static string SafeName(string name)
+    {
+        string safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).TrimEnd('.', ' ');
+        return safe.Length > 0 ? safe : "_";
+    }
+
+    /// <summary>每個檔案放在各自的資料夾，檔名才能維持原樣。</summary>
     public static string NewLocalPath(string name)
     {
         string dir = Path.Combine(Root, Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
-        string safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).TrimEnd('.', ' ');
-        return Path.Combine(dir, safe.Length > 0 ? safe : "_");
+        return Path.Combine(dir, SafeName(name));
     }
 
     public static void Add(RemoteEdit edit)
