@@ -1965,13 +1965,20 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// 把文字安全地放進 PowerShell 指令：編成 Base64，執行時再解開，內容不會被當成指令。
+    /// 只把單引號變兩個不夠，PowerShell 也把彎引號（‘ ’ ‚ ‛）當成單引號；名稱可能來自匯入的檔案。
+    /// </summary>
+    static string PsString(string s) =>
+        $"([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(s))}')))";
+
+    /// <summary>
     /// 查詢 Hyper-V 虛擬機的狀態（一般權限；帳號不在 Hyper-V Administrators 群組時查不到，回傳空的）。
     /// names 是空的就列出全部。回傳：虛擬機名稱 → 狀態（Off、Running、Saved、Paused…）。
     /// </summary>
     internal static async Task<Dictionary<string, string>> GetVmStatesAsync(IEnumerable<string> names)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        string list = string.Join(",", names.Select(n => "'" + n.Replace("'", "''") + "'"));
+        string list = string.Join(",", names.Select(PsString));
         string script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " +
                         $"Get-VM {(list.Length > 0 ? "-Name " + list : "")} -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Name + \"`t\" + $_.State }}";
         try
@@ -1999,9 +2006,8 @@ public partial class MainWindow : Window
     /// </summary>
     static async Task<int> StartVmAsync(string name)
     {
-        string n = name.Replace("'", "''");
         string script =
-            $"try {{ $vm = Get-VM -Name '{n}' -ErrorAction Stop }} " +
+            $"try {{ $vm = Get-VM -Name {PsString(name)} -ErrorAction Stop }} " +
             // 名稱不存在時 Get-VM 回報 InvalidParameter（不是 ObjectNotFound）
             "catch { if ($_.FullyQualifiedErrorId -like 'InvalidParameter*' -or $_.CategoryInfo.Category -eq 'ObjectNotFound') { exit 2 } exit 3 } " +
             "if (-not $vm) { exit 2 } " +
