@@ -106,6 +106,7 @@ public partial class MainWindow : Window
         // 標題列收起時的小按鈕是獨立的 Popup 視窗，切到其他程式時要藏起來，才不會浮在別的程式上面
         Activated += (_, _) => { if (_titleHidden && !TitleBarPopup.IsOpen) ShowHandle(true); };
         Deactivated += (_, _) => ShowHandle(false);
+        TitleBar.SizeChanged += (_, _) => StatusText.MaxWidth = Math.Clamp(TitleBar.ActualWidth - 500, 60, 420); // 視窗窄時縮短狀態文字
         ContentHost.SizeChanged += (_, _) => { if (HandlePopup.IsOpen) PlaceHandle(); };
         ServerList.ItemsSource = _serverCards;
         TunnelList.ItemsSource = _tunnelCards;
@@ -409,7 +410,7 @@ public partial class MainWindow : Window
     {
         var titleText = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 180,
                                         TextTrimming = TextTrimming.CharacterEllipsis };
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var row = new DockPanel(); // 圖示在左，名稱用剩下的寬度（分頁縮短時名稱顯示「…」）
         Ellipse? dot = null;
         if (icon != null)
             row.Children.Add(new TextBlock { Text = icon, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
@@ -438,7 +439,10 @@ public partial class MainWindow : Window
             ToolTip = title,
         };
         AutomationProperties.SetName(select, L.T("分頁 ") + title);
-        var headerRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        // 左欄至少留圖示的寬度：分頁很窄時先蓋掉關閉鈕，免得想切換分頁卻按到關閉
+        var headerRow = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = closable ? 42 : 0 });
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerRow.Children.Add(select);
         // 連線分頁的頁籤上緣有顏色標籤色條（伺服器沒設定顏色時隱藏）
         var headerGrid = new Grid();
@@ -475,6 +479,7 @@ public partial class MainWindow : Window
             close.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush"); // 深色標題列時跟著變
             AutomationProperties.SetName(close, L.T("關閉 ") + title);
             close.Click += (_, _) => CloseTab(tab);
+            Grid.SetColumn(close, 1);
             headerRow.Children.Add(close);
             EnableTabDrag(tab);
             EnableTabMenu(tab);

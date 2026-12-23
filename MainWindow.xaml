@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:OmniHost"
-        Title="OmniHost" Height="620" Width="980" WindowStartupLocation="CenterScreen" Icon="Assets/AppIcon.ico"
+        Title="OmniHost" Height="620" Width="980" MinWidth="480" WindowStartupLocation="CenterScreen" Icon="Assets/AppIcon.ico"
         PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp"
         Closing="Window_Closing" StateChanged="Window_StateChanged">
     <!-- 自訂標題列：分頁放在標題列裡；CaptionHeight 範圍可拖曳，互動元件需設 IsHitTestVisibleInChrome -->
@@ -362,20 +362,22 @@
         <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="40" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
               Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <!-- 分頁：首頁固定在第一個，之後每個連線一個分頁 -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
-                <StackPanel x:Name="TabStrip" Orientation="Horizontal" VerticalAlignment="Bottom"/>
-                <Button Style="{StaticResource TitleIconButton}" Content="&#xE710;" FontSize="12" Margin="2,0,0,0"
+            <!-- 分頁：首頁固定在第一個，之後每個連線一個分頁；放不下時縮短分頁，不能把右側按鈕擠出視窗 -->
+            <Grid HorizontalAlignment="Left" Margin="8,0,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <local:TabPanel x:Name="TabStrip" VerticalAlignment="Bottom"/>
+                <Button Grid.Column="1" Style="{StaticResource TitleIconButton}" Content="&#xE710;" FontSize="12" Margin="2,0,0,0"
                         ToolTip="{local:T '快速連線（Ctrl+Shift+K）'}" AutomationProperties.Name="{local:T '新連線'}" Click="NewTab_Click"/>
-            </StackPanel>
+            </Grid>
             <!-- 右側：首頁顯示狀態；連線分頁顯示細節、中斷、截圖。設定選單都在 -->
-            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
                 <StackPanel x:Name="IdleStatus" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="Gray" Margin="10,0,6,0" VerticalAlignment="Center"/>
                     <TextBlock x:Name="StatusText" Text="{local:T '未連線'}" MaxWidth="420" TextTrimming="CharacterEllipsis"
@@ -432,7 +434,7 @@
                 <Button x:Name="ScreenshotButton" Style="{StaticResource TitleIconButton}" Content="&#xE722;" Visibility="Collapsed"
                         ToolTip="{local:T '截圖'}" AutomationProperties.Name="{local:T '截圖'}" Click="ScreenshotButton_Click"/>
             </StackPanel>
-            <StackPanel Grid.Column="4" Orientation="Horizontal">
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
                 <!-- 遠端畫面分頁才有：收起標題列、蓋住工作列，只留遠端畫面 -->
                 <Button x:Name="FullscreenButton" Style="{StaticResource CaptionButton}" Visibility="Collapsed" Click="Fullscreen_Click"/>
                 <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="{local:T '最小化'}"
