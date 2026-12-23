@@ -172,7 +172,7 @@ public sealed class TunnelManager
         };
         try
         {
-            await ssh.ConnectAsync(ct);
+            await Task.Run(() => ssh.ConnectAsync(ct), ct); // 在背景執行，原因見 SshLogin.ConnectAsync
         }
         catch (Exception) when (rejected)
         {
