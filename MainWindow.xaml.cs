@@ -1203,7 +1203,8 @@ public partial class MainWindow : Window
         var shown = q.Length == 0 ? GroupedCards(sorted)
             : sorted.Where(s => s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.Address.Contains(q, StringComparison.OrdinalIgnoreCase)
-                               || s.KindText.Contains(q, StringComparison.OrdinalIgnoreCase)).Cast<object>().ToList();
+                               || s.KindText.Contains(q, StringComparison.OrdinalIgnoreCase)
+                               || s.Note.Contains(q, StringComparison.OrdinalIgnoreCase)).Cast<object>().ToList();
         Sync(_serverCards, shown);
         Sync(_tunnelCards, _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList());
         NoMatch.Visibility = q.Length > 0 && shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

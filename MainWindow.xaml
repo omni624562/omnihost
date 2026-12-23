@@ -129,6 +129,11 @@
                             <TextBlock Text="{Binding Address}" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding ViaText}"/>
                             <TextBlock Text="{Binding LastConnectedText}"/>
+                            <!-- 備註 -->
+                            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,6,0,2" Padding="0,6,0,0"
+                                    HorizontalAlignment="Left" Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding Note}" TextWrapping="Wrap" MaxWidth="320" MaxHeight="260" TextTrimming="CharacterEllipsis"/>
+                            </Border>
                             <TextBlock Text="{local:T '按一下連線；右鍵或「⋯」可開檔案、編輯'}" Margin="0,4,0,0"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         </StackPanel>
@@ -155,6 +160,11 @@
                 <!-- 連線狀態亮點（有分頁時才顯示） -->
                 <Ellipse x:Name="StateDot" Width="9" Height="9" Margin="10,10,0,0" HorizontalAlignment="Left"
                          VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed"/>
+                <!-- 有備註的小圖示（內容在磚的提示裡） -->
+                <TextBlock Text="&#xE70B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Margin="0,14,36,0"
+                           HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}"/>
                 <Button Style="{StaticResource TileMore}" Content="&#xE712;" Click="TileMore_Click"
                         AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '更多 {0}'}}"/>
             </Grid>

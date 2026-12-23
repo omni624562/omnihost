@@ -30,7 +30,7 @@
                 <ColumnDefinition Width="86"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
             <TextBlock Text="{local:T '類型'}" Style="{StaticResource Label}"/>
             <ComboBox x:Name="KindBox" Grid.Column="1" Margin="0,0,0,8" SelectedIndex="0"
                       SelectionChanged="KindBox_SelectionChanged">
@@ -40,6 +40,11 @@
             </ComboBox>
             <TextBlock Grid.Row="1" Text="{local:T '名稱'}" Style="{StaticResource Label}"/>
             <TextBox x:Name="NameBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" ToolTip="{local:T '留白則顯示主機位址'}"/>
+            <TextBlock Grid.Row="2" Text="{local:T '備註'}" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,7,12,8"/>
+            <TextBox x:Name="NoteBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" AcceptsReturn="True" TextWrapping="Wrap"
+                     MinHeight="52" MaxHeight="110" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                     AutomationProperties.Name="{local:T '備註'}"
+                     ToolTip="{local:T '滑鼠停在首頁的磚上時顯示。會以一般文字存檔並隨清單匯出，請不要寫密碼'}"/>
         </Grid>
 
         <!-- 連線 -->

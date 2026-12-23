@@ -21,6 +21,7 @@ public partial class ServerDialog : Window
         Profile = existing ?? new ServerProfile();
         Title = existing == null ? L.T("新增伺服器") : L.T("編輯伺服器");
         NameBox.Text = Profile.Name;
+        NoteBox.Text = Profile.Note;
         HostBox.Text = Profile.Host;
         PortBox.Text = Profile.Port.ToString();
         UserBox.Text = Profile.User;
@@ -81,6 +82,7 @@ public partial class ServerDialog : Window
             CredentialStore.Delete(Profile.KeyHost, Profile.Port);
 
         Profile.Name = NameBox.Text.Trim();
+        Profile.Note = NoteBox.Text.Trim();
         Profile.Host = host;
         Profile.Port = port;
         Profile.User = UserBox.Text.Trim();

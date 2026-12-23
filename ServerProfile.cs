@@ -89,6 +89,10 @@ public sealed class ServerProfile : CardItem
     /// <summary>顏色標籤（空白 = 無）：磚上方與分頁標題顯示色條，例如正式機設紅色以免打錯台。</summary>
     public string ColorTag { get; set; } = "";
 
+    /// <summary>備註（可多行，純文字）：滑鼠停在磚上時顯示，首頁搜尋也找得到。</summary>
+    public string Note { get; set; } = "";
+    [JsonIgnore] public bool HasNote => Note.Length > 0;
+
     /// <summary>可選的顏色標籤：鍵、名稱與顏色。</summary>
     public static readonly (string Key, string Name, System.Windows.Media.Color Color)[] ColorTags =
     [
