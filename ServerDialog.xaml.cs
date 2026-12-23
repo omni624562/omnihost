@@ -47,6 +47,7 @@ public partial class ServerDialog : Window
         ColorBox.SelectedItem = colors.FirstOrDefault(c => c.Key == Profile.ColorTag) ?? colors[0];
         ForwardBox.Text = Profile.Forwards;
         StartupBox.Text = Profile.StartupCommand;
+        AutoLogBox.IsChecked = Profile.AutoLog;
         ThemeBox.ItemsSource = ServerProfile.TerminalThemes.Select(t => t.Name).ToList();
         ThemeBox.SelectedIndex = Math.Max(0, Array.FindIndex(ServerProfile.TerminalThemes, t => t.Key == Profile.TerminalTheme));
         Loaded += async (_, _) => // 列出這台電腦的 Hyper-V 虛擬機（查不到就維持可直接打字）
@@ -98,6 +99,7 @@ public partial class ServerDialog : Window
         Profile.MacAddress = mac.Length > 0 ? WakeOnLan.Format(WakeOnLan.ParseMac(mac)!) : "";
         Profile.Forwards = forwards;
         Profile.StartupCommand = SelectedKind == ServerKind.Ssh ? StartupBox.Text.Trim() : "";
+        Profile.AutoLog = SelectedKind == ServerKind.Ssh && AutoLogBox.IsChecked == true;
         Profile.TerminalTheme = ServerProfile.TerminalThemes[Math.Max(0, ThemeBox.SelectedIndex)].Key;
         DialogResult = true;
     }
@@ -125,7 +127,7 @@ public partial class ServerDialog : Window
         SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
-        ThemeLabel.Visibility = ThemeBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
+        ThemeLabel.Visibility = ThemeBox.Visibility = AutoLogBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? L.T("Windows 帳號，網域帳號可填「網域\\帳號」") : null;
         ApplySshAuth();
     }

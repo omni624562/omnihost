@@ -83,6 +83,7 @@ public partial class SshView : UserControl, ISessionView
             await SshLogin.ConnectAsync(ssh, Profile, Tunnel, VerifyHostKey);
             if (_closing) return;
 
+            if (Profile.AutoLog) StartLog(); // 開 shell 之前就開始，登入訊息也記得到
             _shell = ssh.CreateShellStream("xterm-256color", (uint)_cols, (uint)_rows, 0, 0, 65536);
             _shell.DataReceived += (_, e) => OnOutput(e.Data);
             // 使用者 exit 時 shell 關閉但 SSH 連線還在；連線本身斷了才算意外中斷（會自動重連）
@@ -91,6 +92,7 @@ public partial class SshView : UserControl, ISessionView
 
             State = SessionState.Connected;
             LoggedIn?.Invoke();
+            if (Profile.AutoLog) Toast(LogPath != null ? L.T("開始記錄終端機輸出：") + LogPath : L.T("無法建立記錄檔（文件資料夾無法寫入）"));
             StartForwards(ssh);
             if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r"); // 登入後自動執行
             UpdateDetail();
@@ -379,7 +381,8 @@ public partial class SshView : UserControl, ISessionView
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), L.T("Remote Hub 記錄"));
             Directory.CreateDirectory(dir);
             string name = string.Concat(Profile.DisplayName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-            string path = Path.Combine(dir, $"{name}_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+            string stem = Path.Combine(dir, $"{name}_{DateTime.Now:yyyyMMdd_HHmmss}"), path = stem + ".txt";
+            for (int i = 2; File.Exists(path); i++) path = $"{stem}_{i}.txt"; // 同一秒連同一台兩次（例如一起重開上次的分頁）
             _log = new StreamWriter(path, append: false, new UTF8Encoding(true)) { AutoFlush = true };
             _log.WriteLine(L.F($"# {Profile.Address}  {DateTime.Now:yyyy/MM/dd HH:mm:ss} 開始記錄"));
             LogPath = path;

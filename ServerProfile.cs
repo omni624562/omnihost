@@ -73,6 +73,9 @@ public sealed class ServerProfile : CardItem
     /// <summary>SSH 終端機分頁登入後自動執行的指令（空白則不執行）。</summary>
     public string StartupCommand { get; set; } = "";
 
+    /// <summary>SSH 終端機分頁登入後自動開始記錄輸出（同標題列的「開始記錄」）。</summary>
+    public bool AutoLog { get; set; }
+
     /// <summary>SSH 終端機字型大小（0 = 預設 14）；在終端機按 Ctrl＋滾輪等調整時記下來。</summary>
     public int TerminalFontSize { get; set; }
 
