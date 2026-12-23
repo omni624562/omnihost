@@ -121,7 +121,7 @@ public partial class MainWindow : Window
 
         // 通知區圖示（有開「關閉視窗時縮到通知區」才顯示）；Windows 登出關機時要真的結束，不能縮到通知區
         UpdateTray();
-        Application.Current.SessionEnding += (_, _) => _exiting = true;
+        Application.Current.SessionEnding += (_, _) => _exiting = _loggingOff = true;
 
         // 啟動時用 Windows Hello 解鎖：先蓋住首頁，視窗顯示後跳出驗證
         if (RequireHello.IsChecked)
@@ -204,12 +204,22 @@ public partial class MainWindow : Window
             SaveSettings();
             return;
         }
+        // 直接編輯的遠端檔案還有修改沒存回：先問（Windows 登出時不問，暫存檔一樣會留著）
+        if (!_loggingOff && RemoteEdits.Unsent() is { Count: > 0 } unsent &&
+            !RemoteEdits.Ask(L.F($"這些檔案有修改還沒存回伺服器：\n\n{string.Join("\n", unsent.Select(u => u.LocalPath))}\n\n仍要關閉 OmniHost 嗎？上面的檔案會留在這台電腦上，但不會自動存回。"),
+                L.T("還沒存回伺服器"), yesNo: true))
+        {
+            e.Cancel = true;
+            _exiting = false;
+            return;
+        }
         _tray?.Dispose();
         _tray = null;
         // 記下開著的連線分頁（依分頁順序；檔案分頁加 f），下次啟動可重開
         _openTabsAtClose = string.Join("\t", _tabs.Where(t => t.View is { State: not SessionState.Ended })
                                                   .Select(t => t.View!.Profile.Id.ToString("N") + (t.View is SftpView ? ":f" : "")));
         foreach (var t in _tabs) { t.View?.Close(); t.Split?.Close(); }
+        RemoteEdits.CleanUp();
         SaveSettings();
     }
 
@@ -217,6 +227,7 @@ public partial class MainWindow : Window
 
     TrayIcon? _tray;
     bool _exiting;       // 從通知區選「結束」或 Windows 登出：真的關閉
+    bool _loggingOff;    // Windows 登出或關機
     bool _trayHintShown; // 第一次縮到通知區才提示
 
     void UpdateTray()

@@ -1,21 +1,36 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Renci.SshNet;
+using Renci.SshNet.Common;
 using Renci.SshNet.Sftp;
 
 namespace OmniHost;
 
 /// <summary>清單中的一個檔案或資料夾（本機或遠端）。</summary>
-public sealed class FileItem
+public sealed class FileItem : INotifyPropertyChanged
 {
     public required string Name { get; init; }
     public required string FullPath { get; init; }
     public bool IsDir { get; init; }
-    public long Size { get; init; }
-    public DateTime? Modified { get; init; }
+    public long Size { get; set; }
+    public DateTime? Modified { get; set; }
+
+    /// <summary>直接編輯中的標示：「編輯中」「未存回」，沒有在編輯是空字串。</summary>
+    public string EditText { get; private set; } = "";
+    public bool EditUnsent { get; private set; }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void SetEdit(bool editing, bool unsent)
+    {
+        EditText = !editing ? "" : unsent ? L.T("未存回") : L.T("編輯中");
+        EditUnsent = unsent;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null)); // 大小、時間也可能剛更新
+    }
 
     static readonly Brush FolderBrush = new SolidColorBrush(Color.FromRgb(0xDC, 0xB6, 0x7A));
     static readonly Brush FileBrush = new SolidColorBrush(Color.FromRgb(0x88, 0x87, 0x80));
@@ -76,6 +91,7 @@ public partial class SftpView : UserControl, ISessionView
         InitializeComponent();
         Profile = profile;
         Tunnel = tunnel;
+        ServerKey = $"{profile.User}@{profile.KeyHost}:{profile.Port}";
         // 選取列：系統強調色的淡色底（淺色、深色主題都看得清楚）
         var accent = TryFindResource("SystemAccentColor") is Color c ? c : Color.FromRgb(0x00, 0x78, 0xD4);
         Resources["SelectedRowBrush"] = new SolidColorBrush(accent) { Opacity = 0.28 };
@@ -111,6 +127,7 @@ public partial class SftpView : UserControl, ISessionView
 
             State = SessionState.Connected;
             LoggedIn?.Invoke();
+            RemoteEdits.Connected(this);
             Overlay.Visibility = Visibility.Collapsed;
             await ShowLocalAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
             await ShowRemoteAsync(sftp.WorkingDirectory);
@@ -386,6 +403,7 @@ public partial class SftpView : UserControl, ISessionView
         RemotePathBox.Text = _remotePath;
         BuildRemoteCrumbs();
         _remoteItems = items;
+        MarkEdits();
         ApplyRemoteFilter();
         UpdateDetail();
     }
@@ -432,6 +450,10 @@ public partial class SftpView : UserControl, ISessionView
     {
         int n = RemoteList.SelectedItems.Count;
         RemoteMenuOpen.Visibility = Show(n == 1 && RemoteList.SelectedItem is FileItem { IsDir: true });
+        var file = n == 1 && RemoteList.SelectedItem is FileItem { IsDir: false } f ? f : null;
+        RemoteMenuEdit.Visibility = Show(file != null);
+        RemoteMenuEndEdit.Visibility = Show(file != null && RemoteEdits.Find(ServerKey, file.FullPath) != null);
+        RemoteMenuEditor.Visibility = Show(file != null && EditorStore.Load() != null); // 還沒選過時，按「編輯」就會問
         RemoteMenuDownload.Visibility = Show(n > 0);
         RemoteMenuRename.Visibility = Show(n == 1);
         RemoteMenuSep.Visibility = RemoteMenuDelete.Visibility = Show(n > 0);
@@ -461,6 +483,8 @@ public partial class SftpView : UserControl, ISessionView
     void RemoteList_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (RemoteList.SelectedItem is FileItem { IsDir: true } d) _ = ShowRemoteAsync(d.FullPath);
+        // 要點在檔案上才編輯（點在捲軸或空白處不算）
+        else if (e.ChangedButton == MouseButton.Left && FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) != null) RemoteEdit_Click(sender, e);
     }
 
     void RemoteList_KeyDown(object sender, KeyEventArgs e)
@@ -468,6 +492,7 @@ public partial class SftpView : UserControl, ISessionView
         switch (e.Key)
         {
             case Key.Enter when RemoteList.SelectedItem is FileItem { IsDir: true } d: _ = ShowRemoteAsync(d.FullPath); break;
+            case Key.Enter: RemoteEdit_Click(sender, e); break;
             case Key.Back: _ = ShowRemoteAsync(RemoteParent(_remotePath)); break;
             case Key.F5: _ = ShowRemoteAsync(_remotePath); break;
             case Key.Delete: RemoteDelete_Click(sender, e); break;
@@ -514,6 +539,177 @@ public partial class SftpView : UserControl, ISessionView
 
     static string Describe(List<FileItem> items) =>
         items.Count == 1 ? L.F($"「{items[0].Name}」") : L.F($"「{items[0].Name}」等 {items.Count} 個項目");
+
+    // ── 直接編輯遠端檔案 ─────────────────────────────────
+    // 下載到暫存資料夾、用編輯程式開啟；存檔後由 RemoteEdits 發現，再叫 SaveBackAsync 存回伺服器
+
+    const int MaxEditSize = 10 * 1024 * 1024;
+
+    /// <summary>連到哪台伺服器、用哪個帳號；重新連線後靠這個接續編輯中的檔案。</summary>
+    internal string ServerKey { get; }
+    bool _openingEdit;
+
+    void RemoteEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (RemoteList.SelectedItems.Count == 1 && RemoteList.SelectedItem is FileItem { IsDir: false } f) _ = EditAsync(f);
+    }
+
+    void RemoteEditor_Click(object sender, RoutedEventArgs e) => ChooseEditor();
+
+    void RemoteEndEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (RemoteList.SelectedItem is not FileItem f || RemoteEdits.Find(ServerKey, f.FullPath) is not { } edit) return;
+        if (edit.Busy) { SetEditText(L.F($"「{edit.Name}」正在存回伺服器，請稍後再試"), StatusKind.Info); return; }
+        if (edit.HasUnsent() && !RemoteEdits.Ask(L.F($"「{edit.Name}」有修改還沒存回伺服器。要放棄這些修改嗎？"), L.T("結束編輯"), yesNo: true)) return;
+        RemoteEdits.End(edit);
+        SetEditText(L.F($"已結束編輯「{edit.Name}」，之後再存檔不會存回伺服器"), StatusKind.Info);
+    }
+
+    string? ChooseEditor()
+    {
+        var dlg = new EditorDialog { Owner = Window.GetWindow(this) };
+        return dlg.ShowDialog() == true ? dlg.Value : null;
+    }
+
+    async Task EditAsync(FileItem item)
+    {
+        if (_sftp is not { } sftp || _openingEdit) return;
+        if ((EditorStore.Load() ?? ChooseEditor()) is not { } editor) return;
+        var edit = RemoteEdits.Find(ServerKey, item.FullPath);
+        _openingEdit = true;
+        try
+        {
+            // 本機有還沒存回的修改時，直接開啟本機的那一份，不能被重新下載蓋掉
+            if (edit != null && (edit.Busy || edit.HasUnsent())) { OpenEditor(editor, edit.LocalPath); return; }
+
+            SetEditText(L.F($"開啟遠端檔案：{item.Name}"), StatusKind.Download);
+            var attr = await sftp.GetAttributesAsync(item.FullPath, CancellationToken.None);
+            if (attr.IsDirectory) { SetEditText("", StatusKind.None); await ShowRemoteAsync(item.FullPath); return; } // 指向資料夾的連結
+            if (!attr.IsRegularFile) { SetEditText(L.F($"「{item.Name}」不是一般檔案，無法編輯"), StatusKind.Info); return; }
+            if (attr.Size > MaxEditSize)
+            {
+                SetEditText(L.F($"「{item.Name}」超過 {FileItem.FormatSize(MaxEditSize)}，請先下載再編輯"), StatusKind.Info);
+                return;
+            }
+            var buffer = new MemoryStream();
+            await sftp.DownloadFileAsync(item.FullPath, buffer, CancellationToken.None);
+            byte[] data = buffer.ToArray();
+            if (!LooksLikeText(data)) { SetEditText(L.F($"「{item.Name}」不是文字檔，請先下載再用適合的程式開啟"), StatusKind.Info); return; }
+
+            // 先確認能不能寫入，免得改完才發現存不回去
+            bool writable = true;
+            try { await using var _ = await sftp.OpenAsync(item.FullPath, FileMode.Open, FileAccess.Write, CancellationToken.None); }
+            catch (SftpPermissionDeniedException) { writable = false; }
+            if (!writable)
+            {
+                SetEditText("", StatusKind.None);
+                if (!RemoteEdits.Ask(L.F($"登入的帳號沒有權限修改「{item.Name}」，改了也無法存回伺服器。\n\n要以唯讀方式開啟嗎？"), L.T("沒有修改權限"), yesNo: true)) return;
+                string copy = RemoteEdits.NewLocalPath(item.Name);
+                await File.WriteAllBytesAsync(copy, data);
+                File.SetAttributes(copy, FileAttributes.ReadOnly);
+                OpenEditor(editor, copy);
+                return;
+            }
+
+            if (edit != null && (edit.Busy || edit.HasUnsent())) { OpenEditor(editor, edit.LocalPath); return; } // 下載途中又存了檔
+            bool isNew = edit == null;
+            edit ??= new RemoteEdit
+            {
+                Server = ServerKey, ServerName = Profile.DisplayName, RemotePath = item.FullPath, LocalPath = RemoteEdits.NewLocalPath(item.Name),
+            };
+            if (isNew || !data.AsSpan().SequenceEqual(edit.Saved) || edit.Stamp() == default)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(edit.LocalPath)!);
+                File.WriteAllBytes(edit.LocalPath, data);
+            }
+            edit.Saved = data;
+            edit.Remote = (attr.LastWriteTimeUtc, attr.Size);
+            edit.Seen = edit.Handled = edit.Stamp();
+            if (isNew) RemoteEdits.Add(edit);
+            if (OpenEditor(editor, edit.LocalPath)) SetEditText(L.F($"正在編輯「{item.Name}」，存檔後會自動存回伺服器"), StatusKind.Info);
+            else if (isNew) RemoteEdits.End(edit);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { SetEditText(L.F($"無法開啟：{ex.Message}"), StatusKind.Error); }
+        finally { _openingEdit = false; }
+    }
+
+    /// <summary>一律交給編輯程式開啟，不照副檔名開，才不會執行遠端的 .bat、.ps1 等檔案。</summary>
+    bool OpenEditor(string editor, string path)
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(editor) { ArgumentList = { path }, UseShellExecute = false });
+            return true;
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException)
+        {
+            SetEditText(L.F($"無法開啟編輯程式：{ex.Message}"), StatusKind.Error);
+            return false;
+        }
+    }
+
+    /// <summary>開頭 8000 位元組沒有 0 就當成文字檔（和 git 的判斷相同）；UTF-16 有 BOM 的也算。</summary>
+    static bool LooksLikeText(byte[] data) =>
+        data is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] || !data.AsSpan(0, Math.Min(data.Length, 8000)).Contains((byte)0);
+
+    /// <summary>把存檔後的內容寫回伺服器。遠端檔案被別人改過、或已經不在時先詢問。</summary>
+    internal async Task SaveBackAsync(RemoteEdit edit, byte[] data)
+    {
+        edit.Busy = true;
+        try
+        {
+            var sftp = _sftp ?? throw new IOException(L.T("與伺服器的連線中斷了"));
+            SetEditText(L.F($"存回伺服器：{edit.Name}"), StatusKind.Upload);
+            string? ask = null;
+            try
+            {
+                var now = await sftp.GetAttributesAsync(edit.RemotePath, CancellationToken.None);
+                if ((now.LastWriteTimeUtc, now.Size) != edit.Remote)
+                    ask = L.F($"「{edit.Name}」在你編輯的時候，伺服器上的檔案也被改過了（{now.LastWriteTime:yyyy/MM/dd HH:mm:ss}）。\n\n是：用你的版本覆寫　否：先不存回");
+            }
+            catch (SftpPathNotFoundException)
+            {
+                ask = L.F($"「{edit.Name}」已經不在伺服器上，可能被刪除或改名了。\n\n是：用你的版本重新建立　否：先不存回");
+            }
+            if (ask != null && !RemoteEdits.Ask(ask, L.T("存回伺服器"), yesNo: true))
+            {
+                SetEditText(L.F($"「{edit.Name}」的修改沒有存回；再存檔一次會重新詢問"), StatusKind.Info);
+                return;
+            }
+            await sftp.UploadFileAsync(new MemoryStream(data), edit.RemotePath, true, null, CancellationToken.None);
+            var after = await sftp.GetAttributesAsync(edit.RemotePath, CancellationToken.None);
+            edit.Saved = data;
+            edit.Remote = (after.LastWriteTimeUtc, after.Size);
+            edit.Unsent = false;
+            if (_remoteItems.Find(i => i.FullPath == edit.RemotePath) is { } row) (row.Size, row.Modified) = (after.Size, after.LastWriteTime);
+            SetEditText(L.F($"已把「{edit.Name}」存回伺服器（{DateTime.Now:HH:mm:ss}）"), StatusKind.Done);
+        }
+        catch (Exception ex)
+        {
+            SetEditText(L.F($"「{edit.Name}」沒有存回：{ex.Message}"), StatusKind.Error);
+            RemoteEdits.Mark();
+            RemoteEdits.Ask(L.F($"沒有把「{edit.Name}」存回伺服器：{ex.Message}\n\n你的修改還在這台電腦上：\n{edit.LocalPath}\n\n再存檔一次，或重新連線後，會再試著存回。"), L.T("還沒存回伺服器"));
+        }
+        finally
+        {
+            edit.Busy = false;
+            RemoteEdits.Mark();
+        }
+    }
+
+    /// <summary>在清單上標示編輯中的檔案。</summary>
+    internal void MarkEdits()
+    {
+        foreach (var i in _remoteItems)
+            if (RemoteEdits.Find(ServerKey, i.FullPath) is { } edit) i.SetEdit(true, edit.Unsent);
+            else if (i.EditText.Length > 0) i.SetEdit(false, false);
+    }
+
+    /// <summary>編輯的訊息；正在上傳下載時不蓋掉進度。</summary>
+    void SetEditText(string text, StatusKind kind)
+    {
+        if (_transferCts == null) SetTransferText(text, kind);
+    }
 
     // ── 上傳／下載 ───────────────────────────────────────
 
@@ -854,6 +1050,7 @@ public partial class SftpView : UserControl, ISessionView
 
     void Cleanup()
     {
+        RemoteEdits.Disconnected(this);
         try { _sftp?.Dispose(); } catch (Exception) { }
         _sftp = null;
         _lease?.Dispose();

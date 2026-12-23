@@ -1,0 +1,18 @@
+<Window x:Class="OmniHost.EditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:OmniHost"
+        Title="{local:T '選擇編輯程式'}" Width="400" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="20">
+        <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"
+                   Text="{local:T '要用哪個程式編輯遠端檔案？之後都會用這個程式；想更換時，在遠端檔案上按右鍵選「更換編輯程式…」。'}"/>
+        <StackPanel x:Name="Choices"/>
+        <Button Content="{local:T '其他程式…'}" HorizontalAlignment="Left" Margin="0,8,0,0" Click="Browse_Click"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="{local:T '取消'}" MinWidth="72" IsCancel="True"/>
+            <Button Content="{local:T '確定'}" MinWidth="72" Margin="8,0,0,0" IsDefault="True"
+                    Style="{DynamicResource AccentButtonStyle}" Click="Ok_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

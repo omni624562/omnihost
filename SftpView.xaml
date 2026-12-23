@@ -65,9 +65,17 @@
                     <ColumnDefinition Width="80"/>
                     <ColumnDefinition Width="140"/>
                 </Grid.ColumnDefinitions>
-                <DockPanel>
+                <DockPanel HorizontalAlignment="Left">
                     <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
                                Foreground="{Binding IconBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <!-- 直接編輯中的檔案（遠端清單） -->
+                    <Border x:Name="EditTag" DockPanel.Dock="Right" CornerRadius="4" Padding="6,0" Margin="8,0,0,0" VerticalAlignment="Center"
+                            Background="{DynamicResource SelectedRowBrush}">
+                        <TextBlock x:Name="EditTagText" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                            <Run Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10"/>
+                            <Run Text="{Binding EditText, Mode=OneWay}"/>
+                        </TextBlock>
+                    </Border>
                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTip="{Binding Name}"/>
                 </DockPanel>
@@ -76,6 +84,14 @@
                 <TextBlock Grid.Column="2" Text="{Binding TimeText}" Margin="20,0,0,0" VerticalAlignment="Center"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding EditText}" Value="">
+                    <Setter TargetName="EditTag" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding EditUnsent}" Value="True">
+                    <Setter TargetName="EditTagText" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
 
         <Style x:Key="FileList" TargetType="ListView" BasedOn="{StaticResource {x:Type ListView}}">
@@ -250,9 +266,12 @@
                         <ListView.ContextMenu>
                             <ContextMenu Opened="RemoteMenu_Opened">
                                 <MenuItem x:Name="RemoteMenuOpen" Header="{local:T '開啟'}" Click="RemoteOpen_Click"/>
+                                <MenuItem x:Name="RemoteMenuEdit" Header="{local:T '編輯'}" FontWeight="SemiBold" Click="RemoteEdit_Click"/>
+                                <MenuItem x:Name="RemoteMenuEndEdit" Header="{local:T '結束編輯'}" Click="RemoteEndEdit_Click"/>
                                 <MenuItem x:Name="RemoteMenuDownload" Header="{local:T '下載到左邊'}" Click="Download_Click"/>
                                 <MenuItem x:Name="RemoteMenuRename" Header="{local:T '重新命名'}" Click="RemoteRename_Click"/>
                                 <MenuItem Header="{local:T '新增資料夾'}" Click="RemoteNewFolder_Click"/>
+                                <MenuItem x:Name="RemoteMenuEditor" Header="{local:T '更換編輯程式…'}" Click="RemoteEditor_Click"/>
                                 <Separator x:Name="RemoteMenuSep"/>
                                 <MenuItem x:Name="RemoteMenuDelete" Header="{local:T '刪除（無法復原）'}" Click="RemoteDelete_Click"/>
                             </ContextMenu>
