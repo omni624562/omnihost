@@ -2017,7 +2017,7 @@ public partial class MainWindow : Window
 
     // ── 自訂標題列的視窗控制 ─────────────────────────────
 
-    void NewTab_Click(object sender, RoutedEventArgs e) => SelectTab(_home);
+    void NewTab_Click(object sender, RoutedEventArgs e) => OpenQuickConnect();
     void Minimize_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     void Maximize_Click(object sender, RoutedEventArgs e)
     {
