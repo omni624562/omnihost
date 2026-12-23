@@ -41,6 +41,8 @@ public partial class MainWindow : Window
         public int Number = 1;
         /// <summary>離開分頁前拍下的縮圖（RDP、SSH）。</summary>
         public System.Windows.Media.Imaging.BitmapSource? Preview;
+        /// <summary>移到獨立視窗時的視窗（null = 在主視窗的分頁裡）。</summary>
+        public DetachedWindow? Window;
     }
 
     readonly List<Tab> _tabs = [];
@@ -220,7 +222,7 @@ public partial class MainWindow : Window
         // 記下開著的連線分頁（依分頁順序；檔案分頁加 f），下次啟動可重開
         _openTabsAtClose = string.Join("\t", _tabs.Where(t => t.View is { State: not SessionState.Ended })
                                                   .Select(t => t.View!.Profile.Id.ToString("N") + (t.View is SftpView ? ":f" : "")));
-        foreach (var t in _tabs) { t.View?.Close(); t.Split?.Close(); }
+        foreach (var t in _tabs) { t.View?.Close(); t.Split?.Close(); TakeWindow(t)?.Dismiss(); }
         RemoteEdits.CleanUp();
         SaveSettings();
     }
@@ -492,11 +494,12 @@ public partial class MainWindow : Window
     void EnableTabDrag(Tab tab)
     {
         Point? start = null;
-        bool dragging = false;
+        bool dragging = false, off = false; // off = 已拖離標題列，放開就移到獨立視窗
         var header = tab.Header;
         void End()
         {
-            dragging = false;
+            dragging = off = false;
+            ShowDetachHint(false);
             start = null;
             header.Opacity = 1;
         }
@@ -507,19 +510,23 @@ public partial class MainWindow : Window
             var p = e.GetPosition(TabStrip);
             if (!dragging)
             {
-                if (Math.Abs(p.X - s.X) < 8) return;
+                if (Math.Abs(p.X - s.X) < 8 && Math.Abs(p.Y - s.Y) < 16) return;
                 dragging = true;
                 if (_active != tab) SelectTab(tab);
                 header.CaptureMouse(); // 頁籤上的按鈕失去滑鼠，放開時不會觸發點擊
                 header.Opacity = 0.8;
             }
-            // 目標位置：滑鼠左邊有幾個其他頁籤（中線為準）
-            int target = 1 + _tabs.Skip(1).Count(t => t != tab &&
+            off = IsOffTitleBar(e.GetPosition(TitleBar));
+            ShowDetachHint(off);
+            if (off) return;
+            // 目標位置：滑鼠左邊有幾個其他頁籤（中線為準；在獨立視窗裡的不算）
+            int target = _tabs.Skip(1).Count(t => t != tab && t.Window == null &&
                 t.Header.TranslatePoint(new Point(t.Header.ActualWidth / 2, 0), TabStrip).X < p.X);
             int cur = _tabs.IndexOf(tab);
-            while (cur != target)
+            int Left() => _tabs.Take(cur).Skip(1).Count(t => t.Window == null);
+            while (Left() != target)
             {
-                int other = cur > target ? cur - 1 : cur + 1;
+                int other = Left() > target ? cur - 1 : cur + 1;
                 var o = _tabs[other];
                 _tabs.RemoveAt(other);
                 _tabs.Insert(cur, o);
@@ -533,11 +540,15 @@ public partial class MainWindow : Window
             if (dragging)
             {
                 e.Handled = true;
+                bool detach = off;
+                var at = System.Windows.Forms.Cursor.Position;
                 header.ReleaseMouseCapture();
+                if (detach) Dispatcher.BeginInvoke(() => DetachTab(tab, new Point(at.X, at.Y))); // 等滑鼠事件處理完再搬
             }
             End();
         };
-        header.LostMouseCapture += (_, _) => { if (dragging) End(); };
+        // 只看頁籤自己失去滑鼠：開始拖曳時裡面的按鈕也會失去滑鼠，那個事件會傳上來，不能當成拖曳結束
+        header.LostMouseCapture += (_, e) => { if (dragging && e.OriginalSource == header) End(); };
     }
 
     /// <summary>
@@ -567,9 +578,10 @@ public partial class MainWindow : Window
             Item("\uE72C", L.T("重新連線"), () => ReconnectTab(tab));
             if (view.Profile.IsSsh)
                 Item("\uE710", L.T("再開一個分頁"), () => _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1));
+            Item("\uE8A7", L.T("移到獨立視窗"), () => DetachTab(tab));
             menu.Items.Add(new Separator());
-            var others = _tabs.Where(t => t != _home && t != tab).ToList();
-            var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).ToList();
+            var others = _tabs.Where(t => t != _home && t != tab && t.Window == null).ToList();
+            var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).Where(t => t.Window == null).ToList();
             Item("\uE711", L.T("關閉分頁"), () => CloseTab(tab));
             Item("", L.T("關閉其他分頁"), () => CloseTabs(others, tab), others.Count > 0);
             Item("", L.T("關閉右邊的分頁"), () => CloseTabs(right, tab), right.Count > 0);
@@ -599,9 +611,10 @@ public partial class MainWindow : Window
     void SelectTab(Tab tab)
     {
         if (_locked && tab != _home) return; // 鎖定中只能停在首頁（快速鍵、新分頁都不能切過去）
+        if (tab.Window is { } win) { win.BringUp(); return; } // 在獨立視窗裡：把那個視窗叫到前面
         if (_active != tab) SavePreview(_active);
         _active = tab;
-        foreach (var t in _tabs)
+        foreach (var t in _tabs.Where(t => t.Window == null))
         {
             bool on = t == tab;
             t.Content.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -626,10 +639,10 @@ public partial class MainWindow : Window
         tab.View?.FocusScreen();
     }
 
-    static readonly Brush DarkTitleBack = new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20));
+    internal static readonly Brush DarkTitleBack = new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20));
 
     /// <summary>深色標題列上的文字與滑過底色（蓋過系統主題的同名資源）。</summary>
-    static readonly ResourceDictionary DarkTitleBrushes = new()
+    internal static readonly ResourceDictionary DarkTitleBrushes = new()
     {
         ["TextFillColorPrimaryBrush"] = new SolidColorBrush(Colors.White),
         ["TextFillColorSecondaryBrush"] = new SolidColorBrush(Color.FromArgb(0xC5, 0xFF, 0xFF, 0xFF)),
@@ -646,7 +659,8 @@ public partial class MainWindow : Window
         _tabs.Remove(tab);
         TabStrip.Children.Remove(tab.Header);
         ContentHost.Children.Remove(tab.Content);
-        if (_active == tab) SelectTab(_tabs[Math.Min(index, _tabs.Count - 1)]);
+        TakeWindow(tab)?.Dismiss();
+        if (_active == tab) SelectTab(NextTab(index));
         RefreshServers(); // 更新 tunnel 使用狀態
         UpdateHomeStatus();
         if (_fullscreen) _ = LeaveFullscreenIfEmptyAsync();
@@ -699,10 +713,12 @@ public partial class MainWindow : Window
 
     void CadButton_Click(object sender, RoutedEventArgs e) => SendCtrlAltDel();
 
-    void SendCtrlAltDel()
+    void SendCtrlAltDel() => SendCtrlAltDel(_active.View);
+
+    static void SendCtrlAltDel(ISessionView? view)
     {
-        if (_active.View is RdpView rdp) rdp.SendCtrlAltDel();
-        else if (_active.View is VncView vnc) vnc.SendCtrlAltDel();
+        if (view is RdpView rdp) rdp.SendCtrlAltDel();
+        else if (view is VncView vnc) vnc.SendCtrlAltDel();
     }
 
     // ── SSH 分割窗格 ─────────────────────────────────────
@@ -824,20 +840,23 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
-    async Task TakeScreenshotAsync(bool save)
+    /// <param name="owner">獨立視窗截圖時的視窗與畫面；省略 = 主視窗目前的分頁。</param>
+    async Task TakeScreenshotAsync(bool save, Window? owner = null, ISessionView? view = null)
     {
-        if (_active.View is not { } view) return;
+        owner ??= this;
+        view ??= _active.View;
+        if (view == null) return;
         // 選單、浮出的標題列、小按鈕都收起來再擷取（RDP 是從螢幕擷取，蓋到就會拍進去）
         TitleBarPopup.IsOpen = false;
         ShowHandle(false);
         await Task.Delay(250);
         var image = view.CaptureScreen();
         if (_titleHidden) ShowHandle(IsActive);
-        if (image == null) { MessageBox.Show(this, L.T("無法擷取遠端畫面。"), L.T("截圖"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (image == null) { MessageBox.Show(owner, L.T("無法擷取遠端畫面。"), L.T("截圖"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (!save)
         {
             try { Clipboard.SetImage(image); SetStatus(L.T("已複製遠端畫面到剪貼簿"), DotOk); }
-            catch (ExternalException) { MessageBox.Show(this, L.T("剪貼簿被其他程式占用，請再試一次。"), L.T("截圖"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (ExternalException) { MessageBox.Show(owner, L.T("剪貼簿被其他程式占用，請再試一次。"), L.T("截圖"), MessageBoxButton.OK, MessageBoxImage.Warning); }
             return;
         }
         var name = string.Concat(view.Profile.DisplayName.Split(System.IO.Path.GetInvalidFileNameChars()));
@@ -848,7 +867,7 @@ public partial class MainWindow : Window
             Filter = L.T("PNG 圖檔|*.png"),
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
         };
-        if (dlg.ShowDialog(this) != true) return;
+        if (dlg.ShowDialog(owner) != true) return;
         try
         {
             var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
@@ -859,7 +878,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, L.T("無法儲存截圖：") + ex.Message, L.T("截圖"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(owner, L.T("無法儲存截圖：") + ex.Message, L.T("截圖"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1001,17 +1020,19 @@ public partial class MainWindow : Window
     /// knownPass、attempt：自動重連用（沿用上次的密碼、第幾次重試）。
     /// </summary>
     /// <param name="at">新分頁放在第幾個位置（-1 = 最後）；select = false 時不切換過去。自動重連用。</param>
+    /// <param name="window">重新連線時沿用的獨立視窗；沒有開成新分頁就關掉它。</param>
     async Task ConnectToAsync(ServerProfile profile, bool files = false, string? retry = null,
                               string? knownPass = null, int attempt = 0, int at = -1, bool select = true,
-                              System.Runtime.CompilerServices.StrongBox<string?>? usedPass = null)
+                              System.Runtime.CompilerServices.StrongBox<string?>? usedPass = null, DetachedWindow? window = null)
     {
         profile.Booting = false; // 自己按了連線，就不用等開機後自動連線
         var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
         var ended = same.FirstOrDefault(t => t.View!.State == SessionState.Ended);
-        if (!profile.IsSsh && same.FirstOrDefault(t => t.View!.State != SessionState.Ended) is { } open) { SelectTab(open); return; }
+        if (!profile.IsSsh && same.FirstOrDefault(t => t.View!.State != SessionState.Ended) is { } open) { window?.Dismiss(); SelectTab(open); return; }
         if (ended != null) // 已結束的舊分頁換成新的，放在原本的位置
         {
             if (at < 0) at = _tabs.IndexOf(ended);
+            window ??= TakeWindow(ended);
             CloseTab(ended);
         }
 
@@ -1019,6 +1040,7 @@ public partial class MainWindow : Window
         if (profile.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
         {
             SetStatus(L.F($"找不到「{profile.DisplayName}」設定的 SSH tunnel，請編輯伺服器重新選擇"), DotError);
+            window?.Dismiss();
             return;
         }
 
@@ -1029,7 +1051,7 @@ public partial class MainWindow : Window
         {
             var dlg = new PasswordDialog((retry != null ? retry + "\n" : "") + L.F($"連線到「{profile.DisplayName}」（{profile.Address}）"),
                                          profile.RememberPassword) { Owner = this };
-            if (dlg.ShowDialog() != true) return;
+            if (dlg.ShowDialog() != true) { window?.Dismiss(); return; }
             pass = dlg.Password;
             if (profile.RememberPassword != dlg.Remember)
             {
@@ -1090,6 +1112,7 @@ public partial class MainWindow : Window
         view.Changed += () =>
         {
             tab.Dot!.Fill = StateBrush(view);
+            tab.Window?.Refresh(tab.Title.Text, StateBrush(view));
             if (_active == tab) UpdateToolbar();
             if (view.State != SessionState.Connecting) { RefreshServers(); UpdateHomeStatus(); }
         };
@@ -1114,8 +1137,9 @@ public partial class MainWindow : Window
         view.ReconnectRequested += () =>
         {
             int index = _tabs.IndexOf(tab);
+            var win = TakeWindow(tab);
             CloseTab(tab);
-            _ = ConnectToAsync(profile, files, at: index); // 新分頁放回原位
+            _ = ConnectToAsync(profile, files, at: index, window: win); // 新分頁放回原位
         };
         tab.Dot!.Fill = StateBrush(view);
         if (at >= 0 && at < _tabs.Count - 1) // 放回原本的位置
@@ -1125,7 +1149,12 @@ public partial class MainWindow : Window
             TabStrip.Children.Remove(tab.Header);
             TabStrip.Children.Insert(at, tab.Header);
         }
-        if (select) SelectTab(tab);
+        if (window != null)
+        {
+            PutInWindow(tab, window);
+            if (attempt == 0 && !_locked) window.BringUp(); // 自動重連時不搶走前景
+        }
+        else if (select) SelectTab(tab);
         else tab.Content.Visibility = Visibility.Collapsed; // 在背景連線，不搶走目前的分頁
         RefreshServers(); // 磚顯示「連線中」
 
@@ -1164,8 +1193,9 @@ public partial class MainWindow : Window
         // SSH 終端機例外：WebView2 要看得到才量得出終端機大小，隱藏時建立會卡住，所以照樣切過去
         int index = _tabs.IndexOf(tab);
         bool select = _active == tab || view is SshView;
+        var win = TakeWindow(tab);
         CloseTab(tab);
-        await ConnectToAsync(profile, files, knownPass: pass, attempt: attempt, at: index, select: select);
+        await ConnectToAsync(profile, files, knownPass: pass, attempt: attempt, at: index, select: select, window: win);
     }
 
     // 首頁的狀態點：灰 = 未連線、琥珀 = 連線中、紅 = 錯誤、綠 = 有連線
@@ -1594,6 +1624,7 @@ public partial class MainWindow : Window
             UpdateTabColor(t); // 顏色標籤可能改了
         }
         foreach (var ssh in _tabs.Select(t => t.View).OfType<SshView>().Where(v => v.Profile == p)) ssh.ApplyAppearance(); // 配色可能改了
+        foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Window?.Refresh(t.Title.Text, StateBrush(t.View!));
         if (_tabs.Any(t => t.View is SshView v && v.Profile == p)) SelectTab(_active);
     }
 
@@ -1738,6 +1769,7 @@ public partial class MainWindow : Window
         _locked = true;
         LockScreen.Visibility = Visibility.Visible;
         HomePage.IsEnabled = SettingsButton.IsEnabled = TabStrip.IsEnabled = false; // 鎖定時不能操作首頁、切換分頁，也不能從設定關掉解鎖
+        foreach (var t in _tabs) t.Window?.Hide(); // 獨立視窗的遠端畫面也不能露出
     }
 
     void Unlock_Click(object sender, RoutedEventArgs e) => _ = UnlockAsync();
@@ -1757,6 +1789,7 @@ public partial class MainWindow : Window
         _locked = false;
         LockScreen.Visibility = Visibility.Collapsed;
         HomePage.IsEnabled = SettingsButton.IsEnabled = TabStrip.IsEnabled = true;
+        foreach (var t in _tabs) t.Window?.Show();
         if (_tabBeforeLock is { } back && _tabs.Contains(back)) SelectTab(back); // 閒置鎖定前的分頁
         _tabBeforeLock = null;
         RestoreLastTabs();
@@ -2053,7 +2086,7 @@ public partial class MainWindow : Window
     {
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         while (OwnedWindows.Count > 0) await Task.Delay(200);
-        if (_fullscreen && !_tabs.Any(t => IsScreen(t.View))) ExitFullscreen();
+        if (_fullscreen && !_tabs.Any(t => t.Window == null && IsScreen(t.View))) ExitFullscreen();
     }
 
     /// <summary>離開全螢幕，回到進入前的視窗大小。</summary>
@@ -2066,6 +2099,10 @@ public partial class MainWindow : Window
 
     [DllImport("user32.dll")]
     static extern int GetSystemMetrics(int index);
+
+    /// <summary>最大化時視窗超出螢幕邊緣的寬度（縮放框＋外框）。</summary>
+    internal static double MaximizedInset(Visual v) =>
+        (GetSystemMetrics(32 /* SM_CXSIZEFRAME */) + GetSystemMetrics(92 /* SM_CXPADDEDBORDER */)) / VisualTreeHelper.GetDpi(v).DpiScaleX;
 
     /// <summary>
     /// 自訂標題列的視窗最大化時，視窗會超出螢幕邊緣一圈（縮放框＋外框），內容要內縮才不會被切掉。
@@ -2098,7 +2135,7 @@ public partial class MainWindow : Window
         if (_active == null) return;
         bool edge = WindowState == WindowState.Normal && _active.View is RdpView or SshView;
         double b = WindowChrome.GetWindowChrome(this).ResizeBorderThickness.Left;
-        foreach (var t in _tabs) t.Content.Margin = edge && t == _active ? new Thickness(b, 0, b, b) : new Thickness(0);
+        foreach (var t in _tabs.Where(t => t.Window == null)) t.Content.Margin = edge && t == _active ? new Thickness(b, 0, b, b) : new Thickness(0);
         ContentHost.Background = !edge ? null : _active.View is SshView ssh ? new SolidColorBrush(ssh.TerminalColor) : Brushes.Black;
     }
 
@@ -2330,7 +2367,7 @@ public partial class MainWindow : Window
         // 截圖：複製、存檔收進子選單
         if (v is VncView or RdpView && v.State == SessionState.Connected)
         {
-            Item("\uE765", L.T("送出 Ctrl+Alt+Del"), () => Dispatcher.BeginInvoke(SendCtrlAltDel)); // 選單關好、焦點回到遠端再送
+            Item("\uE765", L.T("送出 Ctrl+Alt+Del"), () => Dispatcher.BeginInvoke(() => SendCtrlAltDel())); // 選單關好、焦點回到遠端再送
             var shot = Item("\uE722", L.T("截圖"), null);
             Item("", L.T("複製到剪貼簿"), () => _ = TakeScreenshotAsync(save: false), shot);
             Item("", L.T("存成圖檔…"), () => _ = TakeScreenshotAsync(save: true), shot);
@@ -2508,7 +2545,8 @@ public partial class MainWindow : Window
             if (e.Key == Key.Tab)
             {
                 int step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
-                SelectTab(_tabs[(_tabs.IndexOf(_active) + step + _tabs.Count) % _tabs.Count]);
+                var shown = _tabs.Where(t => t.Window == null).ToList();
+                SelectTab(shown[(shown.IndexOf(_active) + step + shown.Count) % shown.Count]);
                 e.Handled = true;
                 return;
             }
