@@ -39,6 +39,8 @@ public partial class MainWindow : Window
         public string? Pass;
         /// <summary>同一台伺服器的第幾個分頁（SSH 可開多個）。</summary>
         public int Number = 1;
+        /// <summary>離開分頁前拍下的縮圖（RDP、SSH）。</summary>
+        public System.Windows.Media.Imaging.BitmapSource? Preview;
     }
 
     readonly List<Tab> _tabs = [];
@@ -474,6 +476,7 @@ public partial class MainWindow : Window
             headerRow.Children.Add(close);
             EnableTabDrag(tab);
             EnableTabMenu(tab);
+            EnableTabPreview(tab);
         }
 
         _tabs.Add(tab);
@@ -596,6 +599,7 @@ public partial class MainWindow : Window
     void SelectTab(Tab tab)
     {
         if (_locked && tab != _home) return; // 鎖定中只能停在首頁（快速鍵、新分頁都不能切過去）
+        if (_active != tab) SavePreview(_active);
         _active = tab;
         foreach (var t in _tabs)
         {
@@ -675,14 +679,6 @@ public partial class MainWindow : Window
         SplitButton.ToolTip = splitTip;
         AutomationProperties.SetName(SplitButton, splitTip);
         if (v == null) return;
-        // 連線細節（例如「RDP · 1920×992」）放在作用中頁籤的提示裡，標題列只留圖示
-        var detail = v.State switch
-        {
-            SessionState.Connecting => L.T("連線中…"),
-            SessionState.Ended => L.T("連線已結束"),
-            _ => v.Detail.Length > 0 ? v.Detail : v.ShortDetail,
-        };
-        _active.Select.ToolTip = _active.Title.Text + (detail.Length > 0 ? "\n" + detail : "");
         string action = v.State switch
         {
             SessionState.Connecting => L.T("取消連線"),
@@ -1094,7 +1090,6 @@ public partial class MainWindow : Window
         view.Changed += () =>
         {
             tab.Dot!.Fill = StateBrush(view);
-            tab.Select.ToolTip = view.Detail.Length > 0 ? view.Detail : profile.DisplayName;
             if (_active == tab) UpdateToolbar();
             if (view.State != SessionState.Connecting) { RefreshServers(); UpdateHomeStatus(); }
         };

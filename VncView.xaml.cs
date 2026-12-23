@@ -140,6 +140,9 @@ public partial class VncView : UserControl, ISessionView
         return copy;
     }
 
+    /// <summary>正在顯示的畫面（分頁縮圖用），畫面更新時會跟著變。</summary>
+    public ImageSource? LiveImage => Screen.Source;
+
     void Reconnect_Click(object sender, RoutedEventArgs e) => ReconnectRequested?.Invoke();
     void CloseTab_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 
