@@ -230,8 +230,11 @@ public partial class SshView : UserControl, ISessionView
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
-    /// <summary>是否在終端機底部顯示主機狀態（設定選單的開關，所有 SSH 分頁共用）。</summary>
-    public static bool HostStatusEnabled { get; set; } = true;
+    /// <summary>
+    /// 是否在終端機底部顯示主機狀態（設定選單的開關，所有 SSH 分頁共用）。
+    /// 預設關閉：開啟後每台 SSH 主機都會被定時另外執行查詢指令，有登入通知、稽核或兩步驟驗證的主機不適合。
+    /// </summary>
+    public static bool HostStatusEnabled { get; set; }
     /// <summary>多久查一次主機狀態。</summary>
     internal static TimeSpan HostStatusInterval = TimeSpan.FromSeconds(5);
 

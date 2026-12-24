@@ -188,7 +188,7 @@ static class UiTests
         };
         typeof(SshView).GetField("HostStatusInterval", T.F)!.SetValue(null, TimeSpan.FromMilliseconds(300));
         var item = (System.Windows.Controls.MenuItem)T.Fld(w, "ShowHostStatus")!;
-        T.Ok(item.IsChecked && SshView.HostStatusEnabled, "設定選單有開關，預設開啟");
+        T.Ok(item.IsChecked && SshView.HostStatusEnabled, "設定檔寫了開啟：設定選單的開關是勾選的");
 
         object? view = await ConnectSsh(w);
         if (view == null) return;
@@ -330,6 +330,7 @@ static class UiTests
         T.Section("關於 OmniHost");
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
         T.Eq((menu.Items[^1] as MenuItem)?.Header as string, T.Tr("關於 OmniHost…"), "設定選單最下面有「關於 OmniHost…」");
+        T.Ok(!((MenuItem)T.Fld(w, "ShowHostStatus")!).IsChecked && !SshView.HostStatusEnabled, "主機狀態列預設關閉");
         var dialog = new AboutDialog { Owner = w, ShowActivated = false };
         dialog.Show();
         await Task.Delay(500);

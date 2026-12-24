@@ -51,7 +51,7 @@ static class Published
         if (!File.Exists(key)) { T.Ok(false, "無法用 ssh-keygen 產生測試金鑰"); return; }
 
         MiniSsh.Exec = _ => "0.18 0.20 0.22 1/123 4567\n1040000.55 900000.00\nMemTotal: 3884000 kB\nMemAvailable: 2625000 kB\ncpu  1000 0 0 5000 0 0 0 0 0 0\n/dev/root 30000000 24300000 5700000 81% /\n";
-        T.Start(MiniSsh.Start(T.Log), key);
+        T.Start(MiniSsh.Start(T.Log), key, hostStatus: true);
 
         // 環境變數 OMNIHOST_DATA 會傳給它，用的是這次測試的設定資料夾
         using var app = Process.Start(new ProcessStartInfo(exe) { ArgumentList = { "--connect", T.SshServerId }, UseShellExecute = false })!;

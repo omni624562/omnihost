@@ -113,7 +113,7 @@ static class T
                 case "import": Start(null); RunUi(UiTests.Import); break;
                 case "titlebar": Start(null); RunUi(UiTests.TitleBar); break;
                 case "paste": Start(MiniSsh.Start(Log)); RunUi(UiTests.Paste); break;
-                case "status": Start(MiniSsh.Start(Log)); RunUi(UiTests.Status); break;
+                case "status": Start(MiniSsh.Start(Log), hostStatus: true); RunUi(UiTests.Status); break;
                 case "about": Start(null); RunUi(UiTests.About); break;
                 case "published": Published.Run(a.ElementAtOrDefault(4) ?? ""); break;
                 default: Console.Error.WriteLine("沒有這個組別：" + group); return 2;
@@ -152,10 +152,11 @@ static class T
     }
 
     /// <summary>寫入測試用的設定與伺服器清單（要在主程式的任何類別被用到之前）。</summary>
-    public static void Start(int? sshPort, string? keyFile = null)
+    public static void Start(int? sshPort, string? keyFile = null, bool hostStatus = false)
     {
         // 設定檔 v2：同步剪貼簿關、解析度跟隨視窗開、視窗位置用預設、排序依名稱…第 13 行是語言
-        File.WriteAllLines(Path.Combine(Data, "settings.txt"), ["v2", "0", "1", "", "name", "", "", "0", "0", "", "0", "0", Lang]);
+        // 第 14 行（主機狀態列）平常不寫，用程式的預設值（關閉）；要測狀態列的組別才寫 1
+        File.WriteAllLines(Path.Combine(Data, "settings.txt"), ["v2", "0", "1", "", "name", "", "", "0", "0", "", "0", "0", Lang, .. hostStatus ? new[] { "1" } : []]);
         string servers = """[{"Kind":0,"Name":"Test VNC","Host":"127.0.0.1","Port":1,"Id":"0043499f-53cd-49fd-a030-53ccda72c4b6"}""";
         if (sshPort is { } p)
             servers += $$""",{"Kind":2,"Name":"Test SSH","Host":"127.0.0.1","Port":{{p}},"User":"t","Id":"{{SshServerId}}","SshKeyFile":{{System.Text.Json.JsonSerializer.Serialize(keyFile ?? "")}}}""";

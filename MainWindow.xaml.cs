@@ -81,7 +81,7 @@ public partial class MainWindow : Window
                 if (RestoreTabs.IsChecked) _tabsToRestore = _savedTabs;
                 if (s.Length >= 11) IdleLock.IsChecked = s[10] == "1";
                 if (s.Length >= 12) CloseToTray.IsChecked = s[11] == "1";
-                if (s.Length >= 14) ShowHostStatus.IsChecked = s[13] != "0"; // 第 13 行是語言（見 Lang.cs）
+                if (s.Length >= 14) ShowHostStatus.IsChecked = s[13] == "1"; // 預設關閉。第 13 行是語言（見 Lang.cs）
                 SshView.HostStatusEnabled = ShowHostStatus.IsChecked;
             }
             else if (s.Length >= 4)
