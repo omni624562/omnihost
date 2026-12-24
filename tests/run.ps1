@@ -45,7 +45,7 @@ Remove-Item Env:OMNIHOST_DATA
 
 $failed = 0
 foreach ($job in $jobs) {
-    if (-not $job.Process.WaitForExit(180000)) { $job.Process.Kill() }
+    if (-not $job.Process.WaitForExit(180000)) { $job.Process.Kill($true) } # 連同它啟動的程式一起結束
     $job.Process.WaitForExit()
     $lines = @(Get-Content (Join-Path $job.Dir 'stdout.txt') -Encoding utf8 -ErrorAction SilentlyContinue)
     $bad = @($lines | Where-Object { $_ -match '^\s*FAIL ' })
@@ -60,6 +60,9 @@ foreach ($job in $jobs) {
         Get-Content (Join-Path $job.Dir 'stderr.txt') -Encoding utf8 -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red }
     }
 }
+# 只留最近 5 次的記錄與截圖
+Get-ChildItem $Root -Directory | Where-Object Name -Match '^run-\d{8}-\d{6}$' | Sort-Object Name -Descending | Select-Object -Skip 5 |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "記錄與截圖：$run"
 if ($failed -gt 0) { Write-Host "有 $failed 組失敗" -ForegroundColor Red; exit 1 }
 Write-Host '全部通過' -ForegroundColor Green

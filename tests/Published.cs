@@ -46,19 +46,23 @@ static class Published
 
         // 測試用的金鑰（測試伺服器任何金鑰都接受），這樣啟動後不會停在輸入密碼
         string key = Path.Combine(T.Out, "testkey");
-        using (var keygen = Process.Start(new ProcessStartInfo("ssh-keygen") { ArgumentList = { "-q", "-t", "ed25519", "-N", "", "-f", key }, UseShellExecute = false, CreateNoWindow = true })!)
+        using (var keygen = T.Track(Process.Start(new ProcessStartInfo("ssh-keygen") { ArgumentList = { "-q", "-t", "ed25519", "-N", "", "-f", key }, UseShellExecute = false, CreateNoWindow = true })!))
             keygen.WaitForExit(20000);
         if (!File.Exists(key)) { T.Ok(false, "無法用 ssh-keygen 產生測試金鑰"); return; }
 
         MiniSsh.Exec = _ => "0.18 0.20 0.22 1/123 4567\n1040000.55 900000.00\nMemTotal: 3884000 kB\nMemAvailable: 2625000 kB\ncpu  1000 0 0 5000 0 0 0 0 0 0\n/dev/root 30000000 24300000 5700000 81% /\n";
         T.Start(MiniSsh.Start(T.Log), key, hostStatus: true);
 
-        // 環境變數 OMNIHOST_DATA 會傳給它，用的是這次測試的設定資料夾
-        using var app = Process.Start(new ProcessStartInfo(exe) { ArgumentList = { "--connect", T.SshServerId }, UseShellExecute = false })!;
+        // 環境變數 OMNIHOST_DATA 會傳給它，用的是這次測試的設定資料夾。
+        // 執行檔第一次執行會把內容解開（約 160 MB）：改解到這次測試的資料夾，做完就刪，不留在 %TEMP%\.net；每次也都等於第一次執行
+        string extract = Path.Combine(Path.GetDirectoryName(T.Out)!, "extract");
+        var start = new ProcessStartInfo(exe) { ArgumentList = { "--connect", T.SshServerId }, UseShellExecute = false };
+        start.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = extract;
+        using var app = T.Track(Process.Start(start)!);
         try
         {
             bool trusted = false;
-            for (int i = 0; i < 900 && !app.HasExited && Volatile.Read(ref MiniSsh.ShellCount) == 0; i++) // 第一次執行要解開內容，最多等 90 秒
+            for (int i = 0; i < 600 && !app.HasExited && Volatile.Read(ref MiniSsh.ShellCount) == 0; i++) // 要先解開內容，最多等 60 秒（全部加起來要在 120 秒的逾時以內）
             {
                 Thread.Sleep(100);
                 foreach (var dialog in Windows(app.Id).Where(x => x.Class == "#32770")) // 第一次連線：信任主機金鑰
@@ -84,6 +88,12 @@ static class Published
                 app.CloseMainWindow();
                 if (!app.WaitForExit(8000)) app.Kill(true); // 這個程式是測試自己啟動的
             }
+            for (int i = 0; i < 10 && Directory.Exists(extract); i++)
+            {
+                try { Directory.Delete(extract, true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(500); } // 剛結束時檔案可能還被占用
+            }
+            T.Ok(!Directory.Exists(extract), "解開的內容已刪除");
         }
     }
 }

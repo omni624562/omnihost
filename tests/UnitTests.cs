@@ -146,7 +146,7 @@ static class UnitTests
             RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, UseShellExecute = false, CreateNoWindow = true,
         };
         psi.Environment["OMNI_T_MARK"] = mark;
-        using var ps = Process.Start(psi)!;
+        using var ps = T.Track(Process.Start(psi)!);
         string output = ps.StandardOutput.ReadToEnd().TrimStart('\uFEFF');
         ps.WaitForExit(20000);
         T.Ok(output.Split('\u001f').SequenceEqual(inputs), "PowerShell 讀到的內容和原本一樣");

@@ -104,7 +104,7 @@ static class T
         Directory.CreateDirectory(Out);
         Log($"== {group}（{Lang}）");
         // 卡住時（例如跳出沒預期的視窗）自己結束，不留下程式
-        var watchdog = new Timer(_ => { Ok(false, "逾時 120 秒，測試中止"); Environment.Exit(3); }, null, 120_000, Timeout.Infinite);
+        var watchdog = new Timer(_ => { Ok(false, "逾時 120 秒，測試中止"); KillChildren(); Environment.Exit(3); }, null, 120_000, Timeout.Infinite);
         try
         {
             switch (group)
@@ -124,8 +124,20 @@ static class T
         return Finish();
     }
 
+    // 測試自己啟動的程式：逾時中止時一併結束，不留在背景
+    static readonly List<System.Diagnostics.Process> Children = [];
+    public static System.Diagnostics.Process Track(System.Diagnostics.Process p) { lock (Children) Children.Add(p); return p; }
+    static void KillChildren()
+    {
+        lock (Children)
+            foreach (var p in Children)
+                try { if (!p.HasExited) p.Kill(true); }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+    }
+
     static int Finish()
     {
+        if (_passed == 0 && _failed == 0) Ok(false, "沒有執行任何檢查");
         Log($"== 結果：通過 {_passed}，失敗 {_failed}");
         return _failed > 0 ? 1 : 0;
     }
@@ -183,6 +195,8 @@ static class T
             Environment.Exit(Finish()); // 直接結束：不存檔、不留在通知區
         }, DispatcherPriority.ApplicationIdle);
         App.EntryPoint!.Invoke(null, App.EntryPoint.GetParameters().Length == 0 ? null : [Array.Empty<string>()]);
+        // 測試做完會直接結束程式，走到這裡表示主程式先結束了（例如視窗被關掉），後面的檢查沒有做
+        Ok(false, "主程式在測試做完前就結束了");
     }
 
     public static List<object> Tabs(MainWindow w) => ((IEnumerable)Fld(w, "_tabs")!).Cast<object>().ToList();
