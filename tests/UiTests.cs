@@ -186,7 +186,8 @@ static class UiTests
                    $"cpu  {1000 + k * 25} 0 0 {5000 + k * 75} 0 0 0 0 0 0\n" +
                    "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 30000000 24300000 5700000 81% /\n";
         };
-        typeof(SshView).GetField("HostStatusInterval", T.F)!.SetValue(null, TimeSpan.FromMilliseconds(300));
+        SshView.HostStatusInterval = TimeSpan.FromMilliseconds(300);
+        SshView.HostStatusRetryInterval = TimeSpan.FromSeconds(1);
         var item = (System.Windows.Controls.MenuItem)T.Fld(w, "ShowHostStatus")!;
         T.Ok(item.IsChecked && SshView.HostStatusEnabled, "設定檔寫了開啟：設定選單的開關是勾選的");
 
@@ -213,6 +214,8 @@ static class UiTests
         T.Has(page, T.Tr("負載") + " 0.18", "負載");
         T.Has(page, "|ok,ok,warn,,|", "顏色：正常綠色、磁碟 81% 黃色");
         T.Has(page, "|24px", "終端機往上讓出位置");
+        int rows = int.Parse((string)await web.CoreWebView2.ExecuteScriptAsync("term.rows"));
+        T.Ok(MiniSsh.PtyRows == rows && MiniSsh.WindowChanges == 0, $"登入時就先留好狀態列的位置，之後沒有再改終端機大小（{MiniSsh.PtyRows} 列，目前 {rows} 列，改了 {MiniSsh.WindowChanges} 次）");
         T.Eq(MiniSsh.TypedText, "", "查詢不經過終端機（沒有打字進去）");
         T.Shot(w, "status");
 
@@ -230,15 +233,54 @@ static class UiTests
         item.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent, item));
         T.Ok(await Shown(true), "再打開又出現");
 
-        T.Section("不是 Linux 的主機");
-        MiniSsh.Exec = _ => "'cat' is not recognized as an internal or external command\n";
-        T.Ok(await Shown(false), "看不懂回應就收起狀態列");
+        T.Section("主機暫時查不到");
+        Func<string, string?> linux = MiniSsh.Exec!;
+        MiniSsh.Exec = _ => ""; // 例如主機忙到無法執行指令
+        T.Ok(await Shown(false), "連續兩次查不到：先收起，不留著過期的數字");
+        MiniSsh.Exec = linux;
+        T.Ok(await Shown(true), "之後查得到就再出現");
+
+        T.Section("視窗最小化");
+        IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+        ShowWindow(hwnd, 7); // 最小化，不切換使用中的視窗
+        await T.Until(() => w.WindowState == WindowState.Minimized, 3);
         await Task.Delay(700);
         count = MiniSsh.ExecCount;
         await Task.Delay(1200);
+        T.Ok(w.WindowState == WindowState.Minimized && MiniSsh.ExecCount == count, "最小化時不向主機查詢");
+        ShowWindow(hwnd, 4); // 還原，不搶焦點
+        await T.Until(() => MiniSsh.ExecCount > count, 5);
+        T.Ok(MiniSsh.ExecCount > count, "還原後繼續查");
+
+        T.Section("不是 Linux 的主機（重新連線）");
+        MiniSsh.Exec = _ => "'cat' is not recognized as an internal or external command\n";
+        T.Inv(w, "ReconnectTab", T.Tabs(w).Single(t => ReferenceEquals(T.Fld(t, "View"), view)));
+        object? again = null;
+        bool connected = await T.Until(() =>
+        {
+            again = T.Tabs(w).Select(t => T.Fld(t, "View")).FirstOrDefault(v => v?.GetType().Name == "SshView" && !ReferenceEquals(v, view));
+            return again != null && T.Prop(again, "State")!.ToString() == "Connected";
+        }, 40);
+        T.Ok(connected, "重新連上了");
+        if (!connected || again == null) return;
+        web = T.Fld(again, "Web")!;
+        T.Ok(await Shown(false), "看不懂回應：收起狀態列");
+        await Task.Delay(700);
+        count = MiniSsh.ExecCount;
+        await Task.Delay(2500);
         T.Eq(MiniSsh.ExecCount, count, "之後不再查詢");
-        T.Eq(T.Prop(view, "State")!.ToString(), "Connected", "連線不受影響");
+        MiniSsh.Exec = linux;
+        foreach (bool on in new[] { false, true })
+        {
+            item.IsChecked = on;
+            item.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent, item));
+            await Task.Delay(800);
+        }
+        T.Ok(await Shown(true), "開關關掉再打開會重新查");
+        T.Eq(T.Prop(again, "State")!.ToString(), "Connected", "連線不受影響");
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int command);
 
     // ── SSH 終端機貼上 ───────────────────────────────────
 

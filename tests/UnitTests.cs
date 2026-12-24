@@ -193,6 +193,7 @@ static class UnitTests
         T.Has(text, "12", "開機天數");
         string busy = Show(Parse(head + "cpu  1095 0 0 5005 0 0 0 0 0 0\n" + disk.Replace("81%", "93%"))!, a);
         T.Ok(busy.Contains("CPU 95% bad") && busy.Contains("93% bad"), "90% 以上標成紅色");
+        T.Has(Show(Parse("cpu 746 0 0 254 0\n")!, Parse("cpu 0 0 0 0 0\n")!), "CPU 75% warn", "74.6% 顯示成 75%，顏色也照 75% 算");
         string small = Show(Parse("MemTotal: 925000 kB\nMemAvailable: 600000 kB\ncpu 1 0 0 9 0\n")!, Parse("cpu 0 0 0 0 0\n")!);
         T.Has(small, "317 / 903 MB", "記憶體不到 1 GB 時用 MB");
         T.Ok(!small.Contains("81%") && !small.Contains(T.Tr("負載")), "讀不到的項目不顯示");

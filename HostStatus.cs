@@ -50,7 +50,8 @@ sealed record HostStatus(long CpuBusy, long CpuTotal, long MemTotalKb, long MemA
         var items = new List<Item>();
         if (CpuBusy >= 0 && previous.CpuBusy >= 0 && CpuTotal > previous.CpuTotal)
         {
-            double cpu = Math.Clamp((CpuBusy - previous.CpuBusy) * 100.0 / (CpuTotal - previous.CpuTotal), 0, 100);
+            // 先四捨五入再決定顏色，顏色才會和顯示的數字一致
+            double cpu = Math.Round(Math.Clamp((CpuBusy - previous.CpuBusy) * 100.0 / (CpuTotal - previous.CpuTotal), 0, 100), MidpointRounding.AwayFromZero);
             items.Add(new Item("CPU", cpu.ToString("0", inv) + "%", Level(cpu)));
         }
         if (MemTotalKb > 0 && MemAvailableKb >= 0)

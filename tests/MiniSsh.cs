@@ -5,7 +5,7 @@ using System.Buffers.Binary; using System.IO; using System.Net; using System.Net
 sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
 {
     readonly NetworkStream _s = tcp.GetStream(); Ctr? _in, _out; byte[] _macIn = [], _macOut = []; uint _seqIn, _seqOut; uint _peer, _next; readonly Dictionary<uint, uint> _channels = []; string _line = "";
-    public static Func<string, string?>? Exec; public static int ExecCount, ShellCount;
+    public static Func<string, string?>? Exec; public static int ExecCount, ShellCount, PtyRows, WindowChanges;
     public static readonly StringBuilder Typed = new();
     public static string TypedText { get { lock (Typed) return Typed.ToString(); } }
     /// <summary>在 127.0.0.1 找一個空的 Port 開始聽，回傳 Port。</summary>
@@ -61,6 +61,8 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
                 case 90: { r.S(); uint chan = r.U(), local = _next++; _channels[local] = chan; Send(new W().B(91).U(chan).U(local).U(1 << 20).U(32768).A); break; }
                 case 98: { uint chan = _channels[r.U()]; var kind = r.T(); if (r.B() != 0) Send(new W().B(99).U(chan).A);
                     if (kind == "shell") { Interlocked.Increment(ref ShellCount); _peer = chan; Data("Welcome-MOTD\r\n\x1b[32mt@mini\x1b[0m:~$ "); }
+                    else if (kind == "pty-req") { r.S(); r.U(); PtyRows = (int)r.U(); WindowChanges = 0; } // 終端機一開始的列數；之後改大小的次數從這裡算起
+                    else if (kind == "window-change") Interlocked.Increment(ref WindowChanges);
                     else if (kind == "exec") { Interlocked.Increment(ref ExecCount); string? result = Exec?.Invoke(r.T()); if (result != null) Send(new W().B(94).U(chan).S(result).A);
                         Send(new W().B(98).U(chan).S("exit-status").B(0).U(result != null ? 0u : 127u).A); Send(new W().B(96).U(chan).A); Send(new W().B(97).U(chan).A); }
                     break; }

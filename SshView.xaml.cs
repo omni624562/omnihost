@@ -141,6 +141,8 @@ public partial class SshView : UserControl, ISessionView
         core.WebMessageReceived += OnWebMessage;
         core.NewWindowRequested += (_, e) => e.Handled = true; // 頁面不開新視窗，網址一律由 OpenUrl 處理
         await core.AddScriptToExecuteOnDocumentCreatedAsync("window.L10N = " + L.Json); // 終端機網頁的文字也跟著介面語言
+        _statusReserved = HostStatusEnabled;
+        if (_statusReserved) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.HOST_STATUS = true"); // 頁面先留狀態列的位置
         core.Navigate("https://omnihost.terminal/terminal.html");
         return await _ready.Task;
     }
@@ -237,25 +239,38 @@ public partial class SshView : UserControl, ISessionView
     public static bool HostStatusEnabled { get; set; }
     /// <summary>多久查一次主機狀態。</summary>
     internal static TimeSpan HostStatusInterval = TimeSpan.FromSeconds(5);
+    /// <summary>原本查得到的主機連續查不到時，隔多久再試一次。</summary>
+    internal static TimeSpan HostStatusRetryInterval = TimeSpan.FromSeconds(30);
+    /// <summary>載入終端機頁面時就先留了狀態列的位置（當時開關是開的），登入後終端機大小才不會再變一次。</summary>
+    bool _statusReserved;
 
     /// <summary>
     /// 連線期間定時查主機狀態（見 HostStatus），送給頁面顯示在底部。
-    /// 分頁沒顯示或開關關掉時不查；主機不是 Linux、或連續兩次查不到，就不再查也不顯示。
+    /// 分頁沒顯示、視窗最小化或開關關掉時不查。
+    /// 連續兩次查不到（指令失敗、逾時、回應看不懂）就收起狀態列：從來沒查到過的主機當成不支援，不再查；
+    /// 原本查得到的隔久一點再試。開關關掉再打開會重新開始。
     /// </summary>
     async Task HostStatusLoopAsync(SshClient ssh)
     {
         HostStatus? previous = null;
-        bool shown = false;
+        bool shown = _statusReserved, worked = false, gaveUp = false;
         int failures = 0;
+        var second = TimeSpan.FromSeconds(1);
         while (!_closing && _ssh == ssh && ssh.IsConnected)
         {
-            if (!HostStatusEnabled || !IsVisible)
+            if (!HostStatusEnabled)
             {
-                if (shown && !HostStatusEnabled) { PostStatus(null); shown = false; previous = null; }
+                if (shown) { PostStatus(null); shown = false; }
+                (previous, gaveUp, failures) = (null, false, 0);
                 await Task.Delay(500);
                 continue;
             }
-            HostStatus? now;
+            if (gaveUp || !IsVisible || Window.GetWindow(this)?.WindowState == WindowState.Minimized)
+            {
+                await Task.Delay(500);
+                continue;
+            }
+            HostStatus? now = null;
             try
             {
                 now = HostStatus.Parse(await Task.Run(() =>
@@ -264,19 +279,24 @@ public partial class SshView : UserControl, ISessionView
                     command.CommandTimeout = TimeSpan.FromSeconds(8);
                     return command.Execute();
                 }));
-                if (now == null) break; // 不是 Linux
-                failures = 0;
             }
-            catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException)
+            catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException) { }
+            if (_closing) return;
+            if (now == null)
             {
-                if (++failures >= 2) break;
-                await Task.Delay(HostStatusInterval);
+                if (++failures >= 2)
+                {
+                    if (shown) { PostStatus(null); shown = false; } // 不留著過期的數字
+                    previous = null;
+                    if (!worked) { gaveUp = true; continue; }
+                }
+                await Task.Delay(failures >= 2 ? HostStatusRetryInterval : worked || HostStatusInterval < second ? HostStatusInterval : second);
                 continue;
             }
-            if (_closing) return;
+            (failures, worked) = (0, true);
             if (previous != null) { PostStatus(now.Items(previous)); shown = true; }
             // 第一次只隔一秒就再查，CPU 用量要兩次取樣才算得出來
-            await Task.Delay(previous == null && HostStatusInterval > TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : HostStatusInterval);
+            await Task.Delay(previous == null && HostStatusInterval > second ? second : HostStatusInterval);
             previous = now;
         }
         if (shown && !_closing) PostStatus(null);

@@ -74,6 +74,8 @@
       hover: (e, text) => { termEl.title = T('Ctrl＋點一下開啟：') + text; },
       leave: () => { termEl.title = ''; }
     }));  term.open(document.getElementById('term'));
+  // 主機狀態列開著時先留它的位置：登入時終端機就是最後的大小，之後不必再改（改大小會打擾剛啟動的 tmux、htop）
+  if (window.HOST_STATUS) document.body.classList.add('status');
   fit.fit();
 
   term.onData(d => post({ type: 'input', data: d }));
