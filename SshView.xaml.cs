@@ -467,13 +467,16 @@ public partial class SshView : UserControl, ISessionView
     /// <summary>正在記錄時的檔案路徑（null = 沒有記錄）。</summary>
     public string? LogPath { get; private set; }
 
+    /// <summary>記錄檔的資料夾：「文件\OmniHost 記錄」。</summary>
+    public static string LogFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), L.T("OmniHost 記錄"));
+
     /// <summary>開始記錄到「文件\OmniHost 記錄\名稱_日期時間.txt」，回傳檔案路徑；失敗回傳 null。</summary>
     public string? StartLog()
     {
         if (_log != null) return LogPath;
         try
         {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), L.T("OmniHost 記錄"));
+            string dir = LogFolder;
             Directory.CreateDirectory(dir);
             string name = string.Concat(Profile.DisplayName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
             string stem = Path.Combine(dir, $"{name}_{DateTime.Now:yyyyMMdd_HHmmss}"), path = stem + ".txt";

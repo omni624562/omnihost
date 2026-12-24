@@ -53,7 +53,7 @@ static class JumpListSupport
     public static void Update(IEnumerable<ServerProfile> servers)
     {
         string? exe = Environment.ProcessPath;
-        if (exe == null || Application.Current == null) return;
+        if (exe == null || Application.Current == null || AppPaths.IsOverridden) return; // 測試不動工作列的跳躍清單
         var list = new JumpList { ShowRecentCategory = false, ShowFrequentCategory = false };
         foreach (var s in servers.Where(s => s.LastConnected != null).OrderByDescending(s => s.LastConnected).Take(8))
             list.JumpItems.Add(new JumpTask

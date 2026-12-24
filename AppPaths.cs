@@ -14,6 +14,9 @@ static class AppPaths
 
     public static readonly string DataDir = Override ?? DefaultDataDir();
 
+    /// <summary>是否改用了其他資料夾（自動化測試）。</summary>
+    public static bool IsOverridden => Override != null;
+
     public static string File(string name) => Path.Combine(DataDir, name);
 
     /// <summary>

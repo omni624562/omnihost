@@ -10,7 +10,7 @@ using OmniHost;
 
 /// <summary>
 /// 測試的進入點與共用工具。
-/// 用法：OmniHost.Tests.exe &lt;組別&gt; &lt;輸出資料夾&gt; &lt;專案資料夾&gt; &lt;語言 zh-TW|en&gt;（平常由 run.ps1 呼叫）
+/// 用法：OmniHost.Tests.exe &lt;組別&gt; &lt;輸出資料夾&gt; &lt;專案資料夾&gt; &lt;語言 zh-TW|en&gt; [要檢查的執行檔]（平常由 run.ps1 呼叫）
 ///
 /// 安全規則：
 /// ・一定要設定 OMNIHOST_DATA，而且要在暫存資料夾的 OmniHostTests 底下、是空的，否則不執行。
@@ -21,6 +21,7 @@ static class T
 {
     public const BindingFlags F = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
     public const int IdOk = 1, IdCancel = 2, IdYes = 6, IdNo = 7;
+    public const string SshServerId = "77e53f1f-2f83-4228-84c8-9c8ec069d730";
 
     public static readonly Assembly App = typeof(MainWindow).Assembly;
     public static string Out = "", Repo = "", Lang = "", Data = "";
@@ -96,7 +97,7 @@ static class T
     static int Main(string[] a)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        if (a.Length < 4) { Console.Error.WriteLine("用法：OmniHost.Tests <unit|import|paste|status|titlebar> <輸出資料夾> <專案資料夾> <zh-TW|en>"); return 2; }
+        if (a.Length < 4) { Console.Error.WriteLine("用法：OmniHost.Tests <unit|import|paste|status|about|titlebar|published> <輸出資料夾> <專案資料夾> <zh-TW|en>"); return 2; }
         string group = a[0];
         (Out, Repo, Lang) = (Path.GetFullPath(a[1]), Path.GetFullPath(a[2]), a[3]);
         if (!PrepareData()) return 2;
@@ -113,6 +114,8 @@ static class T
                 case "titlebar": Start(null); RunUi(UiTests.TitleBar); break;
                 case "paste": Start(MiniSsh.Start(Log)); RunUi(UiTests.Paste); break;
                 case "status": Start(MiniSsh.Start(Log)); RunUi(UiTests.Status); break;
+                case "about": Start(null); RunUi(UiTests.About); break;
+                case "published": Published.Run(a.ElementAtOrDefault(4) ?? ""); break;
                 default: Console.Error.WriteLine("沒有這個組別：" + group); return 2;
             }
         }
@@ -149,13 +152,13 @@ static class T
     }
 
     /// <summary>寫入測試用的設定與伺服器清單（要在主程式的任何類別被用到之前）。</summary>
-    static void Start(int? sshPort)
+    public static void Start(int? sshPort, string? keyFile = null)
     {
         // 設定檔 v2：同步剪貼簿關、解析度跟隨視窗開、視窗位置用預設、排序依名稱…第 13 行是語言
         File.WriteAllLines(Path.Combine(Data, "settings.txt"), ["v2", "0", "1", "", "name", "", "", "0", "0", "", "0", "0", Lang]);
         string servers = """[{"Kind":0,"Name":"Test VNC","Host":"127.0.0.1","Port":1,"Id":"0043499f-53cd-49fd-a030-53ccda72c4b6"}""";
         if (sshPort is { } p)
-            servers += $$""",{"Kind":2,"Name":"Test SSH","Host":"127.0.0.1","Port":{{p}},"User":"t","Id":"77e53f1f-2f83-4228-84c8-9c8ec069d730"}""";
+            servers += $$""",{"Kind":2,"Name":"Test SSH","Host":"127.0.0.1","Port":{{p}},"User":"t","Id":"{{SshServerId}}","SshKeyFile":{{System.Text.Json.JsonSerializer.Serialize(keyFile ?? "")}}}""";
         File.WriteAllText(Path.Combine(Data, "servers.json"), servers + "]");
     }
 

@@ -427,6 +427,8 @@
                             <MenuItem Header="{local:T '匯入伺服器清單或 .rdp 檔…'}" Click="ImportServers_Click"/>
                             <Separator/>
                             <MenuItem Header="{local:T '管理已信任的主機金鑰…'}" Click="KnownHosts_Click"/>
+                            <Separator/>
+                            <MenuItem Header="{local:T '關於 OmniHost…'}" Click="About_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>

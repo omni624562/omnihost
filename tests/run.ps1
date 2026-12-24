@@ -1,18 +1,24 @@
 ﻿# OmniHost 自動測試：一次建置、跑完全部檢查、列出結果。
 #
 #   pwsh tests\run.ps1                    全部（繁體中文與英文介面各跑一次）
-#   pwsh tests\run.ps1 -Only unit,import  只跑指定的組別（unit、import、paste、status、titlebar）
+#   pwsh tests\run.ps1 -Only unit,import  只跑指定的組別（unit、import、paste、status、about、titlebar）
 #   pwsh tests\run.ps1 -Lang zh-TW        只跑一種語言
+#   pwsh tests\run.ps1 -Published dist\OmniHost.exe   檢查 publish.ps1 產生的執行檔（平常由 publish.ps1 呼叫）
 #
 # 建置結果、測試用的設定、記錄與截圖都放在暫存資料夾的 OmniHostTests 底下，
 # 不會動到專案的 bin\、平常使用的設定（%APPDATA%\OmniHost）與已存的密碼；OmniHost 開著也可以跑。
 # 測試時會短暫出現幾個 OmniHost 視窗，不會搶走鍵盤焦點，跑完自己關閉。
 param(
-    [string[]]$Only = @('unit', 'import', 'paste', 'status', 'titlebar'),
+    [string[]]$Only = @('unit', 'import', 'paste', 'status', 'about', 'titlebar'),
     [string[]]$Lang = @('zh-TW', 'en'),
+    [string]$Published,
     [string]$Root = (Join-Path ([IO.Path]::GetTempPath()) 'OmniHostTests')
 )
 $ErrorActionPreference = 'Stop'
+if ($Published) {
+    $Published = (Resolve-Path $Published).Path
+    if (-not $PSBoundParameters.ContainsKey('Only')) { $Only = @('published'); $Lang = @($Lang[0]) }
+}
 $repo = Split-Path $PSScriptRoot -Parent
 $build = Join-Path $Root 'build'
 $run = Join-Path $Root ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -30,7 +36,7 @@ $jobs = foreach ($group in $Only) {
         $env:OMNIHOST_DATA = Join-Path $dir 'data'
         [pscustomobject]@{
             Name = "$group（$l）"; Dir = $dir
-            Process = Start-Process $exe -ArgumentList $group, "`"$dir\out`"", "`"$repo`"", $l -PassThru -NoNewWindow `
+            Process = Start-Process $exe -ArgumentList $group, "`"$dir\out`"", "`"$repo`"", $l, "`"$Published`"" -PassThru -NoNewWindow `
                 -RedirectStandardOutput (Join-Path $dir 'stdout.txt') -RedirectStandardError (Join-Path $dir 'stderr.txt')
         }
     }

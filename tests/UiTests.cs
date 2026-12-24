@@ -231,6 +231,29 @@ static class UiTests
         T.Eq(MiniSsh.TypedText, sent, "選「否」：沒有送出");
     }
 
+    // ── 關於 OmniHost ────────────────────────────────────
+
+    public static async Task About(MainWindow w)
+    {
+        T.Section("關於 OmniHost");
+        var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
+        T.Eq((menu.Items[^1] as MenuItem)?.Header as string, T.Tr("關於 OmniHost…"), "設定選單最下面有「關於 OmniHost…」");
+        var dialog = new AboutDialog { Owner = w, ShowActivated = false };
+        dialog.Show();
+        await Task.Delay(500);
+        string version = ((TextBlock)T.Fld(dialog, "VersionText")!).Text;
+        string csproj = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(T.Repo, "OmniHost.csproj")), "<Version>(.*?)</Version>").Groups[1].Value;
+        T.Ok(csproj.Length > 0 && AboutDialog.Version == csproj, $"版本號和 OmniHost.csproj 相同（{AboutDialog.Version}）");
+        T.Has(version, csproj, "視窗顯示版本號");
+        T.Ok(DateTime.TryParseExact(AboutDialog.BuildDate, "yyyy/MM/dd", null, System.Globalization.DateTimeStyles.None, out var built) && built <= DateTime.Today.AddDays(1),
+             $"有建置日期（{AboutDialog.BuildDate}）");
+        T.Has(version, AboutDialog.BuildDate, "視窗顯示建置日期");
+        T.Has(((TextBlock)T.Fld(dialog, "ComponentsText")!).Text, "SSH.NET", "列出使用的元件");
+        T.Ok(dialog.ActualWidth is > 300 and < 500 && dialog.ActualHeight is > 150 and < 400, $"視窗大小合理（{dialog.ActualWidth:0}×{dialog.ActualHeight:0}）");
+        T.Shot(dialog, "about");
+        dialog.Close();
+    }
+
     // ── 標題列：分頁再多，右邊的按鈕也要留在視窗裡 ───────
 
     public static async Task TitleBar(MainWindow w)

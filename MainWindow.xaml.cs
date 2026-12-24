@@ -2539,6 +2539,8 @@ public partial class MainWindow : Window
     void KnownHosts_Click(object sender, RoutedEventArgs e) =>
         new KnownHostsDialog(KnownHostsPath, _servers, _tunnels) { Owner = this }.ShowDialog();
 
+    void About_Click(object sender, RoutedEventArgs e) => new AboutDialog { Owner = this }.ShowDialog();
+
     /// <summary>
     /// 第一次連線詢問是否信任憑證（或 SSH 主機金鑰）並記錄指紋；之後指紋不同就拒絕（同 SSH known_hosts）。
     /// key 是 known_hosts 裡的鍵，label 是顯示給使用者看的名稱。
