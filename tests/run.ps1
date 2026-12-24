@@ -1,0 +1,59 @@
+﻿# OmniHost 自動測試：一次建置、跑完全部檢查、列出結果。
+#
+#   pwsh tests\run.ps1                    全部（繁體中文與英文介面各跑一次）
+#   pwsh tests\run.ps1 -Only unit,import  只跑指定的組別（unit、import、paste、titlebar）
+#   pwsh tests\run.ps1 -Lang zh-TW        只跑一種語言
+#
+# 建置結果、測試用的設定、記錄與截圖都放在暫存資料夾的 OmniHostTests 底下，
+# 不會動到專案的 bin\、平常使用的設定（%APPDATA%\OmniHost）與已存的密碼；OmniHost 開著也可以跑。
+# 測試時會短暫出現幾個 OmniHost 視窗，不會搶走鍵盤焦點，跑完自己關閉。
+param(
+    [string[]]$Only = @('unit', 'import', 'paste', 'titlebar'),
+    [string[]]$Lang = @('zh-TW', 'en'),
+    [string]$Root = (Join-Path ([IO.Path]::GetTempPath()) 'OmniHostTests')
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path $PSScriptRoot -Parent
+$build = Join-Path $Root 'build'
+$run = Join-Path $Root ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+
+Write-Host '建置中…'
+$log = dotnet build (Join-Path $PSScriptRoot 'OmniHost.Tests.csproj') -c Debug --artifacts-path $build -nologo -v q 2>&1
+if ($LASTEXITCODE -ne 0) { $log | Select-String ' error |錯誤' | Select-Object -First 20 | Out-Host; Write-Host '建置失敗' -ForegroundColor Red; exit 1 }
+$exe = Join-Path $build 'bin\OmniHost.Tests\debug\OmniHost.Tests.exe'
+
+# 每一組、每種語言各用一個程式與一個全新的設定資料夾，同時執行
+$jobs = foreach ($group in $Only) {
+    foreach ($l in $Lang) {
+        $dir = Join-Path $run "$group-$l"
+        New-Item -ItemType Directory -Force (Join-Path $dir 'out') | Out-Null
+        $env:OMNIHOST_DATA = Join-Path $dir 'data'
+        [pscustomobject]@{
+            Name = "$group（$l）"; Dir = $dir
+            Process = Start-Process $exe -ArgumentList $group, "`"$dir\out`"", "`"$repo`"", $l -PassThru -NoNewWindow `
+                -RedirectStandardOutput (Join-Path $dir 'stdout.txt') -RedirectStandardError (Join-Path $dir 'stderr.txt')
+        }
+    }
+}
+Remove-Item Env:OMNIHOST_DATA
+
+$failed = 0
+foreach ($job in $jobs) {
+    if (-not $job.Process.WaitForExit(180000)) { $job.Process.Kill() }
+    $job.Process.WaitForExit()
+    $lines = @(Get-Content (Join-Path $job.Dir 'stdout.txt') -Encoding utf8 -ErrorAction SilentlyContinue)
+    $bad = @($lines | Where-Object { $_ -match '^\s*FAIL ' })
+    $summary = $lines | Where-Object { $_ -match '^== 結果' } | Select-Object -Last 1
+    if ($job.Process.ExitCode -eq 0 -and $bad.Count -eq 0 -and $summary) {
+        Write-Host ("通過  {0}  {1}" -f $job.Name, ($summary -replace '^== 結果：', ''))
+    }
+    else {
+        $failed++
+        Write-Host ("失敗  {0}  （結束代碼 {1}）" -f $job.Name, $job.Process.ExitCode) -ForegroundColor Red
+        $bad | ForEach-Object { Write-Host "      $_" -ForegroundColor Red }
+        Get-Content (Join-Path $job.Dir 'stderr.txt') -Encoding utf8 -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red }
+    }
+}
+Write-Host "記錄與截圖：$run"
+if ($failed -gt 0) { Write-Host "有 $failed 組失敗" -ForegroundColor Red; exit 1 }
+Write-Host '全部通過' -ForegroundColor Green

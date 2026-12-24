@@ -13,6 +13,11 @@
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
+  <!-- 自動測試是另一個專案（tests\OmniHost.Tests.csproj），不編進主程式 -->
+  <ItemGroup>
+    <Compile Remove="tests\**" />
+  </ItemGroup>
+
   <ItemGroup>
     <Resource Include="Assets\AppIcon.ico" />
     <!-- 介面語言檔（見 Lang.cs） -->

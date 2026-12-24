@@ -1,0 +1,67 @@
+using System.Buffers.Binary; using System.IO; using System.Net; using System.Net.Sockets; using System.Security.Cryptography; using System.Text;
+// 測試用：只聽 127.0.0.1、任何帳密都接受的最小 SSH 伺服器；shell 只會回應，不執行任何指令。
+// 收到的輸入記在 Typed，讓測試確認終端機實際送出了什麼。
+sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
+{
+    readonly NetworkStream _s = tcp.GetStream(); Ctr? _in, _out; byte[] _macIn = [], _macOut = []; uint _seqIn, _seqOut; uint _peer; string _line = "";
+    public static readonly StringBuilder Typed = new();
+    public static string TypedText { get { lock (Typed) return Typed.ToString(); } }
+    /// <summary>在 127.0.0.1 找一個空的 Port 開始聽，回傳 Port。</summary>
+    public static int Start(Action<string> log)
+    {
+        var key = ECDsa.Create(ECCurve.NamedCurves.nistP256); var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); int port = ((IPEndPoint)l.LocalEndpoint).Port;
+        _ = Task.Run(async () => { while (true) { var c = await l.AcceptTcpClientAsync(); _ = Task.Run(() => { try { new MiniSsh(c, key).Serve(); } catch (Exception e) { if (e is not (IOException or ObjectDisposedException or EndOfStreamException)) log("SSHD " + e); } c.Close(); }); } });
+        return port;
+    }
+    sealed class Ctr(byte[] key, byte[] iv)
+    {
+        readonly Aes _a = New(key); readonly byte[] _c = iv, _k = new byte[16]; int _p = 16;
+        static Aes New(byte[] k) { var a = Aes.Create(); a.Key = k; return a; }
+        public void Do(Span<byte> d) { for (int i = 0; i < d.Length; i++) { if (_p == 16) { _a.EncryptEcb(_c, _k, PaddingMode.None); for (int j = 15; j >= 0 && ++_c[j] == 0; j--) { } _p = 0; } d[i] ^= _k[_p++]; } }
+    }
+    sealed class W { public readonly MemoryStream M = new(); public W B(byte b) { M.WriteByte(b); return this; } public W U(uint v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteUInt32BigEndian(b, v); M.Write(b); return this; }
+        public W Raw(byte[] b) { M.Write(b); return this; } public W S(byte[] b) => U((uint)b.Length).Raw(b); public W S(string s) => S(Encoding.UTF8.GetBytes(s));
+        public W Mp(byte[] b) { b = b.SkipWhile(x => x == 0).ToArray(); if (b.Length > 0 && b[0] >= 0x80) b = [0, .. b]; return S(b); } public byte[] A => M.ToArray(); }
+    sealed class R(byte[] d) { int _p; public byte B() => d[_p++]; public uint U() { var v = BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(_p)); _p += 4; return v; } public byte[] S() { int n = (int)U(); var r = d[_p..(_p + n)]; _p += n; return r; } public string T() => Encoding.UTF8.GetString(S()); }
+    void Send(byte[] p)
+    {
+        lock (_s) { int bs = _out == null ? 8 : 16, pad = bs - (5 + p.Length) % bs; if (pad < 4) pad += bs;
+            var k = new W().U((uint)(1 + p.Length + pad)).B((byte)pad).Raw(p).Raw(new byte[pad]).A; byte[] mac = [];
+            if (_out != null) { mac = HMACSHA256.HashData(_macOut, new W().U(_seqOut).Raw(k).A); _out.Do(k); } _seqOut++; _s.Write([.. k, .. mac]); }
+    }
+    byte[] Read()
+    {
+        int bs = _in == null ? 8 : 16; var h = new byte[bs]; _s.ReadExactly(h); _in?.Do(h); int len = (int)BinaryPrimitives.ReadUInt32BigEndian(h);
+        var rest = new byte[len + 4 - bs]; _s.ReadExactly(rest); _in?.Do(rest); if (_in != null) { var m = new byte[32]; _s.ReadExactly(m); if (!m.SequenceEqual(HMACSHA256.HashData(_macIn, new W().U(_seqIn).Raw(h).Raw(rest).A))) throw new Exception("bad mac"); }
+        _seqIn++; byte[] all = [.. h, .. rest]; return all[5..(4 + len - all[4])];
+    }
+    void Serve()
+    {
+        const string vs = "SSH-2.0-MiniTest"; _s.Write(Encoding.ASCII.GetBytes(vs + "\r\n")); var sb = new StringBuilder(); int ch; while ((ch = _s.ReadByte()) != '\n') { if (ch < 0) return; sb.Append((char)ch); } string vc = sb.ToString().TrimEnd('\r');
+        var ks = new W().B(20).Raw(RandomNumberGenerator.GetBytes(16)); foreach (var n in new[] { "ecdh-sha2-nistp256", "ecdsa-sha2-nistp256", "aes128-ctr", "aes128-ctr", "hmac-sha2-256", "hmac-sha2-256", "none", "none", "", "" }) ks.S(n); byte[] iS = ks.B(0).U(0).A; Send(iS);
+        byte[] iC = Read(); while (iC[0] != 20) iC = Read(); byte[] m; do m = Read(); while (m[0] != 30); var qc = new R(m[1..]).S();
+        using var ec = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256); var pub = ec.ExportParameters(false).Q; byte[] qs = [4, .. pub.X!, .. pub.Y!];
+        using var peer = ECDiffieHellman.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = new ECPoint { X = qc[1..33], Y = qc[33..65] } }); var k = ec.DeriveRawSecretAgreement(peer.PublicKey);
+        var hp = hostKey.ExportParameters(false).Q; byte[] hk = new W().S("ecdsa-sha2-nistp256").S("nistp256").S([4, .. hp.X!, .. hp.Y!]).A;
+        var H = SHA256.HashData(new W().S(vc).S(vs).S(iC).S(iS).S(hk).S(qc).S(qs).Mp(k).A); var sg = hostKey.SignData(H, HashAlgorithmName.SHA256);
+        Send(new W().B(31).S(hk).S(qs).S(new W().S("ecdsa-sha2-nistp256").S(new W().Mp(sg[..32]).Mp(sg[32..]).A).A).A); Send([21]); do m = Read(); while (m[0] != 21);
+        byte[] K(char c) => SHA256.HashData(new W().Mp(k).Raw(H).B((byte)c).Raw(H).A);
+        _out = new Ctr(K('D')[..16], K('B')[..16]); _macOut = K('F'); _in = new Ctr(K('C')[..16], K('A')[..16]); _macIn = K('E');
+        while (true)
+        {
+            m = Read(); var r = new R(m[1..]);
+            switch (m[0])
+            {
+                case 1: return;
+                case 5: Send(new W().B(6).S(r.S()).A); break;
+                case 50: r.S(); r.S(); if (r.T() == "none") Send(new W().B(51).S("password,publickey").B(0).A); else Send([52]); break;
+                case 80: r.S(); if (r.B() != 0) Send([82]); break;
+                case 90: r.S(); _peer = r.U(); Send(new W().B(91).U(_peer).U(0).U(1 << 20).U(32768).A); break;
+                case 98: r.U(); var t = r.T(); if (r.B() != 0) Send(new W().B(99).U(_peer).A); if (t == "shell") Data("Welcome-MOTD\r\n\x1b[32mt@mini\x1b[0m:~$ "); break;
+                case 94: r.U(); var typed = r.T(); lock (Typed) Typed.Append(typed); foreach (char c in typed) { if (c != '\r') { _line += c; Data(c.ToString()); continue; } var line = _line; _line = "";
+                        if (line == "exit") { Data("\r\nlogout\r\n"); Send(new W().B(96).U(_peer).A); Send(new W().B(97).U(_peer).A); } else Data($"\r\n\x1b[1mreply:{line}\x1b[0m\r\nt@mini:~$ "); } break;
+            }
+        }
+    }
+    void Data(string s) => Send(new W().B(94).U(_peer).S(s).A);
+}
