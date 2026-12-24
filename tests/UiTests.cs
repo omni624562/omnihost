@@ -72,6 +72,19 @@ static class UiTests
         T.Eq(servers.Count, before + 1, "直接加入");
         Reset();
 
+        T.Section("匯入 .json：欄位是 null");
+        string bad = Path.Combine(T.Out, "null.json");
+        File.WriteAllText(bad, """{"Version":1,"Tunnels":[],"Servers":[{"Kind":2,"Name":"imp-null","Host":"127.0.0.15","Port":1,"User":"u","StartupCommand":null}]}""");
+        bot = new DialogBot(w, "json-null", T.IdOk);
+        T.Inv(w, "ImportJsonFile", bad);
+        texts = await bot.Done();
+        T.Ok(texts.Count == 1 && texts[0].Contains(T.Tr("無法讀取這個檔案：")) && servers.Count == before, "當成格式錯誤，不匯入（不會當掉）");
+        File.WriteAllText(bad, """{"Version":1,"Servers":[null]}""");
+        bot = new DialogBot(w, "json-null-item", T.IdOk);
+        T.Inv(w, "ImportJsonFile", bad);
+        texts = await bot.Done();
+        T.Ok(texts.Count == 1 && texts[0].Contains(T.Tr("這個檔案裡沒有伺服器。")) && servers.Count == before, "清單裡的 null 不算一台");
+
         string plain = Path.Combine(T.Out, "imp-plain.rdp"), drives = Path.Combine(T.Out, "imp-drives.rdp");
         File.WriteAllText(plain, "full address:s:127.0.0.21\r\n", System.Text.Encoding.Unicode);
         File.WriteAllText(drives, "full address:s:127.0.0.22\r\ndrivestoredirect:s:*\r\n", System.Text.Encoding.Unicode);

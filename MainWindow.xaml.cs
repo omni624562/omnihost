@@ -1277,6 +1277,8 @@ public partial class MainWindow : Window
     }
 
     static readonly System.Text.Json.JsonSerializerOptions ExportOptions = new() { WriteIndented = true };
+    /// <summary>匯入時不接受把文字欄位寫成 null 的檔案（當成格式錯誤）；程式裡這些欄位一律不是 null。</summary>
+    static readonly System.Text.Json.JsonSerializerOptions ImportOptions = new() { RespectNullableAnnotations = true };
 
     void ExportServers_Click(object sender, RoutedEventArgs e)
     {
@@ -1324,7 +1326,12 @@ public partial class MainWindow : Window
     void ImportJsonFile(string path)
     {
         ExportFile? file;
-        try { file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(File.ReadAllText(path)); }
+        try
+        {
+            file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(File.ReadAllText(path), ImportOptions);
+            file?.Servers.RemoveAll(s => s is null); // 清單裡的 null 不算一台
+            file?.Tunnels.RemoveAll(t => t is null);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             MessageBox.Show(this, L.T("無法讀取這個檔案：") + ex.Message, L.T("匯入失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
