@@ -91,10 +91,16 @@
     }
     if (!e.shiftKey) return true;
     if (e.code === 'KeyC') { const s = term.getSelection(); if (s) post({ type: 'copy', data: s }); return false; }
-    if (e.code === 'KeyV') { post({ type: 'paste' }); return false; }
+    if (e.code === 'KeyV') { e.preventDefault(); post({ type: 'paste' }); return false; } // preventDefault：瀏覽器不要再自己貼一次
     if (e.code === 'KeyF') { openSearch(); return false; }
     return true;
   });
+  // 瀏覽器自己的貼上（Shift+Insert 等）也交給主程式：由它讀剪貼簿，多行時先確認，不讓終端機元件直接送出。搜尋框照常貼上。
+  document.addEventListener('paste', e => {
+    if (e.target === document.getElementById('q')) return;
+    e.preventDefault(); e.stopPropagation();
+    post({ type: 'paste' });
+  }, true);
   // 右鍵：有選取就複製，沒有就貼上（同 Windows Terminal）
   document.addEventListener('contextmenu', e => {
     e.preventDefault();

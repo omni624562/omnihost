@@ -279,6 +279,48 @@ static class UiTests
         T.Eq((await bot.Done()).Count, 1, "也會確認（貼上就會立刻執行）");
         await Task.Delay(300);
         T.Eq(MiniSsh.TypedText, sent, "選「否」：沒有送出");
+
+        // 瀏覽器自己的貼上（Shift+Insert）與 Ctrl+Shift+V：都要交給主程式（由它確認），不能由頁面直接送進終端機。
+        // 這裡用假的貼上事件，內容是測試自己給的；頁面送給主程式的訊息先攔下來只記錄，
+        // 所以主程式不會去讀剪貼簿（不碰使用者的剪貼簿）。攔不下來就不測。
+        T.Section("頁面上的貼上");
+        dynamic web = T.Fld(view, "Web")!;
+        sent = MiniSsh.TypedText;
+        string result = System.Text.Json.JsonSerializer.Deserialize<string>((string)await web.CoreWebView2.ExecuteScriptAsync("""
+            (() => {
+              const real = window.chrome.webview.postMessage, got = [];
+              try { window.chrome.webview.postMessage = m => got.push(m.type + (m.data ? ':' + m.data : '')); } catch (e) { }
+              if (window.chrome.webview.postMessage === real) return 'cannot-intercept';
+              try {
+                const paste = target => {
+                  const data = new DataTransfer();
+                  data.setData('text/plain', 'echo SYNTH1\necho SYNTH2\n');
+                  const e = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+                  target.dispatchEvent(e);
+                  return e.defaultPrevented;
+                };
+                const a = paste(term.textarea), afterPaste = got.join(',');
+                got.length = 0;
+                const key = new KeyboardEvent('keydown', { code: 'KeyV', key: 'V', keyCode: 86, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
+                term.textarea.dispatchEvent(key);
+                const afterKey = got.join(',');
+                got.length = 0;
+                const c = paste(document.getElementById('q'));
+                return [a, afterPaste, key.defaultPrevented, afterKey, c, got.join(',')].join('|');
+              } finally { window.chrome.webview.postMessage = real; }
+            })()
+            """))!;
+        T.Log("  頁面：" + T.OneLine(result));
+        var r = result.Split('|');
+        if (r.Length != 6) T.Ok(false, "攔不到頁面送出的訊息，無法測試：" + result);
+        else
+        {
+            T.Ok(r[0] == "true" && r[1] == "paste", "貼上事件（Shift+Insert）：頁面不自己貼，交給主程式確認");
+            T.Ok(r[2] == "true" && r[3] == "paste", "Ctrl+Shift+V：只交給主程式一次，瀏覽器不會再自己貼一次");
+            T.Ok(r[4] == "false" && r[5] == "", "搜尋框裡照常貼上");
+        }
+        await Task.Delay(300);
+        T.Eq(MiniSsh.TypedText, sent, "伺服器沒有收到未經確認的內容");
     }
 
     // ── 關於 OmniHost ────────────────────────────────────
