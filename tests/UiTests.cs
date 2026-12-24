@@ -72,6 +72,43 @@ static class UiTests
         T.Eq(servers.Count, before + 1, "直接加入");
         Reset();
 
+        T.Section("匯入 .json：超過一頁");
+        string big = Path.Combine(T.Out, "big.json");
+        File.WriteAllText(big, """{"Version":1,"Tunnels":[],"Servers":[""" + string.Join(",", Enumerable.Range(1, 7).Select(i =>
+            $$"""{"Kind":2,"Name":"imp-m{{i}}","Host":"127.0.2.{{i}}","Port":1,"User":"u","StartupCommand":"cmd{{i}}"}""")) + "]}");
+        bot = new DialogBot(w, "json-pages", T.IdYes, T.IdNo, T.IdOk);
+        T.Inv(w, "ImportJsonFile", big);
+        texts = await bot.Done();
+        T.Eq(texts.Count, 3, "兩個確認視窗＋結果訊息");
+        if (texts.Count == 3)
+        {
+            T.Ok(texts[0].Contains("cmd6") && !texts[0].Contains("cmd7") && texts[1].Contains("cmd7"), "第 7 台列在第二個視窗");
+            T.Ok(Get("imp-m1").StartupCommand == "cmd1" && Get("imp-m6").StartupCommand == "cmd6" && Get("imp-m7").StartupCommand == "",
+                 "第一頁選「是」只保留第一頁列出的，第二頁選「否」清掉第 7 台");
+        }
+        Reset();
+
+        T.Section("匯入 .json：SSH tunnel 與網路路徑的金鑰檔");
+        string tun = Path.Combine(T.Out, "tunnel.json");
+        File.WriteAllText(tun, """
+            {"Version":1,"Tunnels":[{"Id":"5d3c1c0e-8a55-4e0b-9a6e-1f2f3a4b5c6d","Name":"imp-jump","Host":"127.0.0.31","Port":1,"User":"j"}],"Servers":[
+              {"Kind":0,"Name":"imp-nas","Host":"127.0.0.32","Port":1,"TunnelId":"5d3c1c0e-8a55-4e0b-9a6e-1f2f3a4b5c6d"},
+              {"Kind":2,"Name":"imp-key","Host":"127.0.0.33","Port":1,"User":"u","SshKeyFile":"\\\\127.0.0.34\\share\\key"}]}
+            """);
+        var tunnels = (List<TunnelProfile>)T.Fld(w, "_tunnels")!;
+        bot = new DialogBot(w, "json-tunnel", T.IdNo, T.IdOk);
+        T.Inv(w, "ImportJsonFile", tun);
+        texts = await bot.Done();
+        T.Eq(texts.Count, 2, "確認視窗＋結果訊息");
+        if (texts.Count > 0)
+        {
+            T.Ok(texts[0].Contains("imp-jump") && texts[0].Contains("j@127.0.0.31:1"), "確認視窗列出 tunnel 與它的主機");
+            T.Has(texts[0], @"\\127.0.0.34\share\key", "確認視窗列出網路路徑的金鑰檔");
+        }
+        T.Ok(Get("imp-nas").TunnelId == null && Get("imp-key").SshKeyFile == "", "否：伺服器改成直接連線，金鑰檔清掉");
+        tunnels.RemoveAll(t => t.Name.StartsWith("imp-"));
+        Reset();
+
         T.Section("匯入 .json：欄位是 null");
         string bad = Path.Combine(T.Out, "null.json");
         File.WriteAllText(bad, """{"Version":1,"Tunnels":[],"Servers":[{"Kind":2,"Name":"imp-null","Host":"127.0.0.15","Port":1,"User":"u","StartupCommand":null}]}""");

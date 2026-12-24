@@ -20,6 +20,11 @@
     <Compile Remove="tests\**" />
   </ItemGroup>
 
+  <!-- 測試專案（tests\）可以直接呼叫內部類別 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="OmniHost.Tests" />
+  </ItemGroup>
+
   <!-- 建置日期，顯示在「關於 OmniHost」 -->
   <ItemGroup>
     <AssemblyMetadata Include="BuildDate" Value="$([System.DateTime]::Now.ToString('yyyy/MM/dd'))" />

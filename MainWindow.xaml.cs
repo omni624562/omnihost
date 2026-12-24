@@ -1346,7 +1346,8 @@ public partial class MainWindow : Window
             _servers.Any(x => x.Kind == s.Kind && x.Port == s.Port && x.TunnelId == s.TunnelId &&
                               string.Equals(x.Host, s.Host, StringComparison.OrdinalIgnoreCase) &&
                               string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase));
-        if (!ConfirmImport(file.Servers.Where(s => !Exists(s)).ToList(), L.T("匯入伺服器清單"))) return;
+        if (!ConfirmImport(file.Servers.Where(s => !Exists(s)).ToList(), file.Tunnels.Where(t => !_tunnels.Any(x => x.Id == t.Id)).ToList(),
+                           L.T("匯入伺服器清單"))) return;
         int addedT = 0, addedS = 0, skipped = 0;
         foreach (var t in file.Tunnels)
         {
@@ -1373,16 +1374,24 @@ public partial class MainWindow : Window
     /// <summary>
     /// 要匯入的伺服器若帶有連線時會自動生效的設定（見 ImportReview），先列出來請使用者決定：
     /// 是 = 照原樣匯入、否 = 匯入但清除這些設定、取消 = 不匯入（回傳 false）。
+    /// 項目多的時候分成幾個視窗問，每個回答只管那個視窗列出來的項目（沒列出來的不會被「是」一起放行）。
+    /// tunnels 是這次會一起加入的 SSH tunnel。
     /// </summary>
-    bool ConfirmImport(List<ServerProfile> incoming, string title)
+    bool ConfirmImport(List<ServerProfile> incoming, List<TunnelProfile> tunnels, string title)
     {
         foreach (var s in incoming) ImportReview.Normalize(s);
-        var risky = incoming.Where(ImportReview.IsRisky).ToList();
-        if (risky.Count == 0) return true;
-        var answer = MessageBox.Show(this, ImportReview.Describe(risky), title,
-                                     MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer is not (MessageBoxResult.Yes or MessageBoxResult.No)) return false;
-        if (answer == MessageBoxResult.No) foreach (var s in risky) ImportReview.Clear(s);
+        var entries = ImportReview.Find(incoming, tunnels);
+        var clear = new List<ImportReview.Entry>();
+        int pages = (entries.Count + ImportReview.PageSize - 1) / ImportReview.PageSize;
+        for (int page = 0; page < pages; page++)
+        {
+            var shown = entries.Skip(page * ImportReview.PageSize).Take(ImportReview.PageSize).ToList();
+            var answer = MessageBox.Show(this, ImportReview.Describe(shown, entries.Count), pages > 1 ? title + L.F($"（第 {page + 1}／{pages} 頁）") : title,
+                                         MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer is not (MessageBoxResult.Yes or MessageBoxResult.No)) return false;
+            if (answer == MessageBoxResult.No) clear.AddRange(shown);
+        }
+        foreach (var entry in clear) entry.Clear();
         return true;
     }
 
@@ -1399,7 +1408,7 @@ public partial class MainWindow : Window
                                   string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase))) { skipped++; continue; }
             loaded.Add(s);
         }
-        if (!ConfirmImport(loaded, L.T("匯入遠端桌面檔"))) return;
+        if (!ConfirmImport(loaded, [], L.T("匯入遠端桌面檔"))) return;
         _servers.AddRange(loaded);
         added = loaded.Count;
         if (added > 0)

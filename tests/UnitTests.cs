@@ -61,15 +61,21 @@ static class UnitTests
         T.Ok(!Risky(vnc) && vnc is { StartupCommand: "", Forwards: "", RdpDrives: false }, "對該類型沒作用的設定直接清掉，不用確認");
         T.Ok(!Risky(new ServerProfile { Kind = ServerKind.Ssh, Host = "h" }), "一般伺服器不用確認");
 
-        string text = (string)T.Static("ImportReview", "Describe", new List<ServerProfile> { ssh, rdp })!;
+        // 確認視窗的文字（全部項目列在同一頁）
+        string Describe(List<ServerProfile> servers, List<TunnelProfile>? tunnels = null)
+        {
+            var entries = OmniHost.ImportReview.Find(servers, tunnels ?? []);
+            return OmniHost.ImportReview.Describe(entries, entries.Count);
+        }
+        string text = Describe([ssh, rdp]);
         T.Has(text, "curl x | sh↵rm -rf ~", "列出指令，換行顯示成看得見的符號");
         T.Has(text, "8080:localhost:80", "列出 Port 轉送");
         T.Has(text, T.Tr("分享本機磁碟"), "列出分享磁碟");
         T.Has(text, "web", "列出伺服器名稱");
-        T.Has(text, "2", "寫出台數");
+        T.Has(text, T.Tr("匯入的內容有 {0} 項帶有連線時自動生效的設定：").Split("||")[^1].Replace("{0}", "2"), "寫出項數");
 
         var longCmd = new ServerProfile { Kind = ServerKind.Ssh, Host = "h", StartupCommand = new string('a', 250) + "; evil-tail" };
-        string cut = (string)T.Static("ImportReview", "Describe", new List<ServerProfile> { longCmd })!;
+        string cut = Describe([longCmd]);
         T.Lacks(cut, "evil-tail", "太長的指令會截斷");
         T.Has(cut, "261", "截斷時註明總長度");
         T.Eq((string)T.Static("ImportReview", "Visible", "a\u001b[2Kb\u202Ec\r\nd")!, "a?[2Kb?c↵d", "控制字元換成看得見的符號");
@@ -77,6 +83,35 @@ static class UnitTests
         T.Static("ImportReview", "Clear", ssh);
         T.Static("ImportReview", "Clear", rdp);
         T.Ok(ssh is { StartupCommand: "", Forwards: "" } && !rdp.RdpDrives, "選「否」會清掉這些設定");
+
+        // 金鑰檔：不在本機磁碟上的路徑要確認（讀它的時候 Windows 會向那台主機登入）
+        bool Remote(string p) => OmniHost.ImportReview.IsRemotePath(p);
+        T.Ok(!Remote("") && !Remote(@"C:\Users\me\.ssh\id_ed25519") && !Remote("d:/keys/k"), "本機磁碟上的金鑰檔不用確認");
+        T.Ok(Remote(@"\\evil\share\k") && Remote("//evil/share/k") && Remote(@"\\?\UNC\evil\s\k") && Remote("k.pem") && Remote(@"C:k"), "網路路徑或不完整的路徑要確認");
+        var unc = new ServerProfile { Kind = ServerKind.Ssh, Name = "keyhost", Host = "127.0.0.6", User = "u", SshKeyFile = @"\\evil\share\k" };
+        var local = new ServerProfile { Kind = ServerKind.Ssh, Host = "127.0.0.5", SshKeyFile = @"C:\keys\k" };
+        T.Ok(Risky(unc) && !Risky(local), "SSH 的金鑰檔在網路路徑：要確認");
+        T.Has(Describe([unc]), @"\\evil\share\k", "確認視窗列出金鑰檔路徑");
+        OmniHost.ImportReview.Clear(unc); OmniHost.ImportReview.Clear(local);
+        T.Ok(unc.SshKeyFile == "" && local.SshKeyFile == @"C:\keys\k", "選「否」只清掉網路路徑的金鑰檔");
+
+        // SSH tunnel：有匯入的伺服器經由它連線，或它的金鑰檔在網路路徑，就要確認
+        var jump = new TunnelProfile { Name = "Corp VPN", Host = "127.0.0.4", User = "j" };
+        var idle = new TunnelProfile { Name = "unused", Host = "127.0.0.3" };
+        var keyed = new TunnelProfile { Name = "keyed", Host = "127.0.0.2", UseKeyFile = true, KeyFile = @"\\evil\s\k" };
+        var nas = new ServerProfile { Kind = ServerKind.Vnc, Name = "Office NAS", Host = "10.0.0.5", TunnelId = jump.Id };
+        var found = OmniHost.ImportReview.Find([nas], [jump, idle, keyed]);
+        string via = OmniHost.ImportReview.Describe(found, found.Count);
+        T.Ok(found.Count == 2 && via.Contains("Corp VPN") && via.Contains("j@127.0.0.4") && via.Contains("keyed") && !via.Contains("unused"),
+             "列出有伺服器經由它連線的 tunnel 與金鑰檔在網路路徑的 tunnel，其他的不列");
+        foreach (var e in found) e.Clear();
+        T.Ok(nas.TunnelId == null && keyed is { UseKeyFile: false, KeyFile: "" }, "選「否」：伺服器改成直接連線，tunnel 的金鑰檔清掉");
+
+        // 項目多的時候分頁
+        var many = Enumerable.Range(1, 8).Select(i => new ServerProfile { Kind = ServerKind.Ssh, Name = "m" + i, Host = "127.0.1." + i, StartupCommand = "cmd" + i }).ToList();
+        var all = OmniHost.ImportReview.Find(many, []);
+        string second = OmniHost.ImportReview.Describe(all.Skip(OmniHost.ImportReview.PageSize).ToList(), all.Count);
+        T.Ok(all.Count == 8 && second.Contains("cmd7") && second.Contains("cmd8") && !second.Contains("cmd6"), "第 7 項以後列在下一頁");
     }
 
     static void PasteWarning()
