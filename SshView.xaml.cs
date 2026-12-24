@@ -169,11 +169,7 @@ public partial class SshView : UserControl, ISessionView
                 try { Clipboard.SetText(m.GetProperty("data").GetString() ?? ""); } catch (ExternalException) { }
                 break;
             case "paste":
-                string? text = null;
-                try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); } catch (ExternalException) { }
-                text = text?.Replace("\r\n", "\r").Replace('\n', '\r'); // 終端機的換行是 CR
-                Send(text);
-                if (!string.IsNullOrEmpty(text)) Typed?.Invoke(text);
+                Dispatcher.BeginInvoke(Paste); // 可能要跳出確認視窗，不在 WebView2 的事件裡直接顯示
                 break;
             case "fontSize":
                 Profile.TerminalFontSize = m.GetProperty("size").GetInt32();
@@ -187,6 +183,42 @@ public partial class SshView : UserControl, ISessionView
                 _ = UploadAsync(paths);
                 break;
         }
+    }
+
+    void Paste()
+    {
+        string? text = null;
+        try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); } catch (ExternalException) { }
+        PasteText(text);
+    }
+
+    /// <summary>
+    /// 把文字貼進終端機。文字裡有換行時，每一行貼上後都會立刻被遠端執行，
+    /// 所以先列出內容請使用者確認（剪貼簿可能被網頁或其他程式換成別的內容）。
+    /// </summary>
+    void PasteText(string? text)
+    {
+        text = text?.Replace("\r\n", "\r").Replace('\n', '\r'); // 終端機的換行是 CR
+        if (string.IsNullOrEmpty(text)) return;
+        if (text.Contains('\r'))
+        {
+            bool ok = MessageBox.Show(Window.GetWindow(this), PasteWarning(text), L.T("貼上多行文字"),
+                                      MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            FocusScreen();
+            if (!ok) return;
+        }
+        Send(text);
+        Typed?.Invoke(text);
+    }
+
+    /// <summary>貼上確認視窗的文字：行數與前幾行內容（太長的行會截斷）。</summary>
+    internal static string PasteWarning(string text)
+    {
+        var lines = text.TrimEnd('\r').Split('\r');
+        const int maxLines = 8, maxChars = 100;
+        var shown = lines.Take(maxLines).Select(l => ImportReview.Visible(l.Length > maxChars ? l[..maxChars] + "…" : l));
+        return L.F($"要貼上的文字含有換行（共 {lines.Length} 行），\n貼上後會立刻在遠端執行：") + "\n\n" + string.Join("\n", shown) +
+               (lines.Length > maxLines ? "\n…" : "") + "\n\n" + L.T("要貼上嗎？");
     }
 
     /// <summary>終端機裡 Ctrl＋點一下的網址：只開 http／https，交給預設瀏覽器（遠端輸出不能叫本機執行其他東西）。</summary>

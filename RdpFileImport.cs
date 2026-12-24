@@ -41,7 +41,7 @@ static class RdpFileImport
             RdpClipboard = On("redirectclipboard", true),
             RdpFollowSize = On("dynamic resolution", true),
             RdpAudio = !v.TryGetValue("audiomode", out var am) || am == "0", // 0 = 在本機播放
-            RdpDrives = v.TryGetValue("drivestoredirect", out var dr) ? dr.Length > 0 : true,
+            RdpDrives = v.TryGetValue("drivestoredirect", out var dr) && dr.Length > 0, // 沒寫就不分享（同 mstsc）
         };
     }
 

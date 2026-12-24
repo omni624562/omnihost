@@ -34,7 +34,8 @@ public sealed class ServerProfile : CardItem
     public bool RdpClipboard { get; set; } = true;
     public bool RdpFollowSize { get; set; } = true;
     public bool RdpAudio { get; set; } = true;
-    public bool RdpDrives { get; set; } = true;
+    /// <summary>分享本機磁碟給遠端；遠端因此讀得到這台電腦的檔案，所以預設關閉。</summary>
+    public bool RdpDrives { get; set; }
 
     // SSH 選項：有金鑰檔就用金鑰登入，否則用密碼
     public string SshKeyFile { get; set; } = "";

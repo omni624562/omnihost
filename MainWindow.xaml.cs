@@ -1310,8 +1310,13 @@ public partial class MainWindow : Window
             MessageBox.Show(this, L.T("伺服器清單（.json）一次只能匯入一個檔案。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+        ImportJsonFile(dlg.FileName);
+    }
+
+    void ImportJsonFile(string path)
+    {
         ExportFile? file;
-        try { file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(File.ReadAllText(dlg.FileName)); }
+        try { file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(File.ReadAllText(path)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             MessageBox.Show(this, L.T("無法讀取這個檔案：") + ex.Message, L.T("匯入失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1322,6 +1327,11 @@ public partial class MainWindow : Window
             MessageBox.Show(this, L.T("這個檔案裡沒有伺服器。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+        bool Exists(ServerProfile s) =>
+            _servers.Any(x => x.Kind == s.Kind && x.Port == s.Port && x.TunnelId == s.TunnelId &&
+                              string.Equals(x.Host, s.Host, StringComparison.OrdinalIgnoreCase) &&
+                              string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase));
+        if (!ConfirmImport(file.Servers.Where(s => !Exists(s)).ToList(), L.T("匯入伺服器清單"))) return;
         int addedT = 0, addedS = 0, skipped = 0;
         foreach (var t in file.Tunnels)
         {
@@ -1331,9 +1341,7 @@ public partial class MainWindow : Window
         }
         foreach (var s in file.Servers)
         {
-            if (_servers.Any(x => x.Kind == s.Kind && x.Port == s.Port && x.TunnelId == s.TunnelId &&
-                                  string.Equals(x.Host, s.Host, StringComparison.OrdinalIgnoreCase) &&
-                                  string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase))) { skipped++; continue; }
+            if (Exists(s)) { skipped++; continue; }
             if (s.TunnelId is { } tid && !_tunnels.Any(x => x.Id == tid)) s.TunnelId = null; // 找不到 tunnel 就改直接連線
             _servers.Add(s);
             addedS++;
@@ -1347,19 +1355,38 @@ public partial class MainWindow : Window
                         L.T("匯入伺服器清單"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
+    /// <summary>
+    /// 要匯入的伺服器若帶有連線時會自動生效的設定（見 ImportReview），先列出來請使用者決定：
+    /// 是 = 照原樣匯入、否 = 匯入但清除這些設定、取消 = 不匯入（回傳 false）。
+    /// </summary>
+    bool ConfirmImport(List<ServerProfile> incoming, string title)
+    {
+        foreach (var s in incoming) ImportReview.Normalize(s);
+        var risky = incoming.Where(ImportReview.IsRisky).ToList();
+        if (risky.Count == 0) return true;
+        var answer = MessageBox.Show(this, ImportReview.Describe(risky), title,
+                                     MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer is not (MessageBoxResult.Yes or MessageBoxResult.No)) return false;
+        if (answer == MessageBoxResult.No) foreach (var s in risky) ImportReview.Clear(s);
+        return true;
+    }
+
     /// <summary>匯入 Windows 遠端桌面的 .rdp 檔（可一次選多個）；同主機、Port、帳號的 RDP 伺服器已存在就略過。</summary>
     void ImportRdpFiles(string[] files)
     {
         int added = 0, skipped = 0, failed = 0;
+        var loaded = new List<ServerProfile>();
         foreach (var f in files.Where(f => f.EndsWith(".rdp", StringComparison.OrdinalIgnoreCase)))
         {
             if (RdpFileImport.Load(f) is not { } s) { failed++; continue; }
-            if (_servers.Any(x => x.Kind == ServerKind.Rdp && x.Port == s.Port && x.TunnelId == null &&
+            if (_servers.Concat(loaded).Any(x => x.Kind == ServerKind.Rdp && x.Port == s.Port && x.TunnelId == null &&
                                   string.Equals(x.Host, s.Host, StringComparison.OrdinalIgnoreCase) &&
                                   string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase))) { skipped++; continue; }
-            _servers.Add(s);
-            added++;
+            loaded.Add(s);
         }
+        if (!ConfirmImport(loaded, L.T("匯入遠端桌面檔"))) return;
+        _servers.AddRange(loaded);
+        added = loaded.Count;
         if (added > 0)
         {
             ServerStore.Save(_servers);
