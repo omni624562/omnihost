@@ -81,6 +81,8 @@ public partial class MainWindow : Window
                 if (RestoreTabs.IsChecked) _tabsToRestore = _savedTabs;
                 if (s.Length >= 11) IdleLock.IsChecked = s[10] == "1";
                 if (s.Length >= 12) CloseToTray.IsChecked = s[11] == "1";
+                if (s.Length >= 14) ShowHostStatus.IsChecked = s[13] != "0"; // 第 13 行是語言（見 Lang.cs）
+                SshView.HostStatusEnabled = ShowHostStatus.IsChecked;
             }
             else if (s.Length >= 4)
             {
@@ -275,6 +277,12 @@ public partial class MainWindow : Window
         SaveSettings();
     }
 
+    void ShowHostStatus_Click(object sender, RoutedEventArgs e)
+    {
+        SshView.HostStatusEnabled = ShowHostStatus.IsChecked; // 開著的 SSH 分頁會跟著顯示或收起
+        SaveSettings();
+    }
+
     void ShowFromTray()
     {
         Show();
@@ -356,7 +364,7 @@ public partial class MainWindow : Window
                  string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###}", _handlePos.X, _handlePos.Y),
                  string.Join("\t", _collapsedGroups), RequireHello.IsChecked ? "1" : "0",
                  RestoreTabs.IsChecked ? "1" : "0", _openTabsAtClose ?? _savedTabs, IdleLock.IsChecked ? "1" : "0",
-                 CloseToTray.IsChecked ? "1" : "0", _language]);
+                 CloseToTray.IsChecked ? "1" : "0", _language, ShowHostStatus.IsChecked ? "1" : "0"]);
         }
         catch (IOException) { }
     }

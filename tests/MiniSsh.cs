@@ -1,9 +1,11 @@
 using System.Buffers.Binary; using System.IO; using System.Net; using System.Net.Sockets; using System.Security.Cryptography; using System.Text;
 // 測試用：只聽 127.0.0.1、任何帳密都接受的最小 SSH 伺服器；shell 只會回應，不執行任何指令。
 // 收到的輸入記在 Typed，讓測試確認終端機實際送出了什麼。
+// 另外執行的指令（exec，例如查主機狀態）不會真的執行：回應由測試用 Exec 指定，沒指定就當作找不到指令。
 sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
 {
-    readonly NetworkStream _s = tcp.GetStream(); Ctr? _in, _out; byte[] _macIn = [], _macOut = []; uint _seqIn, _seqOut; uint _peer; string _line = "";
+    readonly NetworkStream _s = tcp.GetStream(); Ctr? _in, _out; byte[] _macIn = [], _macOut = []; uint _seqIn, _seqOut; uint _peer, _next; readonly Dictionary<uint, uint> _channels = []; string _line = "";
+    public static Func<string, string?>? Exec; public static int ExecCount;
     public static readonly StringBuilder Typed = new();
     public static string TypedText { get { lock (Typed) return Typed.ToString(); } }
     /// <summary>在 127.0.0.1 找一個空的 Port 開始聽，回傳 Port。</summary>
@@ -56,8 +58,12 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
                 case 5: Send(new W().B(6).S(r.S()).A); break;
                 case 50: r.S(); r.S(); if (r.T() == "none") Send(new W().B(51).S("password,publickey").B(0).A); else Send([52]); break;
                 case 80: r.S(); if (r.B() != 0) Send([82]); break;
-                case 90: r.S(); _peer = r.U(); Send(new W().B(91).U(_peer).U(0).U(1 << 20).U(32768).A); break;
-                case 98: r.U(); var t = r.T(); if (r.B() != 0) Send(new W().B(99).U(_peer).A); if (t == "shell") Data("Welcome-MOTD\r\n\x1b[32mt@mini\x1b[0m:~$ "); break;
+                case 90: { r.S(); uint chan = r.U(), local = _next++; _channels[local] = chan; Send(new W().B(91).U(chan).U(local).U(1 << 20).U(32768).A); break; }
+                case 98: { uint chan = _channels[r.U()]; var kind = r.T(); if (r.B() != 0) Send(new W().B(99).U(chan).A);
+                    if (kind == "shell") { _peer = chan; Data("Welcome-MOTD\r\n\x1b[32mt@mini\x1b[0m:~$ "); }
+                    else if (kind == "exec") { Interlocked.Increment(ref ExecCount); string? result = Exec?.Invoke(r.T()); if (result != null) Send(new W().B(94).U(chan).S(result).A);
+                        Send(new W().B(98).U(chan).S("exit-status").B(0).U(result != null ? 0u : 127u).A); Send(new W().B(96).U(chan).A); Send(new W().B(97).U(chan).A); }
+                    break; }
                 case 94: r.U(); var typed = r.T(); lock (Typed) Typed.Append(typed); foreach (char c in typed) { if (c != '\r') { _line += c; Data(c.ToString()); continue; } var line = _line; _line = "";
                         if (line == "exit") { Data("\r\nlogout\r\n"); Send(new W().B(96).U(_peer).A); Send(new W().B(97).U(_peer).A); } else Data($"\r\n\x1b[1mreply:{line}\x1b[0m\r\nt@mini:~$ "); } break;
             }

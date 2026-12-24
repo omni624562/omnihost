@@ -19,6 +19,14 @@
   #search button:hover { background: #3a3a3a; }
   #count { min-width: 54px; text-align: center; color: #9a9a9a; }
   body.searching #toast { top: 52px; }
+  /* 底部的主機狀態列（CPU、記憶體、磁碟）；主程式送來資料才顯示，終端機往上讓出位置 */
+  #status { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; box-sizing: border-box; display: none; align-items: center; gap: 16px; padding: 0 12px; background: #ffffff0f; border-top: 1px solid #ffffff1a; color: #b9b9b9; font: 12px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; white-space: nowrap; overflow: hidden; user-select: none; z-index: 5; }
+  #status .right { margin-left: auto; }
+  #status .ok { color: #3fb950; }
+  #status .warn { color: #e5b92e; }
+  #status .bad { color: #f85149; }
+  body.status #status { display: flex; }
+  body.status #term { bottom: 24px; }
   #toast { position: absolute; top: 12px; right: 16px; display: none; max-width: 60%; padding: 8px 12px; border-radius: 6px; background: #2b2b2b; border: 1px solid #3d3d3d; color: #e8e8e8; font: 13px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; white-space: pre-line; z-index: 11; }
 </style>
 </head>
@@ -26,6 +34,7 @@
 <div id="term"></div>
 <div id="drop">放開以上傳到目前的資料夾</div>
 <div id="toast"></div>
+<div id="status"></div>
 <div id="search"><input id="q" placeholder="搜尋" spellcheck="false"><span id="count"></span><button id="up" title="往上找（Enter）">&#8593;</button><button id="down" title="往下找（Shift+Enter）">&#8595;</button><button id="close" title="關閉（Esc）">&#10005;</button></div>
 <script src="xterm.js"></script>
 <script src="addon-fit.js"></script>
@@ -89,10 +98,27 @@
   // 右鍵：有選取就複製，沒有就貼上（同 Windows Terminal）
   document.addEventListener('contextmenu', e => {
     e.preventDefault();
+    if (statusEl.contains(e.target)) return; // 狀態列上按右鍵不貼上
     const s = term.getSelection();
     if (s) { post({ type: 'copy', data: s }); term.clearSelection(); }
     else post({ type: 'paste' });
   });
+
+  // 主機狀態列：items = [{ label, value, level, right }]，沒有資料就收起來
+  const statusEl = document.getElementById('status');
+  function showStatus(items) {
+    const on = !!(items && items.length);
+    statusEl.replaceChildren(...(items || []).map(i => {
+      const item = document.createElement('span'), value = document.createElement('span');
+      if (i.right) item.className = 'right';
+      if (i.label) item.append(i.label + ' ');
+      value.className = i.level || '';
+      value.textContent = i.value;
+      item.append(value);
+      return item;
+    }));
+    if (on !== document.body.classList.contains('status')) { document.body.classList.toggle('status', on); fit.fit(); }
+  }
 
   // 把檔案拖進終端機：上傳到 shell 目前的資料夾（檔案路徑要交給主程式，網頁本身讀不到）
   const drop = document.getElementById('drop'), toast = document.getElementById('toast');
@@ -224,6 +250,7 @@
     else if (m.type === 'focus') term.focus();
     else if (m.type === 'toast') showToast(m.text, m.sticky);
     else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme);
+    else if (m.type === 'status') showStatus(m.items);
   });
 
   post({ type: 'ready', cols: term.cols, rows: term.rows });

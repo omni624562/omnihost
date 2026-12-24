@@ -1,14 +1,14 @@
 ﻿# OmniHost 自動測試：一次建置、跑完全部檢查、列出結果。
 #
 #   pwsh tests\run.ps1                    全部（繁體中文與英文介面各跑一次）
-#   pwsh tests\run.ps1 -Only unit,import  只跑指定的組別（unit、import、paste、titlebar）
+#   pwsh tests\run.ps1 -Only unit,import  只跑指定的組別（unit、import、paste、status、titlebar）
 #   pwsh tests\run.ps1 -Lang zh-TW        只跑一種語言
 #
 # 建置結果、測試用的設定、記錄與截圖都放在暫存資料夾的 OmniHostTests 底下，
 # 不會動到專案的 bin\、平常使用的設定（%APPDATA%\OmniHost）與已存的密碼；OmniHost 開著也可以跑。
 # 測試時會短暫出現幾個 OmniHost 視窗，不會搶走鍵盤焦點，跑完自己關閉。
 param(
-    [string[]]$Only = @('unit', 'import', 'paste', 'titlebar'),
+    [string[]]$Only = @('unit', 'import', 'paste', 'status', 'titlebar'),
     [string[]]$Lang = @('zh-TW', 'en'),
     [string]$Root = (Join-Path ([IO.Path]::GetTempPath()) 'OmniHostTests')
 )
@@ -18,8 +18,8 @@ $build = Join-Path $Root 'build'
 $run = Join-Path $Root ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 
 Write-Host '建置中…'
-$log = dotnet build (Join-Path $PSScriptRoot 'OmniHost.Tests.csproj') -c Debug --artifacts-path $build -nologo -v q 2>&1
-if ($LASTEXITCODE -ne 0) { $log | Select-String ' error |錯誤' | Select-Object -First 20 | Out-Host; Write-Host '建置失敗' -ForegroundColor Red; exit 1 }
+$log = dotnet build (Join-Path $PSScriptRoot 'OmniHost.Tests.csproj') -c Debug --artifacts-path $build -nologo -v q -tl:off 2>&1
+if ($LASTEXITCODE -ne 0) { $log | Select-String ' error ' | ForEach-Object { "$_" } | Sort-Object -Unique | Select-Object -First 20 | Out-Host; Write-Host '建置失敗' -ForegroundColor Red; exit 1 }
 $exe = Join-Path $build 'bin\OmniHost.Tests\debug\OmniHost.Tests.exe'
 
 # 每一組、每種語言各用一個程式與一個全新的設定資料夾，同時執行

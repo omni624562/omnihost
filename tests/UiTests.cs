@@ -102,9 +102,10 @@ static class UiTests
         Reset();
     }
 
-    // ── SSH 終端機貼上 ───────────────────────────────────
+    // ── SSH 終端機 ───────────────────────────────────────
 
-    public static async Task Paste(MainWindow w)
+    /// <summary>連到本機的測試 SSH 伺服器，回傳終端機分頁（連不上回傳 null）。</summary>
+    static async Task<object?> ConnectSsh(MainWindow w)
     {
         T.Section("SSH 連線（本機的測試伺服器）");
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
@@ -118,12 +119,87 @@ static class UiTests
         }, 40);
         T.Eq((await bot.Done(1)).Count, 1, "第一次連線有詢問是否信任主機金鑰");
         T.Ok(connected, "連上了");
-        if (!connected || view == null) return;
+        if (!connected) return null;
         await Task.Delay(500);
+        return view;
+    }
+
+    /// <summary>終端機底部的主機狀態列。</summary>
+    public static async Task Status(MainWindow w)
+    {
+        // 測試伺服器假裝是 Linux：每查一次，CPU 累計值往前走（其中 25% 是忙碌）
+        int n = 0;
+        MiniSsh.Exec = _ =>
+        {
+            int k = Interlocked.Increment(ref n);
+            return "0.18 0.20 0.22 1/123 4567\n1040000.55 900000.00\nMemTotal:        3884000 kB\nMemAvailable:    2625000 kB\n" +
+                   $"cpu  {1000 + k * 25} 0 0 {5000 + k * 75} 0 0 0 0 0 0\n" +
+                   "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 30000000 24300000 5700000 81% /\n";
+        };
+        typeof(SshView).GetField("HostStatusInterval", T.F)!.SetValue(null, TimeSpan.FromMilliseconds(300));
+        var item = (System.Windows.Controls.MenuItem)T.Fld(w, "ShowHostStatus")!;
+        T.Ok(item.IsChecked && SshView.HostStatusEnabled, "設定選單有開關，預設開啟");
+
+        object? view = await ConnectSsh(w);
+        if (view == null) return;
+        dynamic web = T.Fld(view, "Web")!;
+        // 頁面的狀態：是否顯示｜狀態列文字｜各數值的顏色｜終端機離底部多遠
+        async Task<string> Page() => System.Text.Json.JsonSerializer.Deserialize<string>((string)await web.CoreWebView2.ExecuteScriptAsync(
+            "document.body.classList.contains('status') + '|' + [...document.querySelectorAll('#status > span')].map(s => s.textContent).join(' ; ') + '|' + " +
+            "[...document.querySelectorAll('#status > span > span')].map(s => s.className).join(',') + '|' + getComputedStyle(document.getElementById('term')).bottom"))!;
+        async Task<bool> Shown(bool want)
+        {
+            for (int i = 0; i < 60; i++) { if ((await Page()).StartsWith(want ? "true|" : "false|")) return true; await Task.Delay(100); }
+            return false;
+        }
+
+        T.Section("狀態列");
+        T.Ok(await Shown(true), "連上後底部出現狀態列");
+        string page = await Page();
+        T.Log("  頁面：" + page);
+        T.Has(page, "CPU 25%", "CPU 用量");
+        T.Has(page, T.Tr("記憶體") + " 1.2 / 3.7 GB", "記憶體");
+        T.Has(page, T.Tr("磁碟") + " / 81%", "磁碟");
+        T.Has(page, T.Tr("負載") + " 0.18", "負載");
+        T.Has(page, "|ok,ok,warn,,|", "顏色：正常綠色、磁碟 81% 黃色");
+        T.Has(page, "|24px", "終端機往上讓出位置");
+        T.Eq(MiniSsh.TypedText, "", "查詢不經過終端機（沒有打字進去）");
+        T.Shot(w, "status");
+
+        T.Section("開關");
+        item.IsChecked = false;
+        item.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent, item));
+        T.Ok(await Shown(false), "關掉後狀態列收起");
+        T.Has(await Page(), "|0px", "終端機回到整個高度");
+        await Task.Delay(700);
+        int count = MiniSsh.ExecCount;
+        await Task.Delay(1200);
+        T.Eq(MiniSsh.ExecCount, count, "關掉後不再向主機查詢");
+        T.Eq(File.ReadAllLines(Path.Combine(T.Data, "settings.txt")).ElementAtOrDefault(13), "0", "開關有存進設定檔");
+        item.IsChecked = true;
+        item.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent, item));
+        T.Ok(await Shown(true), "再打開又出現");
+
+        T.Section("不是 Linux 的主機");
+        MiniSsh.Exec = _ => "'cat' is not recognized as an internal or external command\n";
+        T.Ok(await Shown(false), "看不懂回應就收起狀態列");
+        await Task.Delay(700);
+        count = MiniSsh.ExecCount;
+        await Task.Delay(1200);
+        T.Eq(MiniSsh.ExecCount, count, "之後不再查詢");
+        T.Eq(T.Prop(view, "State")!.ToString(), "Connected", "連線不受影響");
+    }
+
+    // ── SSH 終端機貼上 ───────────────────────────────────
+
+    public static async Task Paste(MainWindow w)
+    {
+        object? view = await ConnectSsh(w);
+        if (view == null) return;
         T.Shot(w, "ssh");
 
         T.Section("貼上一行");
-        bot = new DialogBot(w, "paste-one");
+        var bot = new DialogBot(w, "paste-one");
         T.Inv(view, "PasteText", "echo one");
         await T.Until(() => MiniSsh.TypedText.EndsWith("echo one"), 5);
         T.Eq((await bot.Done(1)).Count, 0, "不用確認");

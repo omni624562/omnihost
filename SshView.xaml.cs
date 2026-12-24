@@ -100,6 +100,7 @@ public partial class SshView : UserControl, ISessionView
             LoggedIn?.Invoke();
             if (Profile.AutoLog) Toast(LogPath != null ? L.T("開始記錄終端機輸出：") + LogPath : L.T("無法建立記錄檔（文件資料夾無法寫入）"));
             StartForwards(ssh);
+            _ = HostStatusLoopAsync(ssh);
             if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r"); // 登入後自動執行
             UpdateDetail();
             FocusScreen();
@@ -228,6 +229,62 @@ public partial class SshView : UserControl, ISessionView
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
+
+    /// <summary>是否在終端機底部顯示主機狀態（設定選單的開關，所有 SSH 分頁共用）。</summary>
+    public static bool HostStatusEnabled { get; set; } = true;
+    /// <summary>多久查一次主機狀態。</summary>
+    internal static TimeSpan HostStatusInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// 連線期間定時查主機狀態（見 HostStatus），送給頁面顯示在底部。
+    /// 分頁沒顯示或開關關掉時不查；主機不是 Linux、或連續兩次查不到，就不再查也不顯示。
+    /// </summary>
+    async Task HostStatusLoopAsync(SshClient ssh)
+    {
+        HostStatus? previous = null;
+        bool shown = false;
+        int failures = 0;
+        while (!_closing && _ssh == ssh && ssh.IsConnected)
+        {
+            if (!HostStatusEnabled || !IsVisible)
+            {
+                if (shown && !HostStatusEnabled) { PostStatus(null); shown = false; previous = null; }
+                await Task.Delay(500);
+                continue;
+            }
+            HostStatus? now;
+            try
+            {
+                now = HostStatus.Parse(await Task.Run(() =>
+                {
+                    using var command = ssh.CreateCommand(HostStatus.Command);
+                    command.CommandTimeout = TimeSpan.FromSeconds(8);
+                    return command.Execute();
+                }));
+                if (now == null) break; // 不是 Linux
+                failures = 0;
+            }
+            catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException)
+            {
+                if (++failures >= 2) break;
+                await Task.Delay(HostStatusInterval);
+                continue;
+            }
+            if (_closing) return;
+            if (previous != null) { PostStatus(now.Items(previous)); shown = true; }
+            // 第一次只隔一秒就再查，CPU 用量要兩次取樣才算得出來
+            await Task.Delay(previous == null && HostStatusInterval > TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : HostStatusInterval);
+            previous = now;
+        }
+        if (shown && !_closing) PostStatus(null);
+    }
+
+    void PostStatus(List<HostStatus.Item>? items) =>
+        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new
+        {
+            type = "status",
+            items = items?.Select(i => new { label = i.Label, value = i.Value, level = i.Level, right = i.Right }),
+        }));
 
     readonly List<string> _forwards = []; // 已開始的 Port 轉送（顯示用）
 

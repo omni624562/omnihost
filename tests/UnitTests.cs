@@ -17,6 +17,7 @@ static class UnitTests
         PowerShellStrings();
         FileNames();
         Forwards();
+        HostStatusParsing();
         LanguageFile();
     }
 
@@ -138,6 +139,31 @@ static class UnitTests
         T.Ok(ServerProfile.ParseForwards("8080:80") is [(8080, "localhost", 80)], "省略主機 = localhost");
         T.Ok(ServerProfile.ParseForwards("") is { Count: 0 }, "空白 = 沒有");
         T.Ok(ServerProfile.ParseForwards("0:a:1") == null && ServerProfile.ParseForwards("x") == null && ServerProfile.ParseForwards("1:a:70000") == null, "格式錯誤會被拒絕");
+    }
+
+    static void HostStatusParsing()
+    {
+        T.Section("主機狀態（解析 Linux 的輸出）");
+        const string head = "0.18 0.20 0.22 1/123 4567\n1040000.55 900000.00\nMemTotal:        3884000 kB\nMemAvailable:    2625000 kB\n";
+        const string disk = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 30000000 24300000 5700000 81% /\n";
+        object? Parse(string s) => T.Static("HostStatus", "Parse", s);
+        string Show(object now, object before) =>
+            string.Join(" | ", ((System.Collections.IEnumerable)T.Inv(now, "Items", before)!).Cast<object>().Select(i => $"{T.Prop(i, "Label")} {T.Prop(i, "Value")} {T.Prop(i, "Level")}".Trim()));
+        object a = Parse(head + "cpu  1000 0 0 5000 0 0 0 0 0 0\n" + disk)!, b = Parse(head + "cpu  1025 0 0 5075 0 0 0 0 0 0\n" + disk)!;
+        string text = Show(b, a);
+        T.Has(text, "CPU 25% ok", "CPU 用量是兩次取樣之間的比例");
+        T.Has(text, "1.2 / 3.7 GB ok", "記憶體：已用／全部");
+        T.Has(text, "/ 81% warn", "磁碟用量，75% 以上標成黃色");
+        T.Has(text, "0.18", "負載");
+        T.Has(text, "12", "開機天數");
+        string busy = Show(Parse(head + "cpu  1095 0 0 5005 0 0 0 0 0 0\n" + disk.Replace("81%", "93%"))!, a);
+        T.Ok(busy.Contains("CPU 95% bad") && busy.Contains("93% bad"), "90% 以上標成紅色");
+        string small = Show(Parse("MemTotal: 925000 kB\nMemAvailable: 600000 kB\ncpu 1 0 0 9 0\n")!, Parse("cpu 0 0 0 0 0\n")!);
+        T.Has(small, "317 / 903 MB", "記憶體不到 1 GB 時用 MB");
+        T.Ok(!small.Contains("81%") && !small.Contains(T.Tr("負載")), "讀不到的項目不顯示");
+        T.Ok(Parse("") == null && Parse("'cat' is not recognized as an internal or external command\n") == null && Parse("Microsoft Windows [Version 10.0]\n") == null,
+             "不是 Linux 的主機不顯示");
+        T.Lacks((string)T.Type("HostStatus").GetField("Command")!.GetRawConstantValue()!, "$", "查詢指令是固定的，不含變數");
     }
 
     // ── 語言檔 ───────────────────────────────────────────
