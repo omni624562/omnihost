@@ -1840,18 +1840,20 @@ public partial class MainWindow : Window
         ServerStore.Save(_servers);
         RefreshServers();
         _ = CheckOnlineAsync();
+        if (dlg.ConnectAfter) ConnectServer(dlg.Profile);
     }
 
     /// <summary>把快速連線面板「直接連線」開的那台存進伺服器清單（開編輯視窗讓使用者取名字、調設定）。</summary>
     void SaveTemporary(ServerProfile p)
     {
         var dlg = new ServerDialog(p, _tunnels, Groups(_servers).Select(g => g.Key)) { Owner = this, Title = L.T("儲存到伺服器清單") };
-        dlg.DeleteButton.Visibility = Visibility.Collapsed; // 還沒加入清單，不需要刪除
+        dlg.DeleteButton.Visibility = dlg.SaveConnectButton.Visibility = Visibility.Collapsed; // 還沒加入清單不需要刪除；已經連著也不必再連
         if (dlg.ShowDialog() != true) return;
         p.Temporary = false;
         _servers.Add(p);
         ServerStore.Save(_servers);
         RefreshServers();
+        _ = CheckOnlineAsync();
         foreach (var t in _tabs.Where(t => t.View?.Profile == p))
         {
             t.Title.Text = TabTitle(p, t.View is SftpView, t.Number);
@@ -1877,6 +1879,18 @@ public partial class MainWindow : Window
         foreach (var ssh in _tabs.Select(t => t.View).OfType<SshView>().Where(v => v.Profile == p)) ssh.ApplyAppearance(); // 配色可能改了
         foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Window?.Refresh(t.Title.Text, StateBrush(t.View!));
         if (_tabs.Any(t => t.View is SshView v && v.Profile == p)) SelectTab(_active);
+        if (dlg.ConnectAfter && !dlg.Deleted) ConnectServer(p);
+    }
+
+    /// <summary>磚的選單「刪除…」：和編輯視窗裡的刪除相同（先確認，已儲存的密碼一併刪除）。開著的分頁不受影響。</summary>
+    void ServerDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not ServerProfile p) return;
+        if (ConfirmDialog.Ask(this, L.T("刪除伺服器"), L.F($"要刪除「{p.DisplayName}」嗎？已儲存的密碼也會一併刪除。"), L.T("刪除")) != MessageBoxResult.Yes) return;
+        CredentialStore.Delete(p.KeyHost, p.Port);
+        _servers.Remove(p);
+        ServerStore.Save(_servers);
+        RefreshServers();
     }
 
     /// <summary>
@@ -1898,6 +1912,7 @@ public partial class MainWindow : Window
         ServerStore.Save(_servers);
         RefreshServers();
         _ = CheckOnlineAsync();
+        if (dlg.ConnectAfter) ConnectServer(copy);
     }
 
     /// <summary>分頁的類型圖示與顏色：與首頁磚相同；SFTP 檔案分頁用資料夾圖示。</summary>

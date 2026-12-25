@@ -15,6 +15,7 @@
                 <Button x:Name="DeleteButton" Content="{local:T '刪除'}" DockPanel.Dock="Left" MinWidth="72" Visibility="Collapsed" Click="Delete_Click"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="{local:T '取消'}" MinWidth="72" IsCancel="True"/>
+                    <Button x:Name="SaveConnectButton" Content="{local:T '儲存並連線'}" MinWidth="72" Margin="8,0,0,0" Click="SaveConnect_Click"/>
                     <Button Content="{local:T '儲存'}" MinWidth="72" Margin="8,0,0,0" IsDefault="True"
                             Style="{DynamicResource AccentButtonStyle}" Click="Save_Click"/>
                 </StackPanel>

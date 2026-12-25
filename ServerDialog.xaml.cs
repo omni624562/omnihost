@@ -7,6 +7,8 @@ public partial class ServerDialog : Window
 {
     public ServerProfile Profile { get; }
     public bool Deleted { get; private set; }
+    /// <summary>按的是「儲存並連線」：關掉視窗後接著連線。</summary>
+    public bool ConnectAfter { get; private set; }
 
     public sealed record TunnelChoice(Guid? Id, string Label); // 需為 public，WPF 繫結才讀得到 Label
     public sealed record ColorChoice(string Key, string Name, System.Windows.Media.Brush Brush, double Stroke);
@@ -176,6 +178,12 @@ public partial class ServerDialog : Window
             InitialDirectory = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"),
         };
         if (dlg.ShowDialog(this) == true) SshKeyBox.Text = dlg.FileName;
+    }
+
+    void SaveConnect_Click(object sender, RoutedEventArgs e)
+    {
+        Save_Click(sender, e);
+        ConnectAfter = DialogResult == true;
     }
 
     void Delete_Click(object sender, RoutedEventArgs e)
