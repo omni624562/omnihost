@@ -1,0 +1,43 @@
+# 每次推送到 main 或開 PR 時：建置程式，並跑不需要開視窗的單元測試。
+# 需要開視窗的測試（import、paste、status、about、titlebar、ux、more）仍在本機用 tests\run.ps1 跑。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: 建置（Release）
+        run: dotnet build OmniHost.csproj -c Release -nologo -tl:off -warnaserror
+
+      - name: 單元測試（繁體中文與英文）
+        shell: pwsh
+        run: ./tests/run.ps1 -Only unit
+
+      - name: 上傳測試記錄
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: ~/AppData/Local/Temp/OmniHostTests/run-*/**
+          if-no-files-found: ignore
+          retention-days: 7
