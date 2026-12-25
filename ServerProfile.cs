@@ -108,14 +108,14 @@ public sealed class ServerProfile : CardItem
     public string Note { get; set; } = "";
     [JsonIgnore] public bool HasNote => Note.Length > 0;
 
-    /// <summary>可選的顏色標籤：鍵、名稱與顏色。</summary>
+    /// <summary>可選的顏色標籤：鍵、名稱與顏色。紅、綠刻意不用連線狀態的那兩個顏色（StateError、StateOk），標籤才不會被看成狀態。</summary>
     public static readonly (string Key, string Name, System.Windows.Media.Color Color)[] ColorTags =
     [
         ("", L.T("無"), System.Windows.Media.Colors.Transparent),
-        ("red", L.T("紅"), System.Windows.Media.Color.FromRgb(0xE2, 0x4B, 0x4A)),
+        ("red", L.T("紅"), System.Windows.Media.Color.FromRgb(0xD1, 0x2F, 0x64)),
         ("orange", L.T("橙"), System.Windows.Media.Color.FromRgb(0xE8, 0x83, 0x3A)),
         ("yellow", L.T("黃"), System.Windows.Media.Color.FromRgb(0xE5, 0xB9, 0x2E)),
-        ("green", L.T("綠"), System.Windows.Media.Color.FromRgb(0x3F, 0xA3, 0x4D)),
+        ("green", L.T("綠"), System.Windows.Media.Color.FromRgb(0x78, 0xB4, 0x1E)),
         ("blue", L.T("藍"), System.Windows.Media.Color.FromRgb(0x37, 0x8A, 0xDD)),
         ("purple", L.T("紫"), System.Windows.Media.Color.FromRgb(0x7F, 0x77, 0xDD)),
     ];

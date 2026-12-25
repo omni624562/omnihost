@@ -490,7 +490,7 @@
                                        Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                             <TextBlock x:Name="SearchHint" Text="{local:T '搜尋名稱、位址、群組、備註'}" Margin="31,0,0,0" VerticalAlignment="Center"
-                                       IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                                       IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         </Grid>
                     </Grid>
                     <TextBlock x:Name="NoMatch" Text="{local:T '找不到符合的伺服器'}" Margin="0,4,0,14" Visibility="Collapsed"
@@ -607,7 +607,7 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
                         <TextBlock Text="{local:T '↑↓ 選擇　Enter 連線　Esc 關閉'}" FontSize="12" Margin="8,6,0,0"
-                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
                 </Border>
             </Popup>
