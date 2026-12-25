@@ -13,6 +13,8 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="420" Focusable="False">
             <StackPanel>
                 <TextBlock x:Name="Message" TextWrapping="Wrap"/>
+                <!-- 可以勾選的項目（例如同步輸入要送到哪些分頁） -->
+                <StackPanel x:Name="Choices" Margin="0,10,0,0" Visibility="Collapsed"/>
                 <!-- 指紋等要逐字核對的內容：等寬字型、不在字中間換行 -->
                 <TextBlock x:Name="Mono" FontFamily="Cascadia Mono, Consolas, Microsoft JhengHei UI" FontSize="13"
                            TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>

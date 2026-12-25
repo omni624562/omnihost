@@ -598,6 +598,8 @@ public partial class MainWindow : Window
             if (tab.View is not { } view) return;
             Item("\uE72C", L.T("重新連線"), () => { if (ConfirmClose([tab])) ReconnectTab(tab); });
             if (view.Profile.IsSsh)
+                Item(view is SftpView ? "\uE756" : "\uE8B7", view is SftpView ? L.T("開啟這台的終端機") : L.T("開啟這台的檔案（SFTP）"), () => OpenCounterpart(tab));
+            if (view.Profile.IsSsh)
                 Item("\uE710", L.T("再開一個分頁"), () => _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1));
             Item("\uE8A7", L.T("移到獨立視窗"), () => DetachTab(tab));
             if (view.Profile.Temporary) Item("\uE74E", L.T("儲存到伺服器清單…"), () => SaveTemporary(view.Profile));
@@ -733,6 +735,13 @@ public partial class MainWindow : Window
         CadButton.Visibility = ScreenshotButton.Visibility;
         SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
         BroadcastButton.Visibility = SnippetButton.Visibility;
+        // SSH 終端機顯示「檔案」、檔案分頁顯示「終端機」
+        bool files = v is SftpView;
+        PairButton.Visibility = v is SshView or SftpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        PairButton.Content = files ? "\uE756" : "\uE8B7";
+        string pairTip = files ? L.T("開啟這台的終端機") : L.T("開啟這台的檔案（SFTP）");
+        PairButton.ToolTip = pairTip;
+        AutomationProperties.SetName(PairButton, pairTip);
         LogButton.Visibility = v is SshView { State: SessionState.Connected } or SshView { LogPath: not null } ? Visibility.Visible : Visibility.Collapsed;
         UpdateLogButton();
         FullscreenButton.Visibility = v is VncView or RdpView or SshView ? Visibility.Visible : Visibility.Collapsed;
@@ -758,6 +767,20 @@ public partial class MainWindow : Window
     }
 
     void DisconnectButton_Click(object sender, RoutedEventArgs e) => UserCloseTab(_active);
+
+    void PairButton_Click(object sender, RoutedEventArgs e) => OpenCounterpart(_active);
+
+    /// <summary>
+    /// SSH 終端機 ↔ 檔案（SFTP）：開同一台的另一種分頁，放在這個分頁旁邊，沿用這個分頁的密碼（不必再輸入）；
+    /// 那種分頁已經開著就切過去。
+    /// </summary>
+    void OpenCounterpart(Tab tab)
+    {
+        if (tab.View is not { Profile.IsSsh: true } view) return;
+        bool files = view is not SftpView;
+        if (_tabs.FirstOrDefault(t => t.View?.Profile == view.Profile && (t.View is SftpView) == files && t.View.State != SessionState.Ended) is { } open) SelectTab(open);
+        else _ = ConnectToAsync(view.Profile, files, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1);
+    }
 
     void CadButton_Click(object sender, RoutedEventArgs e) => SendCtrlAltDel();
 
@@ -933,27 +956,32 @@ public partial class MainWindow : Window
     // ── 同步輸入（同時對多台 SSH 下指令）──────────────────
 
     bool _broadcast;
+    /// <summary>同步輸入只限這幾台伺服器的分頁（打開時有取消勾選的）；null = 全部，之後新開的也加入。記伺服器而不是分頁，重新連線後還是算在內。</summary>
+    HashSet<ServerProfile>? _broadcastOnly;
 
-    /// <summary>同步輸入打開時，從 source 打的字要轉送到的其他已連線 SSH 終端機分頁。</summary>
+    bool InBroadcast(SshView v) => _broadcastOnly == null || _broadcastOnly.Contains(v.Profile);
+
+    /// <summary>同步輸入打開時，從 source 打的字要轉送到的其他已連線 SSH 終端機分頁（source 自己不在同步的範圍裡就不轉送）。</summary>
     IEnumerable<SshView> BroadcastTargets(SshView source) =>
-        !_broadcast || _active.View != source ? []
-            : Views.OfType<SshView>().Where(v => v != source && v.State == SessionState.Connected);
+        !_broadcast || _active.View != source || !InBroadcast(source) ? []
+            : Views.OfType<SshView>().Where(v => v != source && v.State == SessionState.Connected && InBroadcast(v));
 
     void BroadcastButton_Click(object sender, RoutedEventArgs e)
     {
         // 打開前先列出會收到的分頁：一按就會把打的字送到每一台
         if (!_broadcast)
         {
-            var names = _tabs.Where(t => t.View is SshView { State: SessionState.Connected }).Select(t => "・" + t.Title.Text).ToList();
+            var tabs = _tabs.Where(t => t.View is SshView { State: SessionState.Connected }).ToList();
+            var choices = tabs.Select(t => new ConfirmDialog.Choice(t.Title.Text)).ToList();
             if (ConfirmDialog.Ask(this, L.T("同步輸入"),
-                    L.F($"打開後，你在任何一個 SSH 分頁打的字、貼上的內容和指令片段，都會同時送到全部 {names.Count} 個已連線的 SSH 分頁：") +
-                    "\n\n" + string.Join("\n", names.Take(10)) + (names.Count > 10 ? "\n…" : "") + "\n\n" +
-                    L.T("之後新開的 SSH 分頁也會加入。再按一次這顆按鈕就會關閉。"),
-                    L.T("開始同步輸入")) != MessageBoxResult.Yes)
+                    L.T("打開後，你在下面勾選的任何一個 SSH 分頁打的字、貼上的內容和指令片段，都會同時送到其他勾選的分頁："),
+                    L.T("開始同步輸入"), choices: choices, minChoices: 1,
+                    after: L.T("全部勾選時，之後新開的 SSH 分頁也會加入。再按一次這顆按鈕就會關閉。")) != MessageBoxResult.Yes)
             {
                 _active.View?.FocusScreen();
                 return;
             }
+            _broadcastOnly = choices.All(c => c.On) ? null : [.. tabs.Where((_, i) => choices[i].On).Select(t => t.View!.Profile)];
         }
         _broadcast = !_broadcast;
         ShowBroadcastState();
@@ -969,8 +997,10 @@ public partial class MainWindow : Window
         string tip = _broadcast ? L.T("同步輸入到所有 SSH 分頁（目前開啟）") : L.T("同步輸入到所有 SSH 分頁（目前關閉）");
         BroadcastButton.ToolTip = tip;
         AutomationProperties.SetName(BroadcastButton, tip);
+        int count = terminals.Count(InBroadcast);
         foreach (var v in terminals)
-            v.ShowBroadcast(_broadcast ? L.F($"同步輸入中：打的字會送到全部 {terminals.Count} 個 SSH 分頁") : null);
+            v.ShowBroadcast(!_broadcast || !InBroadcast(v) ? null
+                : _broadcastOnly == null ? L.F($"同步輸入中：打的字會送到全部 {count} 個 SSH 分頁") : L.F($"同步輸入中：打的字會送到選取的 {count} 個 SSH 分頁"));
     }
 
     // ── 剪貼簿 ───────────────────────────────────────────
