@@ -24,25 +24,63 @@ static class UnitTests
         T.Ok(V("v1.1.0-beta.1") == null && V("1.2") == null && V("") == null && V("latest") == null, "預覽版字尾、缺一段或不是版本號的不算");
 
         const string hash = "9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08"; // "test" 的 SHA-256
-        string Json(string tag = "v9.0.0", string url = "https://github.com/omni624562/omnihost/releases/download/v9.0.0/OmniHost.exe",
-                    string digest = "sha256:" + hash, string name = "OmniHost.exe", string flags = "", long size = 4) =>
-            $$"""{"tag_name":"{{tag}}","published_at":"2027-01-02T03:04:05Z"{{flags}},"assets":[{"name":"other.zip","browser_download_url":"https://x","size":1},{"name":"{{name}}","browser_download_url":"{{url}}","digest":{{(digest == "" ? "null" : "\"" + digest.ToLowerInvariant().Replace("sha256:", "sha256:") + "\"")}},"size":{{size}}}]}""";
+        const string dl = "https://github.com/omni624562/omnihost/releases/download/";
+        string Asset(string name, string url, string extra = "") => $$"""{"name":"{{name}}","browser_download_url":"{{url}}"{{extra}}}""";
+        string Json(string tag = "v9.0.0", string? exeUrl = null, string digest = "sha256:" + hash, string flags = "", bool signed = true, string exeName = "OmniHost.exe") =>
+            $$"""{"tag_name":"{{tag}}","published_at":"2027-01-02T03:04:05Z"{{flags}},"assets":[{{Asset("other.zip", "https://x")}},{{Asset(exeName, exeUrl ?? dl + tag + "/OmniHost.exe", $",\"digest\":\"{digest.ToLowerInvariant()}\",\"size\":4")}}{{(signed ? "," + Asset("update.json", dl + tag + "/update.json") + "," + Asset("update.json.sig", dl + tag + "/update.json.sig") : "")}}]}""";
         object? Parse(string json) => T.Static("Updater", "Parse", json);
-        var ok = Parse(Json());
-        T.Ok(ok != null && (Version)T.Prop(ok, "Version")! == new Version(9, 0, 0) && (string)T.Prop(ok, "Sha256")! == hash && (long)T.Prop(ok, "Size")! == 4,
-             "正常的回應：讀出版本、檢查碼、大小");
-        T.Ok(ok != null && (bool)T.Static("Updater", "IsNewer", ok)!, "版本比目前的新");
-        T.Ok(!(bool)T.Static("Updater", "IsNewer", Parse(Json(tag: "v0.0.1"))!)!, "比目前舊的版本不算新版（不會降版）");
-        T.Ok(Parse(Json(url: "https://evil.example/omni624562/omnihost/releases/download/v9.0.0/OmniHost.exe")) == null &&
-             Parse(Json(url: "https://github.com/someone/else/releases/download/v9.0.0/OmniHost.exe")) == null, "下載位址不在這個專案的 release 底下：不用");
-        T.Ok(Parse(Json(digest: "")) == null && Parse(Json(digest: "sha256:1234")) == null && Parse(Json(digest: "md5:" + hash)) == null, "沒有 SHA-256 或格式不對：不用");
+        var listing = Parse(Json())!;
+        T.Ok((Version)T.Prop(listing, "Version")! == new Version(9, 0, 0) && (string)T.Prop(listing, "GitHubSha256")! == hash &&
+             ((string)T.Prop(listing, "ManifestUrl")!).EndsWith("/v9.0.0/update.json") && ((string)T.Prop(listing, "SignatureUrl")!).EndsWith("/v9.0.0/update.json.sig"),
+             "GitHub 的回應：讀出版本、執行檔、更新資訊與簽章的位置");
+        T.Ok(Parse(Json(exeUrl: "https://evil.example/omni624562/omnihost/releases/download/v9.0.0/OmniHost.exe")) == null &&
+             Parse(Json(exeUrl: "https://github.com/someone/else/releases/download/v9.0.0/OmniHost.exe")) == null &&
+             Parse(Json(exeUrl: dl + "v8.0.0/OmniHost.exe")) == null, "下載位址不在這個專案、這一版的 release 底下：不用");
         T.Ok(Parse(Json(flags: ",\"prerelease\":true")) == null && Parse(Json(flags: ",\"draft\":true")) == null, "預覽版與草稿：不用");
-        T.Ok(Parse(Json(name: "Other.exe")) == null && Parse(Json(size: 0)) == null && Parse(Json(size: 999999999999)) == null && Parse("[]") == null && Parse("not json") == null,
-             "沒有 OmniHost.exe、大小異常或不是預期的格式：不用");
+        T.Ok(Parse(Json(exeName: "Other.exe")) == null && Parse("[]") == null && Parse("not json") == null, "沒有 OmniHost.exe 或不是預期的格式：不用");
+        T.Eq((string)T.Prop(Parse(Json(signed: false))!, "ManifestUrl")!, "", "沒有附更新資訊的版本：看得出來（不會自動更新）");
+
+        // 簽章：用測試自己產生的金鑰簽，換上對應的公鑰驗證
+        var updater = typeof(MainWindow).Assembly.GetType("OmniHost.Updater")!;
+        var publicKey = updater.GetField("PublicKey", T.F | System.Reflection.BindingFlags.Static)!;
+        string realKey = (string)publicKey.GetValue(null)!;
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        using var other = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        publicKey.SetValue(null, Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()));
+        byte[] Manifest(string version = "9.0.0", string sha = hash, long size = 4) =>
+            System.Text.Encoding.UTF8.GetBytes($$"""{"version":"{{version}}","size":{{size}},"sha256":"{{sha}}","notes":"**新功能：** 測試\n- 第一項\n- `第二項`"}""");
+        byte[] Sign(System.Security.Cryptography.ECDsa k, byte[] data) => System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(
+            k.SignData(data, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence)) + "\n");
+        string Signed(object l, byte[] manifest, byte[] signature, out object? release)
+        {
+            release = null;
+            try { release = T.Static("Updater", "Signed", l, manifest, signature); return "ok"; }
+            catch (Exception e) { return (e.InnerException ?? e).GetType().Name; }
+        }
+        byte[] good = Manifest();
+        T.Eq(Signed(listing, good, Sign(key, good), out var ok), "ok", "簽章正確：接受");
+        T.Ok(ok != null && (string)T.Prop(ok, "Sha256")! == hash && (long)T.Prop(ok, "Size")! == 4 && ((string)T.Prop(ok, "Notes")!).Contains("第一項") && (bool)T.Static("Updater", "IsNewer", ok)!,
+             "讀出檢查碼、大小、這一版的說明，而且比目前的新");
+        byte[] changed = Manifest(sha: new string('A', 64));
+        T.Eq(Signed(listing, changed, Sign(key, good), out _), "InvalidDataException", "內容被改過（檢查碼換掉）而簽章是舊的：拒絕");
+        T.Eq(Signed(listing, good, Sign(other, good), out _), "InvalidDataException", "用別把金鑰簽的：拒絕");
+        T.Eq(Signed(listing, good, System.Text.Encoding.ASCII.GetBytes("not base64!"), out _), "InvalidDataException", "簽章不是簽章：拒絕");
+        byte[] old = Manifest(version: "8.0.0");
+        T.Eq(Signed(listing, old, Sign(key, old), out _), "InvalidDataException", "拿別一版（簽過的）更新資訊來充數：拒絕");
+        T.Eq(Signed(listing, changed, Sign(key, changed), out _), "InvalidDataException", "簽章正確但檢查碼和 GitHub 自己算的不同：拒絕");
+        byte[] broken = System.Text.Encoding.UTF8.GetBytes("{\"version\":\"9.0.0\"}");
+        T.Eq(Signed(listing, broken, Sign(key, broken), out _), "InvalidDataException", "缺欄位的更新資訊：拒絕");
+        publicKey.SetValue(null, "");
+        T.Eq(Signed(listing, good, Sign(key, good), out _), "InvalidDataException", "程式裡沒有公鑰時一律拒絕");
+        publicKey.SetValue(null, realKey);
+        // 程式內建的公鑰要和版本庫裡的 update-key.pub 是同一把（發版時用這個檔案驗證剛簽的章）
+        string pem = string.Concat(File.ReadAllLines(Path.Combine(T.Repo, "update-key.pub")).Where(l => !l.StartsWith("-----")).Select(l => l.Trim()));
+        T.Ok(realKey.Length > 100 && realKey == pem, "程式內建的公鑰和 update-key.pub 相同");
+        T.Eq(Signed(listing, good, Sign(key, good), out _), "InvalidDataException", "測試金鑰簽的章，用真正的公鑰驗不過");
+        T.Eq((string)T.Static("Updater", "PlainNotes", "## 標題\n**新功能：** 測試\n- 第一項\n  - `第二項`")!, "標題\n新功能： 測試\n・第一項\n  ・第二項", "說明轉成一般文字顯示");
 
         // 下載：內容和檢查碼相符才留下
         string target = Path.Combine(T.Out, "download.new");
-        var updater = typeof(MainWindow).Assembly.GetType("OmniHost.Updater")!;
         var handler = updater.GetField("MakeHandler", T.F | System.Reflection.BindingFlags.Static)!;
         object original = handler.GetValue(null)!;
         string Download(string body)

@@ -149,7 +149,7 @@ public partial class MainWindow : Window
 
         // 自動更新：清掉上次更新留下的舊檔；到了該檢查的時間就在背景查一次
         Updater.CleanUp();
-        ContentRendered += (_, _) => _ = AutoUpdateCheckAsync();
+        ContentRendered += (_, _) => { if (!AppPaths.IsOverridden) ShowUpdatedNotes(); _ = AutoUpdateCheckAsync(); };
     }
 
     // ── 更新 ─────────────────────────────────────────────
@@ -167,6 +167,22 @@ public partial class MainWindow : Window
             if (Updater.IsNewer(latest) && !_locked && IsVisible) await UpdateAsync(latest);
         }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidDataException) { }
+    }
+
+    /// <summary>說明太長時只留前面幾行（詢問視窗放不下整篇）。</summary>
+    static string Shorten(string notes, int maxLines = 12)
+    {
+        string[] lines = notes.Split('\n');
+        return lines.Length <= maxLines ? notes : string.Join("\n", lines.Take(maxLines)) + "\n…";
+    }
+
+    /// <summary>剛更新到這一版：說明改了什麼（只在更新後第一次開啟時）。</summary>
+    void ShowUpdatedNotes()
+    {
+        if (Updater.TakeUpdateNotes() is not { } notes) return;
+        SetStatus(L.F($"已更新到 {AboutDialog.Version}"), DotOk);
+        if (notes.Length == 0) return;
+        MessageBox.Show(this, L.T("這一版改了這些：") + "\n\n" + Shorten(notes, 20), L.F($"已更新到 {AboutDialog.Version}"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     internal int LiveConnections => _tabs.Count(t => t.View?.State == SessionState.Connected);
@@ -188,8 +204,10 @@ public partial class MainWindow : Window
             return;
         }
         int live = LiveConnections;
-        string text = L.F($"有新版本 {version}（目前是 {AboutDialog.Version}）。\n\n要下載並更新嗎？大小約 {release.Size / 1048576.0:0} MB。更新完成後 OmniHost 會重新啟動。") +
-                      (live > 0 ? "\n\n" + L.F($"目前有 {live} 個連線開著，重新啟動時會中斷。") : "");
+        string notes = Updater.PlainNotes(release.Notes);
+        string text = L.F($"有新版本 {version}（目前是 {AboutDialog.Version}）。") +
+                      (notes.Length > 0 ? "\n\n" + L.T("這一版改了這些：") + "\n" + Shorten(notes) : "") +
+                      "\n\n" + L.F($"要下載並更新嗎？大小約 {release.Size / 1048576.0:0} MB。更新時程式和連線照常執行，下載完再決定要不要重新啟動。");
         if (ask && ConfirmDialog.Ask(owner, L.T("更新 OmniHost"), text, L.T("下載並更新"), cancel: L.T("稍後"),
                                      after: L.T("下載的檔案會和 GitHub 公布的檢查碼核對，相符才會使用。"), defaultYes: live == 0) != MessageBoxResult.Yes) return;
         try
@@ -204,6 +222,7 @@ public partial class MainWindow : Window
             await Updater.DownloadAsync(release, progress, CancellationToken.None);
             Updater.Swap(); // 下載、核對完就換上新檔：程式照常執行（連線不受影響），下次啟動就是新版
             Updater.Ready = release.Version;
+            Updater.RememberUpdate(release); // 新版第一次開啟時說明改了什麼
         }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
         {

@@ -467,12 +467,15 @@ static class UiTests
         auto.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         T.Ok(File.ReadAllLines(file)[0] == "0" && !interval.IsEnabled, "關掉自動檢查：存進設定，間隔不能選");
         // 檢查到新版本時的樣子（不連網路，直接給結果）
-        var found = T.Static("Updater", "Parse", """{"tag_name":"v9.1.0","published_at":"2027-01-02T03:04:05Z","assets":[{"name":"OmniHost.exe","browser_download_url":"https://github.com/omni624562/omnihost/releases/download/v9.1.0/OmniHost.exe","digest":"sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","size":73000000}]}""");
+        var found = Activator.CreateInstance(typeof(MainWindow).Assembly.GetType("OmniHost.Updater+Release")!, new Version(9, 1, 0), new DateTime(2027, 1, 2), "https://github.com/omni624562/omnihost/releases/tag/v9.1.0",
+            "https://github.com/omni624562/omnihost/releases/download/v9.1.0/OmniHost.exe", new string('A', 64), 73000000L,
+            "這一版加入示範功能。\n\n- **第一項：** 說明文字\n- **第二項：** 可以用 `Ctrl+K`\n- 第三項");
         T.Inv(dialog, "ShowResult", found);
         await Task.Delay(300);
         T.Has(((TextBlock)T.Fld(dialog, "UpdateTitle")!).Text, "9.1.0", "有新版本時寫出版本號");
         T.Eq((string)button.Content, T.Tr("下載並更新"), "按鈕變成「下載並更新」（按一次就下載、更新、重新啟動）");
         T.Has(((TextBlock)T.Fld(dialog, "UpdateStatus")!).Text, "70", "寫出下載大小");
+        T.Has(((TextBlock)T.Fld(dialog, "NotesText")!).Text, "・第一項： 說明文字", "列出這一版改了什麼");
         T.Shot(dialog, "about-update");
         dialog.Close();
     }

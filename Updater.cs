@@ -9,7 +9,7 @@ namespace OmniHost;
 /// <summary>
 /// 檢查 GitHub 上有沒有新的正式版，並在使用者同意後下載、核對、換掉自己再重新啟動。
 /// 只連 GitHub（api.github.com 查版本、github.com 下載），送出的只有一般的網頁要求，不含任何設定或伺服器資料。
-/// 下載的檔案要和 GitHub 公布的 SHA-256 相同才會使用。
+/// 新版本要附有簽過章的更新資訊（update.json）才會接受；下載的檔案要和裡面的大小與 SHA-256 相同才會使用。
 /// </summary>
 static class Updater
 {
@@ -20,7 +20,7 @@ static class Updater
     const long MaxSize = 400L * 1024 * 1024; // 遠大於實際大小（約 70 MB）；超過就當成異常
 
     /// <summary>一個可下載的版本。</summary>
-    public sealed record Release(Version Version, DateTime Published, string PageUrl, string DownloadUrl, string Sha256, long Size);
+    public sealed record Release(Version Version, DateTime Published, string PageUrl, string DownloadUrl, string Sha256, long Size, string Notes = "");
 
     // ── 設定（update.txt：自動檢查、幾天一次、上次檢查的時間） ──
 
@@ -69,11 +69,14 @@ static class Updater
             ? new Version(v.Major, v.Minor, v.Build) : null;
     }
 
+    /// <summary>GitHub「最新版本」列出的東西：版本、執行檔，以及簽過章的更新資訊（update.json 與它的簽章）在哪裡。</summary>
+    public sealed record Listing(Version Version, DateTime Published, string ExeUrl, string GitHubSha256, string ManifestUrl, string SignatureUrl);
+
     /// <summary>
-    /// 解析 GitHub「最新版本」的回應。草稿、預覽版、沒有 OmniHost.exe、沒有 SHA-256，
-    /// 或下載位址不在這個專案的 release 底下的，都當成沒有可用的版本（回傳 null）。
+    /// 解析 GitHub「最新版本」的回應。草稿、預覽版、沒有 OmniHost.exe，或下載位址不在這個專案的 release 底下的，
+    /// 都當成沒有可用的版本（回傳 null）。update.json 與簽章沒有時位址是空字串（那一版不能自動更新）。
     /// </summary>
-    public static Release? Parse(string json)
+    public static Listing? Parse(string json)
     {
         try
         {
@@ -83,27 +86,126 @@ static class Updater
             if (Flag(root, "draft") || Flag(root, "prerelease")) return null;
             if (ParseVersion(Text(root, "tag_name")) is not { } version) return null;
             if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+            string exe = "", sha = "", manifest = "", signature = "";
             foreach (var a in assets.EnumerateArray())
             {
-                if (a.ValueKind != JsonValueKind.Object || Text(a, "name") != Asset) continue;
-                string url = Text(a, "browser_download_url"), digest = Text(a, "digest");
-                if (!url.StartsWith(DownloadPrefix, StringComparison.Ordinal) || !url.EndsWith("/" + Asset, StringComparison.Ordinal)) return null;
-                if (!digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) return null;
-                string hash = digest[7..].ToUpperInvariant();
-                if (hash.Length != 64 || !hash.All(char.IsAsciiHexDigit)) return null;
-                long size = a.TryGetProperty("size", out var sz) && sz.TryGetInt64(out long n) ? n : 0;
-                if (size <= 0 || size > MaxSize) return null;
-                DateTime.TryParse(Text(root, "published_at"), System.Globalization.CultureInfo.InvariantCulture,
-                                  System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var published);
-                return new Release(version, published, $"https://github.com/{Repo}/releases/tag/v{version}", url, hash, size);
+                if (a.ValueKind != JsonValueKind.Object) continue;
+                string name = Text(a, "name"), url = Text(a, "browser_download_url");
+                if (name is not (Asset or ManifestName or SignatureName)) continue;
+                if (url != $"{DownloadPrefix}v{version}/{name}") return null; // 只接受這個專案、這一版底下的檔案
+                if (name == ManifestName) manifest = url;
+                else if (name == SignatureName) signature = url;
+                else
+                {
+                    exe = url;
+                    string digest = Text(a, "digest");
+                    if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) sha = digest[7..].ToUpperInvariant();
+                }
             }
-            return null;
+            if (exe.Length == 0) return null;
+            DateTime.TryParse(Text(root, "published_at"), System.Globalization.CultureInfo.InvariantCulture,
+                              System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var published);
+            return new Listing(version, published, exe, sha, manifest, signature);
         }
         catch (JsonException) { return null; }
 
         static string Text(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
         static bool Flag(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
     }
+
+    // ── 簽章 ──
+
+    const string ManifestName = "update.json", SignatureName = "update.json.sig";
+    const int MaxManifest = 256 * 1024;
+
+    /// <summary>
+    /// 驗證更新資訊簽章的公鑰（ECDSA P-256，SubjectPublicKeyInfo 的 base64；和版本庫裡的 update-key.pub 是同一把）。
+    /// 對應的私鑰只放在 GitHub 的 secret（UPDATE_SIGNING_KEY），發版時用它簽 update.json。
+    /// 只有檢查碼時，能改 release 檔案的人可以連檢查碼一起換掉；有簽章就做不到。
+    /// </summary>
+    internal static string PublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7Po8008owtK3HtxP7R+KIIjr812k7S94BmYhVaeLSdhaAt+auzpukr8oL9DWKgJm5AL6+KfFiOcDu2CEnHgBhQ==";
+
+    /// <summary>signature 是不是 PublicKey 對 data 的簽章（ECDSA、SHA-256、DER 格式，openssl dgst -sha256 -sign 產生的）。</summary>
+    public static bool Verify(byte[] data, byte[] signature)
+    {
+        if (PublicKey.Length == 0) return false;
+        try
+        {
+            using var key = ECDsa.Create();
+            key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(PublicKey), out _);
+            return key.VerifyData(data, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException) { return false; }
+    }
+
+    /// <summary>
+    /// 用簽過章的更新資訊（update.json）組出可以下載的版本。簽章不對、內容看不懂、版本和 release 的標籤不同，
+    /// 或檢查碼和 GitHub 自己算的不一樣，都丟出 InvalidDataException。signature 是 base64 文字檔的內容。
+    /// </summary>
+    public static Release Signed(Listing listing, byte[] manifest, byte[] signature)
+    {
+        byte[] sig;
+        try { sig = Convert.FromBase64String(System.Text.Encoding.ASCII.GetString(signature).Trim()); }
+        catch (FormatException) { sig = []; }
+        if (!Verify(manifest, sig)) throw new InvalidDataException(L.T("更新資訊的簽章不正確，已拒絕這次更新。"));
+        try
+        {
+            using var doc = JsonDocument.Parse(manifest);
+            var root = doc.RootElement;
+            string hash = (root.GetProperty("sha256").GetString() ?? "").ToUpperInvariant();
+            long size = root.GetProperty("size").GetInt64();
+            string notes = root.TryGetProperty("notes", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
+            if (ParseVersion(root.GetProperty("version").GetString()) != listing.Version) throw new InvalidDataException(L.T("更新資訊的版本和 release 不一致，已拒絕這次更新。"));
+            if (hash.Length != 64 || !hash.All(char.IsAsciiHexDigit) || size <= 0 || size > MaxSize ||
+                (listing.GitHubSha256.Length > 0 && listing.GitHubSha256 != hash))
+                throw new InvalidDataException(L.T("更新資訊的檢查碼不正確，已拒絕這次更新。"));
+            return new Release(listing.Version, listing.Published, PageUrl(listing.Version), listing.ExeUrl, hash, size, notes);
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            throw new InvalidDataException(L.T("更新資訊看不懂，已拒絕這次更新。"));
+        }
+    }
+
+    /// <summary>更新說明（CHANGELOG 的 Markdown）轉成一般文字：拿掉粗體與程式碼的記號，清單符號換成「・」。只當文字顯示。</summary>
+    public static string PlainNotes(string markdown)
+    {
+        var lines = markdown.Replace("\r", "").Split('\n').Select(line =>
+        {
+            string t = line.Replace("**", "").Replace("`", "");
+            string trimmed = t.TrimStart();
+            if (trimmed.StartsWith("- ") || trimmed.StartsWith("* ")) return t[..(t.Length - trimmed.Length)] + "・" + trimmed[2..];
+            return trimmed.StartsWith('#') ? trimmed.TrimStart('#').Trim() : t;
+        });
+        return string.Join("\n", lines).Trim();
+    }
+
+    // ── 更新後第一次開啟時說明改了什麼（updated.txt：第一行版本，其餘是說明） ──
+
+    static readonly string UpdatedPath = AppPaths.File("updated.txt");
+
+    /// <summary>換上新版時記下版本與說明。</summary>
+    public static void RememberUpdate(Release r)
+    {
+        try { File.WriteAllText(UpdatedPath, r.Version.ToString(3) + "\n" + PlainNotes(r.Notes)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>剛更新到目前這一版嗎？是的話回傳那一版的說明（可能是空字串）並清掉記錄；不是就回傳 null。</summary>
+    public static string? TakeUpdateNotes()
+    {
+        try
+        {
+            if (!File.Exists(UpdatedPath)) return null;
+            string[] lines = File.ReadAllLines(UpdatedPath);
+            if (lines.Length == 0 || ParseVersion(lines[0]) != Current) return null; // 還沒重新啟動到新版（或又換了別版）：留著
+            File.Delete(UpdatedPath);
+            return string.Join("\n", lines.Skip(1)).Trim();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    static string PageUrl(Version v) => $"https://github.com/{Repo}/releases/tag/v{v.ToString(3)}";
 
     public static bool IsNewer(Release r) => r.Version > Current;
 
@@ -120,14 +222,39 @@ static class Updater
         return c;
     }
 
-    /// <summary>問 GitHub 最新的正式版。連不上或回應看不懂時丟出例外（HttpRequestException、TaskCanceledException、InvalidDataException）。</summary>
+    /// <summary>
+    /// 問 GitHub 最新的正式版。比目前新的版本要有簽過章的更新資訊才算數（回傳的 Release 可以直接下載）；
+    /// 不比目前新的只回傳版本（不會下載，也就不必驗證）。
+    /// 連不上、回應看不懂或簽章不對時丟出例外（HttpRequestException、TaskCanceledException、InvalidDataException）。
+    /// </summary>
     public static async Task<Release> CheckAsync(CancellationToken ct = default)
     {
         using var client = Client();
         string json = await client.GetStringAsync(LatestUrl, ct);
         LastCheck = DateTime.UtcNow;
         Save();
-        return Parse(json) ?? throw new InvalidDataException(L.T("GitHub 上最新的版本沒有可以下載的執行檔。"));
+        var listing = Parse(json) ?? throw new InvalidDataException(L.T("GitHub 上最新的版本沒有可以下載的執行檔。"));
+        if (listing.Version <= Current) return new Release(listing.Version, listing.Published, PageUrl(listing.Version), "", "", 0);
+        if (listing.ManifestUrl.Length == 0 || listing.SignatureUrl.Length == 0)
+            throw new InvalidDataException(L.F($"新版本 {listing.Version.ToString(3)} 沒有簽章，不會自動更新。"));
+        return Signed(listing, await Small(client, listing.ManifestUrl, ct), await Small(client, listing.SignatureUrl, ct));
+
+        static async Task<byte[]> Small(HttpClient client, string url, CancellationToken ct)
+        {
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength > MaxManifest) throw new InvalidDataException(L.T("更新資訊看不懂，已拒絕這次更新。"));
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            using var buffer = new MemoryStream();
+            byte[] chunk = new byte[8192];
+            int n;
+            while ((n = await stream.ReadAsync(chunk, ct)) > 0)
+            {
+                if (buffer.Length + n > MaxManifest) throw new InvalidDataException(L.T("更新資訊看不懂，已拒絕這次更新。"));
+                buffer.Write(chunk, 0, n);
+            }
+            return buffer.ToArray();
+        }
     }
 
     // ── 下載與替換 ──

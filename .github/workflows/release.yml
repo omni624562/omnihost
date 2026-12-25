@@ -1,8 +1,10 @@
 # 推送版本標籤（例如 v1.0.1）時：產生免安裝的單一執行檔、檢查能啟動，然後建立 GitHub release 並附上執行檔。
 # 標籤必須和 OmniHost.csproj 的 <Version> 相同（v1.0.1 對 1.0.1），否則不發佈。
+# 另外產生 update.json（版本、大小、SHA-256、這一版的說明）並用 secret UPDATE_SIGNING_KEY 簽章（ECDSA P-256）；
+# 程式用內建的公鑰（update-key.pub）驗證後才會自動更新。簽章的工作只有讀取權限，建立 release 的工作拿不到私鑰。
 # release 的說明取自 CHANGELOG.md 裡「## 版本號」那一段（發佈後不能再改，所以沒有這一段就不發佈）。
 # 發佈後只留最新兩個 release，更舊的自動刪除（標籤保留）。
-# 在 Actions 頁面手動執行時只建置與檢查，執行檔存成附件，不會建立 release。
+# 在 Actions 頁面手動執行時只建置、檢查與試簽（確認私鑰和公鑰是一對），執行檔存成附件，不會建立 release。
 name: Release
 
 on:
@@ -67,6 +69,10 @@ jobs:
           $download = "## 下載與使用`n`n- 下載 ``OmniHost.exe``，放在任何資料夾直接執行，不需要安裝，也不需要另外安裝 .NET。`n- 系統需求：64 位元的 Windows 10 或 11。SSH 終端機需要 Microsoft Edge WebView2 Runtime（Windows 11 已內建）。`n- 執行檔沒有數位簽章，第一次執行時 Windows SmartScreen 可能會出現警告。"
           @((Get-Content notes/changes.md -Raw -Encoding utf8).Trim(), $download, "## 檔案檢查碼`n`n``OmniHost.exe`` SHA-256：``$hash``") -join "`n`n" | Set-Content dist/notes.md -Encoding utf8
           Get-Content dist/notes.md
+          # 自動更新讀的資訊；之後由 sign 工作簽章。簽的是這個檔案的每一個位元組，產生後不能再改
+          $version = ([xml](Get-Content OmniHost.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $manifest = [ordered]@{ version = "$version"; size = (Get-Item dist/OmniHost.exe).Length; sha256 = $hash; notes = (Get-Content notes/changes.md -Raw -Encoding utf8).Trim() }
+          [IO.File]::WriteAllText("$PWD/dist/update.json", ($manifest | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 
       - uses: actions/upload-artifact@v7
         with:
@@ -74,6 +80,7 @@ jobs:
           path: |
             dist/OmniHost.exe
             dist/notes.md
+            dist/update.json
           if-no-files-found: error
           retention-days: 14
 
@@ -86,9 +93,45 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # 簽章：只有這個工作拿得到私鑰，而且只有讀取權限
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: update-key.pub
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: OmniHost
+          path: dist
+
+      - name: 簽 update.json 並用版本庫裡的公鑰驗證
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then echo "::error::沒有設定 secret UPDATE_SIGNING_KEY"; exit 1; fi
+          umask 077
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/sig.bin" dist/update.json
+          rm -f "$RUNNER_TEMP/key.pem"
+          openssl dgst -sha256 -verify update-key.pub -signature "$RUNNER_TEMP/sig.bin" dist/update.json
+          base64 -w0 "$RUNNER_TEMP/sig.bin" > dist/update.json.sig
+          cat dist/update.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signature
+          path: dist/update.json.sig
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -99,11 +142,16 @@ jobs:
           name: OmniHost
           path: dist
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: signature
+          path: dist
+
       - name: 建立 release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/OmniHost.exe --repo "$GITHUB_REPOSITORY" --verify-tag --title "OmniHost ${TAG#v}" --notes-file dist/notes.md --generate-notes
+        run: gh release create "$TAG" dist/OmniHost.exe dist/update.json dist/update.json.sig --repo "$GITHUB_REPOSITORY" --verify-tag --title "OmniHost ${TAG#v}" --notes-file dist/notes.md --generate-notes
 
       # 只留最新兩個 release（含剛建立的這個）；更舊的連同附件刪除，標籤與原始碼歷史保留
       - name: 只留最新兩代 release

@@ -29,6 +29,10 @@
                     </StackPanel>
                     <Button x:Name="UpdateButton" Grid.Column="1" Content="{local:T '檢查更新'}" MinWidth="88" Margin="10,0,0,0" VerticalAlignment="Center" Click="Update_Click"/>
                 </Grid>
+                <!-- 新版本改了什麼（檢查到新版才顯示） -->
+                <ScrollViewer x:Name="NotesBox" Visibility="Collapsed" MaxHeight="150" Margin="12,0,6,10" VerticalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="NotesText" FontSize="12" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                </ScrollViewer>
                 <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
                     <Grid Margin="12,10">
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

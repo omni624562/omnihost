@@ -93,9 +93,14 @@ public partial class AboutDialog : Window
             _found = latest;
             UpdateTitle.Text = L.F($"有新版本 {latest.Version.ToString(3)}");
             int live = (Owner as MainWindow)?.LiveConnections ?? 0;
-            UpdateStatus.Text = L.F($"目前是 {Version}。下載約 {latest.Size / 1048576.0:0} MB，完成後會重新啟動。") +
+            UpdateStatus.Text = L.F($"目前是 {Version}。下載約 {latest.Size / 1048576.0:0} MB，下載時程式和連線照常執行。") +
                                 (live > 0 ? L.F($"目前有 {live} 個連線開著，重新啟動時會中斷。") : "");
             UpdateButton.Content = L.T("下載並更新");
+            if (Updater.PlainNotes(latest.Notes) is { Length: > 0 } notes)
+            {
+                NotesText.Text = L.T("這一版改了這些：") + "\n" + notes;
+                NotesBox.Visibility = Visibility.Visible;
+            }
             UpdateButton.Style = (Style)FindResource("AccentButtonStyle");
         }
         else UpdateStatus.Text = L.F($"已經是最新版本（{DateTime.Now:yyyy/MM/dd HH:mm} 檢查）");
