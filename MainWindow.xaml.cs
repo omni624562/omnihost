@@ -981,7 +981,9 @@ public partial class MainWindow : Window
                 _active.View?.FocusScreen();
                 return;
             }
-            _broadcastOnly = choices.All(c => c.On) ? null : [.. tabs.Where((_, i) => choices[i].On).Select(t => t.View!.Profile)];
+            // 同一台伺服器開了好幾個分頁、只取消其中一個時，那一台整台都不算（寧可少送，不要送到取消勾選的分頁）
+            _broadcastOnly = choices.All(c => c.On) ? null
+                : [.. tabs.Where((_, i) => choices[i].On).Select(t => t.View!.Profile).Except(tabs.Where((_, i) => !choices[i].On).Select(t => t.View!.Profile))];
         }
         _broadcast = !_broadcast;
         ShowBroadcastState();
@@ -1607,7 +1609,7 @@ public partial class MainWindow : Window
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path = System.IO.Path.Combine(home, ".ssh", "config");
         if (!File.Exists(path))
         {
-            MessageBox.Show(this, L.F($"找不到 OpenSSH 的設定檔：\n{path}"), L.T("從 OpenSSH 設定檔匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("找不到 OpenSSH 的設定檔：") + "\n" + path, L.T("從 OpenSSH 設定檔匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         List<ServerProfile> found;

@@ -1,0 +1,162 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using OmniHost;
+
+/// <summary>快速連線面板（切換分頁、重新開啟、直接連線）、匯入 OpenSSH／PuTTY、空首頁、同步輸入的對象、終端機與檔案互開。</summary>
+static class MoreTests
+{
+    public static async Task Run(MainWindow w)
+    {
+        var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
+        var home = T.Tabs(w)[0];
+        object Active() => T.Fld(w, "_active")!;
+        string Show(IEnumerable<ServerProfile> list) => string.Join(" | ", list.Select(s => $"{s.KindText} {s.Name}={s.Address}{(s.SshKeyFile.Length > 0 ? " key" : "")}"));
+
+        T.Section("直接連線（不儲存）的輸入");
+        var direct = (List<ServerProfile>)T.Static("MainWindow", "DirectTargets", "pi@192.168.1.5")!;
+        T.Eq(Show(direct), "SSH =pi@192.168.1.5 | RDP =pi@192.168.1.5 | VNC =pi@192.168.1.5", "帳號@主機：三種類型各一個，用各自的預設 Port");
+        T.Ok(direct.All(d => d.Temporary && !d.RememberPassword), "都標成沒儲存的，也不記密碼");
+        T.Eq(Show((List<ServerProfile>)T.Static("MainWindow", "DirectTargets", "admin@pc:3389")!), "RDP =admin@pc", "Port 3389 只給遠端桌面");
+        T.Eq(Show((List<ServerProfile>)T.Static("MainWindow", "DirectTargets", " t@h:2222 ")!), "SSH =t@h:2222 | RDP =t@h:2222 | VNC =t@h:2222", "其他 Port：三種都列，用輸入的 Port");
+        T.Ok(((List<ServerProfile>)T.Static("MainWindow", "DirectTargets", "nas.local")!).Count == 0 && ((List<ServerProfile>)T.Static("MainWindow", "DirectTargets", "a b@h")!).Count == 0 &&
+             ((List<ServerProfile>)T.Static("MainWindow", "DirectTargets", "")!).Count == 0, "沒有帳號、有空白或沒輸入時不列");
+
+        T.Section("匯入 OpenSSH 設定檔");
+        string sshHome = Path.Combine(T.Out, "home");
+        Directory.CreateDirectory(Path.Combine(sshHome, ".ssh"));
+        File.WriteAllText(Path.Combine(sshHome, ".ssh", "id_web"), "x");
+        const string config = "# 註解\nHost web\n    HostName web.example.com\n    Port 2222\n    IdentityFile ~/.ssh/id_web\nHost db cache\n    HostName=10.0.0.9\n    User admin\n    IdentityFile ~/.ssh/missing\n" +
+                              "Host *.internal !bad.internal\n    User wild\nHost app.internal bad.internal\nMatch host db\n    User nope\n    Port 1\nHost \"quoted name\"\nHost web\n    Port 9\nHost *\n    User fallback\n    Port 2200\n";
+        var found = (List<ServerProfile>)T.Static("SshImport", "FromOpenSsh", config, sshHome)!;
+        T.Eq(Show(found), "SSH web=fallback@web.example.com:2222 key | SSH db=admin@10.0.0.9:2200 | SSH cache=admin@10.0.0.9:2200 | SSH =wild@app.internal:2200 | SSH =fallback@bad.internal:2200",
+             "每個寫明名稱的 Host 一台；先出現的設定優先、萬用字元的區塊會套用、排除（!）有效、Match 區塊不算、金鑰檔不存在就不填");
+        T.Eq(found[0].SshKeyFile, Path.Combine(sshHome, ".ssh", "id_web"), "金鑰檔的 ~ 展開成家目錄");
+        T.Eq(((List<ServerProfile>)T.Static("SshImport", "FromOpenSsh", "Host *\n  User x\n", sshHome)!).Count, 0, "只有萬用字元的設定檔沒有東西可匯入");
+
+        T.Section("匯入 PuTTY 的工作階段");
+        ServerProfile? Putty(string name, string? protocol, string? host, int port, string? user) => (ServerProfile?)T.Static("SshImport", "FromPuttySession", name, protocol, host, port, user);
+        T.Eq(Show([Putty("my box", "ssh", "pi@10.0.0.2", 22, "")!, Putty("h", "ssh", "h", 2222, "root")!]), "SSH my box=pi@10.0.0.2 | SSH =root@h:2222", "主機寫成「帳號@主機」的拆開；名稱和主機相同就不另外取名");
+        T.Ok(Putty("t", "telnet", "h", 23, "u") == null && Putty("n", "ssh", "h", 22, "") == null && Putty("e", "ssh", "", 22, "u") == null, "不是 SSH、沒有帳號或沒有主機的不匯入");
+
+        T.Section("顏色標籤不和連線狀態同色");
+        var tags = ServerProfile.ColorTags.Select(c => c.Color.ToString()).ToList();
+        T.Ok(!tags.Contains("#FFE24B4A") && !tags.Contains("#FF1D9E75"), "標籤的紅、綠不是「連線中斷」「已連線」的那兩個顏色");
+
+        T.Section("空首頁的引導");
+        var servers = T.Servers(w);
+        var guide = (FrameworkElement)T.Fld(w, "EmptyHome")!;
+        T.Eq(guide.Visibility, Visibility.Collapsed, "有伺服器時不顯示");
+        var saved = servers.ToList();
+        servers.Clear();
+        T.Inv(w, "RefreshServers");
+        await Task.Delay(300);
+        T.Eq(guide.Visibility, Visibility.Visible, "一台都沒有時顯示引導");
+        T.Shot(w, "empty-home");
+        servers.AddRange(saved);
+        T.Inv(w, "RefreshServers");
+        T.Eq(guide.Visibility, Visibility.Collapsed, "加回來就收起");
+
+        T.Section("儲存並連線");
+        var dialog = new ServerDialog(null, [], []) { Owner = w, ShowActivated = false };
+        dialog.Loaded += (_, _) => dialog.Dispatcher.BeginInvoke(() =>
+        {
+            ((ComboBox)T.Fld(dialog, "KindBox")!).SelectedIndex = 2;
+            ((TextBox)T.Fld(dialog, "HostBox")!).Text = "u@10.9.9.9:2022";
+            T.Shot(dialog, "server-save-connect");
+            dialog.SaveConnectButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }, DispatcherPriority.ApplicationIdle);
+        T.Ok(dialog.ShowDialog() == true && dialog.ConnectAfter, "按「儲存並連線」：儲存，並標記要接著連線");
+        T.Eq($"{dialog.Profile.User}@{dialog.Profile.Host}:{dialog.Profile.Port}", "u@10.9.9.9:2022", "內容照常儲存");
+
+        T.Section("磚的選單：刪除");
+        var extra = new ServerProfile { Name = "要刪的", Host = "127.0.0.9", User = "u" };
+        servers.Add(extra);
+        var bot = new DialogBot(w, "delete-cancel", T.IdCancel);
+        T.Inv(w, "ServerDelete_Click", new FrameworkElement { DataContext = extra }, new RoutedEventArgs());
+        var texts = await bot.Done();
+        T.Ok(texts.Count == 1 && texts[0].Contains("要刪的"), "先問，並寫出是哪一台");
+        T.Ok(servers.Contains(extra), "取消：還在清單裡");
+        servers.Remove(extra);
+
+        object? view = await UiTests.ConnectSsh(w);
+        if (view == null) return;
+        object Tab() => T.Tabs(w).First(t => T.Fld(t, "View")?.GetType().Name == "SshView");
+
+        T.Section("終端機與檔案互開");
+        var pair = (Button)T.Fld(w, "PairButton")!;
+        T.Ok(pair.IsVisible && (string)pair.ToolTip == T.Tr("開啟這台的檔案（SFTP）"), "SSH 終端機分頁的標題列有「開啟這台的檔案」");
+
+        T.Section("快速連線面板");
+        var box = (TextBox)T.Fld(w, "QuickBox")!;
+        var listBox = (ListBox)T.Fld(w, "QuickList")!;
+        string Quick() => string.Join(" | ", listBox.Items.Cast<QuickItem>().Select(i => $"{i.Tag}:{i.Title}"));
+        T.Inv(w, "SelectTab", home);
+        T.Inv(w, "OpenQuickConnect");
+        await Task.Delay(300);
+        string quick = Quick();
+        T.Log("  面板：" + quick);
+        T.Ok(quick.StartsWith(T.Tr("切換到分頁") + ":" + server.DisplayName), "開著的分頁排在最前面，可以切換過去");
+        T.Ok(listBox.Items.Cast<QuickItem>().Count(i => i.Title == server.DisplayName) == 1, "已經開著的伺服器不重複列一次");
+        T.Shot(w, "quick");
+        box.Text = "pi@10.9.9.9";
+        await Task.Delay(200);
+        T.Eq(Quick(), $"SSH:{T.Tr("直接連線到 {0}").Replace("{0}", "pi@10.9.9.9")} | RDP:{T.Tr("直接連線到 {0}").Replace("{0}", "pi@10.9.9.9")} | VNC:{T.Tr("直接連線到 {0}").Replace("{0}", "pi@10.9.9.9")}", "輸入「帳號@主機」：列出不儲存直接連線");
+        box.Text = "";
+        await Task.Delay(200);
+        listBox.SelectedIndex = 0;
+        T.Inv(w, "QuickConnectSelected");
+        await Task.Delay(300);
+        T.Ok(ReferenceEquals(Active(), Tab()), "選「切換到分頁」就切過去");
+
+        T.Section("同步輸入的對象");
+        _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null); // 同一台再開一個終端機
+        bool two = await T.Until(() => T.Tabs(w).Count(t => T.Fld(t, "View") is { } v && v.GetType().Name == "SshView" && T.Prop(v, "State")!.ToString() == "Connected") == 2, 30);
+        T.Ok(two, "開了第二個終端機");
+        if (!two) return;
+        var button = (Button)T.Fld(w, "BroadcastButton")!;
+        var views = T.Tabs(w).Select(t => T.Fld(t, "View")).Where(v => v?.GetType().Name == "SshView").ToList();
+        // 確認視窗出現後：照 change 改勾選，再按「開始同步輸入」
+        async Task<string> Turn(Action<ConfirmDialog>? change)
+        {
+            string text = "";
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            timer.Tick += (_, _) =>
+            {
+                if (Application.Current.Windows.OfType<ConfirmDialog>().FirstOrDefault() is not { IsLoaded: true } d) return;
+                timer.Stop();
+                change?.Invoke(d);
+                text = d.FullText;
+                d.Answer(MessageBoxResult.Yes);
+            };
+            timer.Start();
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            timer.Stop();
+            await Task.Delay(300);
+            return text;
+        }
+        string asked = await Turn(null);
+        T.Ok(asked.Split('\n').Count(l => l.StartsWith("☑ ")) == 2, "打開前列出兩個分頁，預設都勾選");
+        T.Eq(T.Fld(w, "_broadcast"), true, "打開了");
+        T.Eq(((IEnumerable<SshView>)T.Inv(w, "BroadcastTargets", views[^1])!).Count(), 1, "全部勾選：在一個分頁打的字送到另一個");
+        await Turn(null); // 關閉（不會問）
+        T.Eq(T.Fld(w, "_broadcast"), false, "再按一次關閉");
+        asked = await Turn(d => d.Check(0, false));
+        T.Ok(asked.Contains("☐ ") && asked.Contains("☑ "), "可以取消勾選其中一個");
+        T.Eq(((IEnumerable<SshView>)T.Inv(w, "BroadcastTargets", views[^1])!).Count(), 0, "取消勾選的那一台不會收到（同一台開兩個分頁時，整台都不送）");
+        await Turn(null);
+        T.Eq(T.Fld(w, "_broadcast"), false, "關閉");
+
+        T.Section("重新開啟剛關掉的分頁");
+        bot = new DialogBot(w, "close-yes", T.IdYes, T.IdYes);
+        foreach (var t in T.Tabs(w).Where(t => T.Fld(t, "View")?.GetType().Name == "SshView").ToList()) T.Inv(w, "UserCloseTab", t);
+        await bot.Done();
+        T.Eq(T.Tabs(w).Count, 1, "兩個分頁都關了");
+        T.Inv(w, "OpenQuickConnect");
+        await Task.Delay(300);
+        quick = Quick();
+        T.Ok(quick.StartsWith(T.Tr("重新開啟") + ":" + server.DisplayName) && listBox.Items.Cast<QuickItem>().Count(i => i.Tag == T.Tr("重新開啟")) == 1,
+             "快速連線面板最前面是「重新開啟」剛關的那一台（同一台只列一次）：" + quick);
+    }
+}

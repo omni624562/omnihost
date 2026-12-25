@@ -463,7 +463,8 @@ static class UiTests
         var bar = (Grid)T.Fld(w, "TitleBar")!;
         var strip = (Panel)T.Fld(w, "TabStrip")!;
         var close = ((Panel)((Button)T.Fld(w, "MaximizeButton")!).Parent).Children.OfType<Button>().Last();
-        var plus = ((Panel)strip.Parent).Children.OfType<Button>().Last();
+        var plus = ((Panel)strip.Parent).Children.OfType<StackPanel>().Last().Children.OfType<Button>().Last();
+        var list = (Button)T.Fld(w, "TabListButton")!;
         var settings = (FrameworkElement)T.Fld(w, "SettingsButton")!;
         double Left(FrameworkElement e) => e.TranslatePoint(new Point(0, 0), bar).X;
         double Right(FrameworkElement e) => e.TranslatePoint(new Point(e.ActualWidth, 0), bar).X;
@@ -482,7 +483,14 @@ static class UiTests
             w.Width = width;
             await Task.Delay(250);
             w.UpdateLayout();
-            var tabs = strip.Children.Cast<FrameworkElement>().Where(h => h.IsVisible).ToList();
+            // 放不下而沒顯示的分頁排在看不到的地方，而且不接滑鼠鍵盤
+            var tabs = strip.Children.Cast<FrameworkElement>().Where(h => h.IsVisible && h.IsEnabled).ToList();
+            int hidden = strip.Children.Count - tabs.Count;
+            var active = (FrameworkElement)T.Fld(T.Fld(w, "_active")!, "Header")!;
+            // 分頁（首頁除外）不會縮到看不出名稱；有分頁沒顯示時才有「所有分頁」按鈕；目前的分頁一定看得到
+            bool wideOk = tabs.Count <= 2 || tabs.Skip(1).Min(h => h.ActualWidth) >= 100;
+            bool listOk = list.IsVisible == hidden > 0 && tabs.Contains(active) && tabs.Count >= Math.Min(2, strip.Children.Count);
+            T.Ok(wideOk && listOk, $"{tag}，視窗寬 {width}：顯示 {tabs.Count} 個、沒顯示 {hidden} 個，最窄 {(tabs.Count > 1 ? tabs.Skip(1).Min(h => h.ActualWidth) : 0):0}，清單按鈕{(list.IsVisible ? "有" : "沒有")}");
             bool closeOk = Right(close) <= w.ActualWidth + 0.6 && Right(close) <= bar.ActualWidth + 0.6;
             bool tabsOk = Right(tabs[^1]) <= Left(plus) + 0.6;
             bool orderOk = tabs.Zip(tabs.Skip(1)).All(p => Right(p.First) <= Left(p.Second) + 0.6);
@@ -510,6 +518,12 @@ static class UiTests
         foreach (int width in new[] { 1300, 980, 760, 600, 480 }) await Check("五個分頁", width, width is 980 or 480);
         for (int i = 0; i < 10; i++) Add("伺服器名稱很長很長很長很長的一台 " + i, ServerKind.Vnc);
         foreach (int width in new[] { 1300, 980, 480 }) await Check("十五個分頁", width, width == 980);
+        // 切到沒顯示的分頁：分頁列捲過去讓它看得到
+        foreach (int index in new[] { 1, 15, 8 })
+        {
+            T.Inv(w, "SelectTab", T.Tabs(w)[index]);
+            await Check($"十五個分頁，切到第 {index} 個", 980);
+        }
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
         await Check("十五個分頁，回到首頁", 700, true);
         while (T.Tabs(w).Count > 2) T.Inv(w, "CloseTab", T.Tabs(w)[^1]);

@@ -116,6 +116,7 @@ static class T
                 case "status": Start(MiniSsh.Start(Log), hostStatus: true); RunUi(UiTests.Status); break;
                 case "about": Start(null); RunUi(UiTests.About); break;
                 case "ux": Start(MiniSsh.Start(Log)); RunUi(UxTests.Run); break;
+                case "more": Start(MiniSsh.Start(Log)); RunUi(MoreTests.Run); break;
                 case "published": Published.Run(a.ElementAtOrDefault(4) ?? ""); break;
                 default: Console.Error.WriteLine("沒有這個組別：" + group); return 2;
             }
