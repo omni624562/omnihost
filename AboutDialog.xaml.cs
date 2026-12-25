@@ -21,6 +21,84 @@ public partial class AboutDialog : Window
         InitializeComponent();
         VersionText.Text = L.F($"版本 {Version}（{BuildDate}）");
         ComponentsText.Text = L.T("使用的元件：") + string.Join(L.T("、"), "SSH.NET", "xterm.js", "WebView2");
+
+        UpdateTitle.Text = L.F($"版本 {Version}");
+        UpdateStatus.Text = Updater.LastCheck > DateTime.MinValue ? L.F($"上次檢查：{Updater.LastCheck.ToLocalTime():yyyy/MM/dd HH:mm}") : L.T("還沒檢查過");
+        AutoHint.Text = Updater.CanSelfUpdate ? L.T("有新版本就通知你，下載前會先詢問") : L.T("這是開發用的建置，不會自動檢查；按「檢查更新」可以手動查");
+        AutoCheckBox.IsChecked = Updater.AutoCheck;
+        IntervalBox.SelectedIndex = Math.Max(0, Array.IndexOf(Updater.Intervals, Updater.IntervalDays));
+        IntervalBox.IsEnabled = Updater.AutoCheck;
+        if (Updater.Ready is { } ready) ShowReady(ready);
+        _ready = true;
+    }
+
+    readonly bool _ready;
+    Updater.Release? _found; // 檢查到的新版本；有的話按鈕變成「更新」
+
+    void AutoCheck_Click(object sender, RoutedEventArgs e)
+    {
+        Updater.AutoCheck = AutoCheckBox.IsChecked == true;
+        IntervalBox.IsEnabled = Updater.AutoCheck;
+        Updater.Save();
+    }
+
+    void Interval_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!_ready || IntervalBox.SelectedIndex < 0) return;
+        Updater.IntervalDays = Updater.Intervals[IntervalBox.SelectedIndex];
+        Updater.Save();
+    }
+
+    async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (Updater.Ready != null)
+        {
+            (Owner as MainWindow)?.OfferRestart(this);
+            return;
+        }
+        if (_found is { } release)
+        {
+            // 按一次就做完：下載、核對、換掉執行檔、重新啟動（進度顯示在這裡；主視窗關閉時這個視窗跟著關）
+            if (Owner is not MainWindow main) return;
+            UpdateButton.IsEnabled = false;
+            await main.UpdateAsync(release, ask: false, owner: this, report: text => UpdateStatus.Text = text);
+            UpdateButton.IsEnabled = true;
+            if (Updater.Ready is { } ready) ShowReady(ready); // 選了「稍後」：留著「立即重新啟動」
+            return;
+        }
+        UpdateButton.IsEnabled = false;
+        UpdateStatus.Text = L.T("檢查中…");
+        try { ShowResult(await Updater.CheckAsync()); }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidDataException)
+        {
+            UpdateStatus.Text = L.F($"檢查不到：{ex.Message}");
+        }
+        UpdateButton.IsEnabled = true;
+    }
+
+    /// <summary>新版已經換上，等重新啟動。</summary>
+    void ShowReady(Version ready)
+    {
+        UpdateTitle.Text = L.F($"OmniHost {ready.ToString(3)} 已下載，重新啟動即可更新");
+        UpdateStatus.Text = L.F($"目前執行的是 {Version}");
+        UpdateButton.Content = L.T("立即重新啟動");
+        UpdateButton.Style = (Style)FindResource("AccentButtonStyle");
+    }
+
+    /// <summary>顯示檢查結果：有新版就把按鈕換成「下載並更新」。</summary>
+    internal void ShowResult(Updater.Release latest)
+    {
+        if (Updater.IsNewer(latest))
+        {
+            _found = latest;
+            UpdateTitle.Text = L.F($"有新版本 {latest.Version.ToString(3)}");
+            int live = (Owner as MainWindow)?.LiveConnections ?? 0;
+            UpdateStatus.Text = L.F($"目前是 {Version}。下載約 {latest.Size / 1048576.0:0} MB，完成後會重新啟動。") +
+                                (live > 0 ? L.F($"目前有 {live} 個連線開著，重新啟動時會中斷。") : "");
+            UpdateButton.Content = L.T("下載並更新");
+            UpdateButton.Style = (Style)FindResource("AccentButtonStyle");
+        }
+        else UpdateStatus.Text = L.F($"已經是最新版本（{DateTime.Now:yyyy/MM/dd HH:mm} 檢查）");
     }
 
     void OpenSettings_Click(object sender, RoutedEventArgs e) => OpenFolder(AppPaths.DataDir);

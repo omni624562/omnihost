@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:OmniHost"
         Title="{local:T '關於 OmniHost'}" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <StackPanel Margin="24" Width="340">
+    <StackPanel Margin="24" Width="380">
         <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
             <Image Source="Assets/AppIcon.ico" Width="40" Height="40" Margin="0,0,14,0"/>
             <StackPanel VerticalAlignment="Center">
@@ -16,6 +16,44 @@
         <TextBlock Margin="0,0,0,12">
             <Hyperlink Click="OpenSettings_Click"><Run Text="{local:T '開啟設定資料夾'}"/></Hyperlink><Run Text="　·　"/><Hyperlink Click="OpenLogs_Click"><Run Text="{local:T '開啟記錄資料夾'}"/></Hyperlink>
         </TextBlock>
+        <!-- 更新 -->
+        <TextBlock Text="{local:T '更新'}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <Border Margin="0,0,0,14" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+            <StackPanel>
+                <Grid Margin="12,10">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="UpdateTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="UpdateStatus" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                    <Button x:Name="UpdateButton" Grid.Column="1" Content="{local:T '檢查更新'}" MinWidth="88" Margin="10,0,0,0" VerticalAlignment="Center" Click="Update_Click"/>
+                </Grid>
+                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <Grid Margin="12,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{local:T '自動檢查更新'}" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="AutoHint" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                        <CheckBox x:Name="AutoCheckBox" Grid.Column="1" MinWidth="0" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  AutomationProperties.Name="{local:T '自動檢查更新'}" Click="AutoCheck_Click"/>
+                    </Grid>
+                </Border>
+                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <Grid Margin="12,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{local:T '多久檢查一次新版本'}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        <ComboBox x:Name="IntervalBox" Grid.Column="1" MinWidth="120" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  AutomationProperties.Name="{local:T '多久檢查一次新版本'}" SelectionChanged="Interval_Changed">
+                            <ComboBoxItem Content="{local:T '每天（預設）'}"/>
+                            <ComboBoxItem Content="{local:T '每週'}"/>
+                            <ComboBoxItem Content="{local:T '每月'}"/>
+                        </ComboBox>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Border>
         <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    Text="{local:T '快速鍵：Ctrl+Shift+K 快速連線　Ctrl+Alt+←／→ 切換分頁　Ctrl+Alt+Enter 全螢幕　Ctrl+F 搜尋（首頁）'}"/>
         <TextBlock x:Name="ComponentsText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>

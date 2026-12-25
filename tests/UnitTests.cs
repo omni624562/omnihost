@@ -8,9 +8,69 @@ using OmniHost;
 /// <summary>不必開視窗的檢查：預設值、匯入、確認文字、PowerShell 字串、檔名、語言檔。</summary>
 static class UnitTests
 {
+    // ── 自動更新：版本判斷、GitHub 回應的解析、下載後核對檢查碼（都不連網路） ──
+
+    sealed class FakeHttp(byte[] body) : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(body) });
+    }
+
+    static void Updates()
+    {
+        T.Section("自動更新");
+        Version? V(string s) => (Version?)T.Static("Updater", "ParseVersion", s);
+        T.Ok(V("v1.2.3") == new Version(1, 2, 3) && V("1.0.0") == new Version(1, 0, 0), "v1.2.3 與 1.0.0 都看得懂");
+        T.Ok(V("v1.1.0-beta.1") == null && V("1.2") == null && V("") == null && V("latest") == null, "預覽版字尾、缺一段或不是版本號的不算");
+
+        const string hash = "9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08"; // "test" 的 SHA-256
+        string Json(string tag = "v9.0.0", string url = "https://github.com/omni624562/omnihost/releases/download/v9.0.0/OmniHost.exe",
+                    string digest = "sha256:" + hash, string name = "OmniHost.exe", string flags = "", long size = 4) =>
+            $$"""{"tag_name":"{{tag}}","published_at":"2027-01-02T03:04:05Z"{{flags}},"assets":[{"name":"other.zip","browser_download_url":"https://x","size":1},{"name":"{{name}}","browser_download_url":"{{url}}","digest":{{(digest == "" ? "null" : "\"" + digest.ToLowerInvariant().Replace("sha256:", "sha256:") + "\"")}},"size":{{size}}}]}""";
+        object? Parse(string json) => T.Static("Updater", "Parse", json);
+        var ok = Parse(Json());
+        T.Ok(ok != null && (Version)T.Prop(ok, "Version")! == new Version(9, 0, 0) && (string)T.Prop(ok, "Sha256")! == hash && (long)T.Prop(ok, "Size")! == 4,
+             "正常的回應：讀出版本、檢查碼、大小");
+        T.Ok(ok != null && (bool)T.Static("Updater", "IsNewer", ok)!, "版本比目前的新");
+        T.Ok(!(bool)T.Static("Updater", "IsNewer", Parse(Json(tag: "v0.0.1"))!)!, "比目前舊的版本不算新版（不會降版）");
+        T.Ok(Parse(Json(url: "https://evil.example/omni624562/omnihost/releases/download/v9.0.0/OmniHost.exe")) == null &&
+             Parse(Json(url: "https://github.com/someone/else/releases/download/v9.0.0/OmniHost.exe")) == null, "下載位址不在這個專案的 release 底下：不用");
+        T.Ok(Parse(Json(digest: "")) == null && Parse(Json(digest: "sha256:1234")) == null && Parse(Json(digest: "md5:" + hash)) == null, "沒有 SHA-256 或格式不對：不用");
+        T.Ok(Parse(Json(flags: ",\"prerelease\":true")) == null && Parse(Json(flags: ",\"draft\":true")) == null, "預覽版與草稿：不用");
+        T.Ok(Parse(Json(name: "Other.exe")) == null && Parse(Json(size: 0)) == null && Parse(Json(size: 999999999999)) == null && Parse("[]") == null && Parse("not json") == null,
+             "沒有 OmniHost.exe、大小異常或不是預期的格式：不用");
+
+        // 下載：內容和檢查碼相符才留下
+        string target = Path.Combine(T.Out, "download.new");
+        var updater = typeof(MainWindow).Assembly.GetType("OmniHost.Updater")!;
+        var handler = updater.GetField("MakeHandler", T.F | System.Reflection.BindingFlags.Static)!;
+        object original = handler.GetValue(null)!;
+        string Download(string body)
+        {
+            handler.SetValue(null, (Func<System.Net.Http.HttpMessageHandler>)(() => new FakeHttp(System.Text.Encoding.ASCII.GetBytes(body))));
+            try { ((Task)T.Static("Updater", "DownloadAsync", ok, null, CancellationToken.None, target)!).GetAwaiter().GetResult(); return "ok"; }
+            catch (Exception e) { return (e.InnerException ?? e).GetType().Name; }
+        }
+        T.Ok(Download("test") == "ok" && File.ReadAllText(target) == "test", "內容相符：留下下載的檔案");
+        File.Delete(target);
+        T.Ok(Download("tesu") == "InvalidDataException" && !File.Exists(target), "大小相同但內容被換過：丟掉，不留檔案");
+        T.Ok(Download("test plus more") == "InvalidDataException" && !File.Exists(target), "比公布的大：丟掉");
+        T.Ok(Download("te") == "InvalidDataException" && !File.Exists(target), "下載不完整：丟掉");
+        handler.SetValue(null, original);
+
+        // 免安裝的單一執行檔：旁邊沒有 OmniHost.dll；開發的建置旁邊有
+        string single = Path.Combine(T.Out, "single"), dev = Path.Combine(T.Out, "dev");
+        Directory.CreateDirectory(single); Directory.CreateDirectory(dev);
+        File.WriteAllText(Path.Combine(dev, "OmniHost.dll"), "");
+        T.Ok((bool)T.Static("Updater", "IsSingleFile", Path.Combine(single, "OmniHost.exe"))! && !(bool)T.Static("Updater", "IsSingleFile", Path.Combine(dev, "OmniHost.exe"))! &&
+             !(bool)T.Static("Updater", "IsSingleFile", Path.Combine(single, "Other.exe"))!, "分得出免安裝的單一執行檔和開發的建置");
+        T.Ok(!(bool)T.Static("Updater", "get_CanSelfUpdate")! && !(bool)T.Static("Updater", "Due", DateTime.UtcNow.AddYears(1))!, "測試與開發用的建置不會自動檢查，也不會換掉自己");
+    }
+
     public static void Run()
     {
         Defaults();
+        Updates();
         RdpFiles();
         ImportReview();
         PasteWarning();

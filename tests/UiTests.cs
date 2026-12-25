@@ -451,8 +451,29 @@ static class UiTests
              $"有建置日期（{AboutDialog.BuildDate}）");
         T.Has(version, AboutDialog.BuildDate, "視窗顯示建置日期");
         T.Has(((TextBlock)T.Fld(dialog, "ComponentsText")!).Text, "SSH.NET", "列出使用的元件");
-        T.Ok(dialog.ActualWidth is > 300 and < 500 && dialog.ActualHeight is > 150 and < 400, $"視窗大小合理（{dialog.ActualWidth:0}×{dialog.ActualHeight:0}）");
+        T.Ok(dialog.ActualWidth is > 300 and < 500 && dialog.ActualHeight is > 150 and < 620, $"視窗大小合理（{dialog.ActualWidth:0}×{dialog.ActualHeight:0}）");
         T.Shot(dialog, "about");
+
+        T.Section("更新");
+        var button = (Button)T.Fld(dialog, "UpdateButton")!;
+        var auto = (CheckBox)T.Fld(dialog, "AutoCheckBox")!;
+        var interval = (ComboBox)T.Fld(dialog, "IntervalBox")!;
+        T.Eq((string)button.Content, T.Tr("檢查更新"), "有「檢查更新」按鈕");
+        T.Ok(auto.IsChecked == true && interval.SelectedIndex == 0 && interval.IsEnabled, "自動檢查預設開啟，每天一次");
+        string file = Path.Combine(T.Data, "update.txt");
+        interval.SelectedIndex = 1;
+        T.Ok(File.Exists(file) && File.ReadAllLines(file)[1] == "7", "改成每週：存進設定");
+        auto.IsChecked = false;
+        auto.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        T.Ok(File.ReadAllLines(file)[0] == "0" && !interval.IsEnabled, "關掉自動檢查：存進設定，間隔不能選");
+        // 檢查到新版本時的樣子（不連網路，直接給結果）
+        var found = T.Static("Updater", "Parse", """{"tag_name":"v9.1.0","published_at":"2027-01-02T03:04:05Z","assets":[{"name":"OmniHost.exe","browser_download_url":"https://github.com/omni624562/omnihost/releases/download/v9.1.0/OmniHost.exe","digest":"sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","size":73000000}]}""");
+        T.Inv(dialog, "ShowResult", found);
+        await Task.Delay(300);
+        T.Has(((TextBlock)T.Fld(dialog, "UpdateTitle")!).Text, "9.1.0", "有新版本時寫出版本號");
+        T.Eq((string)button.Content, T.Tr("下載並更新"), "按鈕變成「下載並更新」（按一次就下載、更新、重新啟動）");
+        T.Has(((TextBlock)T.Fld(dialog, "UpdateStatus")!).Text, "70", "寫出下載大小");
+        T.Shot(dialog, "about-update");
         dialog.Close();
     }
 
