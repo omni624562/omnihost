@@ -10,7 +10,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <!-- 版本號：顯示在「關於 OmniHost」與執行檔的內容裡；發行新版時改這裡 -->
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <!-- ThemeMode（Fluent 主題）在 .NET 10 仍標示為實驗性 API -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
