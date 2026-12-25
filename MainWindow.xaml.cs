@@ -52,6 +52,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        TabStrip.OverflowChanged += () => TabListButton.Visibility = TabStrip.Overflow ? Visibility.Visible : Visibility.Collapsed;
 
         // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗、視窗位置大小、磚的排序（後兩項可省略）。伺服器清單另存 servers.json
         // 舊格式（主機、Port、帳號、同步剪貼簿、編碼、記住密碼、解析度跟隨）會轉成第一台伺服器
@@ -634,6 +635,8 @@ public partial class MainWindow : Window
         if (tab.Window is { } win) { win.BringUp(); return; } // 在獨立視窗裡：把那個視窗叫到前面
         if (_active != tab) SavePreview(_active);
         _active = tab;
+        TabStrip.Keep = tab.Header; // 分頁放不下時，目前的分頁一定看得到
+        TabStrip.InvalidateMeasure();
         Title = tab == _home ? "OmniHost" : tab.Title.Text + " - OmniHost"; // 工作列與 Alt+Tab 看得出現在是哪一台
         foreach (var t in _tabs.Where(t => t.Window == null))
         {
@@ -1008,6 +1011,24 @@ public partial class MainWindow : Window
     }
 
     /// <summary>切到上一個或下一個分頁（Ctrl+Alt+←／→；含首頁，不含移到獨立視窗的分頁）。</summary>
+    /// <summary>「所有分頁」清單（分頁放不下時才有按鈕）：每個分頁一列，前面是連線狀態，目前的分頁打勾。</summary>
+    void TabListButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = TabListButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        UseOpaqueMenuWindow(menu);
+        foreach (var tab in _tabs.Where(t => t != _home))
+        {
+            var item = new MenuItem
+            {
+                Header = tab.Title.Text.Replace("_", "__"), FontWeight = tab == _active ? FontWeights.SemiBold : FontWeights.Normal,
+                Icon = tab.View is { } view ? new Ellipse { Width = 8, Height = 8, Fill = StateBrush(view) } : null,
+            };
+            item.Click += (_, _) => Dispatcher.BeginInvoke(() => SelectTab(tab));
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
     void StepTab(int step)
     {
         var shown = _tabs.Where(t => t.Window == null).ToList();
