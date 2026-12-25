@@ -532,7 +532,7 @@
                     <StackPanel x:Name="TunnelSection">
                         <TextBlock Text="{local:T '跳板主機'}" FontSize="18" FontWeight="SemiBold" Margin="0,12,0,4"/>
                         <TextBlock Text="{local:T '跳板主機（SSH tunnel）：直接連不到的伺服器可以經由它轉接，同一台可供多台伺服器共用。它本身不會開終端機。'}"
-                                   Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                   TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         <ItemsControl x:Name="TunnelList">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>

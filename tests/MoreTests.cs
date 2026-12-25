@@ -58,6 +58,19 @@ static class MoreTests
         T.Inv(w, "RefreshServers");
         T.Eq(guide.Visibility, Visibility.Collapsed, "加回來就收起");
 
+        T.Section("跳板主機的說明不會超出視窗");
+        var tunnels = (StackPanel)T.Fld(w, "TunnelSection")!;
+        var hint = (TextBlock)tunnels.Children[1];
+        var (wasVisible, wasWidth) = (tunnels.Visibility, w.Width);
+        tunnels.Visibility = Visibility.Visible;
+        w.Width = Math.Max(w.MinWidth, 480);
+        w.UpdateLayout();
+        await Task.Delay(200);
+        T.Ok(hint.ActualHeight > hint.FontSize * 2.2, $"視窗窄時說明會換行（高度 {hint.ActualHeight:0}）");
+        T.Shot(w, "tunnel-hint-narrow");
+        (tunnels.Visibility, w.Width) = (wasVisible, wasWidth);
+        w.UpdateLayout();
+
         T.Section("儲存並連線");
         var dialog = new ServerDialog(null, [], []) { Owner = w, ShowActivated = false };
         dialog.Loaded += (_, _) => dialog.Dispatcher.BeginInvoke(() =>
