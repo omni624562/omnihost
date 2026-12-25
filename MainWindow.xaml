@@ -380,8 +380,8 @@
             <!-- 右側：首頁顯示狀態；連線分頁顯示細節、中斷、截圖。設定選單都在 -->
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
                 <StackPanel x:Name="IdleStatus" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="Gray" Margin="10,0,6,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="StatusText" Text="{local:T '未連線'}" MaxWidth="420" TextTrimming="CharacterEllipsis"
+                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="Gray" Margin="10,0,6,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    <TextBlock x:Name="StatusText" MaxWidth="420" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" Margin="0,0,6,0"
                                WindowChrome.IsHitTestVisibleInChrome="True"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>

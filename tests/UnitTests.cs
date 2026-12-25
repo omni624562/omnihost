@@ -188,7 +188,7 @@ static class UnitTests
         string text = Show(b, a);
         T.Has(text, "CPU 25% ok", "CPU 用量是兩次取樣之間的比例");
         T.Has(text, "1.2 / 3.7 GB ok", "記憶體：已用／全部");
-        T.Has(text, "/ 81% warn", "磁碟用量，75% 以上標成黃色");
+        T.Has(text, T.Tr("磁碟（/）") + " 81% warn", "磁碟用量，75% 以上標成黃色");
         T.Has(text, "0.18", "負載");
         T.Has(text, "12", "開機天數");
         string busy = Show(Parse(head + "cpu  1095 0 0 5005 0 0 0 0 0 0\n" + disk.Replace("81%", "93%"))!, a);

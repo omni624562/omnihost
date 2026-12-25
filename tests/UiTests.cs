@@ -155,7 +155,7 @@ static class UiTests
     // ── SSH 終端機 ───────────────────────────────────────
 
     /// <summary>連到本機的測試 SSH 伺服器，回傳終端機分頁（連不上回傳 null）。</summary>
-    static async Task<object?> ConnectSsh(MainWindow w)
+    internal static async Task<object?> ConnectSsh(MainWindow w)
     {
         T.Section("SSH 連線（本機的測試伺服器）");
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
@@ -210,7 +210,7 @@ static class UiTests
         T.Log("  頁面：" + page);
         T.Has(page, "CPU 25%", "CPU 用量");
         T.Has(page, T.Tr("記憶體") + " 1.2 / 3.7 GB", "記憶體");
-        T.Has(page, T.Tr("磁碟") + " / 81%", "磁碟");
+        T.Has(page, T.Tr("磁碟（/）") + " 81%", "磁碟");
         T.Has(page, T.Tr("負載") + " 0.18", "負載");
         T.Has(page, "|ok,ok,warn,,|", "顏色：正常綠色、磁碟 81% 黃色");
         T.Has(page, "|24px", "終端機往上讓出位置");
