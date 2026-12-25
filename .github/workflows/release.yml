@@ -1,0 +1,97 @@
+# 推送版本標籤（例如 v1.0.1）時：產生免安裝的單一執行檔、檢查能啟動，然後建立 GitHub release 並附上執行檔。
+# 標籤必須和 OmniHost.csproj 的 <Version> 相同（v1.0.1 對 1.0.1），否則不發佈。
+# 發佈後只留最新兩個 release，更舊的自動刪除（標籤保留）。
+# 在 Actions 頁面手動執行時只建置與檢查，執行檔存成附件，不會建立 release。
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: 標籤要和專案的版本號相同
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content OmniHost.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { Write-Error "標籤 $env:GITHUB_REF_NAME 和 OmniHost.csproj 的版本 $version 不一致"; exit 1 }
+          "標籤與版本一致：$version"
+
+      - name: 單元測試
+        shell: pwsh
+        run: ./tests/run.ps1 -Only unit
+
+      - name: 產生執行檔並檢查能啟動
+        shell: pwsh
+        run: ./publish.ps1
+
+      - name: 檢查碼
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/OmniHost.exe -Algorithm SHA256).Hash
+          "``OmniHost.exe`` SHA-256：``$hash``" | Set-Content dist/notes.md -Encoding utf8
+          Get-Content dist/notes.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OmniHost
+          path: |
+            dist/OmniHost.exe
+            dist/notes.md
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 上傳測試記錄
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs
+          path: ~/AppData/Local/Temp/OmniHostTests/run-*/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OmniHost
+          path: dist
+
+      - name: 建立 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/OmniHost.exe --repo "$GITHUB_REPOSITORY" --verify-tag --title "OmniHost ${TAG#v}" --notes-file dist/notes.md --generate-notes
+
+      # 只留最新兩個 release（含剛建立的這個）；更舊的連同附件刪除，標籤與原始碼歷史保留
+      - name: 只留最新兩代 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft | not) | .tagName' \
+            | tail -n +3 \
+            | while read -r old; do echo "刪除舊的 release：$old"; gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes; done
