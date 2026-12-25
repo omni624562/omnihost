@@ -88,6 +88,11 @@ static class Published
                 app.CloseMainWindow();
                 if (!app.WaitForExit(8000)) app.Kill(true); // 這個程式是測試自己啟動的
             }
+            // publish.ps1 只留繁體中文的系統資源（英文是內建的）
+            var languages = Directory.Exists(extract)
+                ? Directory.GetDirectories(extract, "*", SearchOption.AllDirectories).Where(d => File.Exists(Path.Combine(d, "PresentationFramework.resources.dll"))).Select(Path.GetFileName).Order().ToList()
+                : [];
+            T.Eq(string.Join(",", languages), "zh-Hant", "內含的系統語言資源只有繁體中文");
             for (int i = 0; i < 10 && Directory.Exists(extract); i++)
             {
                 try { Directory.Delete(extract, true); }
