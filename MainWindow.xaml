@@ -436,6 +436,8 @@
                             <Separator/>
                             <MenuItem Header="{local:T '匯出伺服器清單…'}" Click="ExportServers_Click"/>
                             <MenuItem Header="{local:T '匯入伺服器清單或 .rdp 檔…'}" Click="ImportServers_Click"/>
+                            <MenuItem Header="{local:T '從 OpenSSH 設定檔匯入…'}" Click="ImportOpenSsh_Click"/>
+                            <MenuItem Header="{local:T '從 PuTTY 匯入…'}" Click="ImportPutty_Click"/>
                             <Separator/>
                             <MenuItem Header="{local:T '管理已信任的主機金鑰…'}" Click="KnownHosts_Click"/>
                             <Separator/>
@@ -505,6 +507,20 @@
                     </Grid>
                     <TextBlock x:Name="NoMatch" Text="{local:T '找不到符合的伺服器'}" Margin="0,4,0,14" Visibility="Collapsed"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <!-- 一台伺服器都沒有時的引導 -->
+                    <StackPanel x:Name="EmptyHome" Margin="0,4,0,20" MaxWidth="640" HorizontalAlignment="Left" Visibility="Collapsed">
+                        <TextBlock Text="{local:T '還沒有伺服器'}" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="{local:T '加入要連線的電腦：VNC（Raspberry Pi／RealVNC）、Windows 遠端桌面（RDP），或 SSH 終端機與檔案傳輸。密碼存在 Windows 認證管理員，不會寫進設定檔。'}"
+                                   TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <WrapPanel Margin="0,14,0,0">
+                            <Button Content="{local:T '新增伺服器'}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,8" Click="AddServer_Click"/>
+                            <Button Content="{local:T '從 OpenSSH 設定檔匯入…'}" Margin="0,0,8,8" Click="ImportOpenSsh_Click"/>
+                            <Button Content="{local:T '從 PuTTY 匯入…'}" Margin="0,0,8,8" Click="ImportPutty_Click"/>
+                            <Button Content="{local:T '匯入伺服器清單或 .rdp 檔…'}" Margin="0,0,8,8" Click="ImportServers_Click"/>
+                        </WrapPanel>
+                        <TextBlock Text="{local:T '只想連一次？按 Ctrl+Shift+K，輸入「帳號@主機」就能不儲存直接連線。'}"
+                                   TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
                     <ItemsControl x:Name="ServerList">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>

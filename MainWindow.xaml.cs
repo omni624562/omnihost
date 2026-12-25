@@ -1461,6 +1461,7 @@ public partial class MainWindow : Window
         Sync(_serverCards, shown);
         Sync(_tunnelCards, _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList());
         NoMatch.Visibility = q.Length > 0 && shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyHome.Visibility = _servers.Count == 0 && q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         int online = _servers.Count(s => s.Online == true);
         // 搜尋中：寫出按 Enter 會連到哪一台（第一台符合的），免得連錯
@@ -1599,6 +1600,59 @@ public partial class MainWindow : Window
         }
         foreach (var entry in clear) entry.Clear();
         return true;
+    }
+
+    void ImportOpenSsh_Click(object sender, RoutedEventArgs e)
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path = System.IO.Path.Combine(home, ".ssh", "config");
+        if (!File.Exists(path))
+        {
+            MessageBox.Show(this, L.F($"找不到 OpenSSH 的設定檔：\n{path}"), L.T("從 OpenSSH 設定檔匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        List<ServerProfile> found;
+        try { found = SshImport.FromOpenSsh(File.ReadAllText(path), home); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, L.F($"讀不到設定檔：{ex.Message}"), L.T("從 OpenSSH 設定檔匯入"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        ImportSshServers(found, L.T("從 OpenSSH 設定檔匯入"), L.T("設定檔裡沒有寫明名稱的 Host。"),
+                         L.T("只匯入主機、Port、帳號與金鑰檔；ProxyJump、轉送等其他設定沒有匯入。"));
+    }
+
+    void ImportPutty_Click(object sender, RoutedEventArgs e)
+    {
+        var (found, noUser) = SshImport.FromPutty();
+        ImportSshServers(found, L.T("從 PuTTY 匯入"), L.T("這台電腦的 PuTTY 沒有儲存 SSH 工作階段。"),
+                         L.T("只匯入主機、Port 與帳號；PuTTY 格式（.ppk）的金鑰檔沒有匯入，這些伺服器會用密碼登入。") +
+                         (noUser > 0 ? "\n" + L.F($"另外有 {noUser} 個工作階段沒有設定帳號，沒有匯入。") : ""));
+    }
+
+    /// <summary>把從別的 SSH 用戶端讀到的伺服器加入清單：同主機、Port、帳號的 SSH 伺服器已存在就略過；加入前列出名稱讓使用者確認。</summary>
+    void ImportSshServers(List<ServerProfile> found, string title, string none, string note)
+    {
+        var loaded = new List<ServerProfile>();
+        foreach (var s in found)
+            if (!_servers.Concat(loaded).Any(x => x.Kind == ServerKind.Ssh && x.Port == s.Port && x.TunnelId == null &&
+                                                  string.Equals(x.Host, s.Host, StringComparison.OrdinalIgnoreCase) &&
+                                                  string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase))) loaded.Add(s);
+        int skipped = found.Count - loaded.Count;
+        if (loaded.Count == 0)
+        {
+            MessageBox.Show(this, found.Count == 0 ? none : L.F($"找到的 {found.Count} 台都已經在清單裡了。"), title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        string names = string.Join("\n", loaded.Take(15).Select(s => "・" + s.DisplayName + (s.Name.Length > 0 ? "　" + s.Address : ""))) + (loaded.Count > 15 ? "\n…" : "");
+        if (ConfirmDialog.Ask(this, title, L.F($"找到 {loaded.Count} 台可以加入的 SSH 伺服器：") + "\n\n" + names +
+                              (skipped > 0 ? "\n\n" + L.F($"另外 {skipped} 台已經在清單裡，會略過。") : ""),
+                              L.T("加入清單"), after: note, defaultYes: true) != MessageBoxResult.Yes) return;
+        if (!ConfirmImport(loaded, [], title)) return;
+        _servers.AddRange(loaded);
+        ServerStore.Save(_servers);
+        RefreshServers();
+        _ = CheckOnlineAsync();
+        SetStatus(L.F($"已加入 {loaded.Count} 台 SSH 伺服器"), DotOk);
     }
 
     /// <summary>匯入 Windows 遠端桌面的 .rdp 檔（可一次選多個）；同主機、Port、帳號的 RDP 伺服器已存在就略過。</summary>
