@@ -136,6 +136,7 @@ public partial class SftpView : UserControl, ISessionView
         catch (Exception ex)
         {
             error = ex is OperationCanceledException ? null : OverlayLook.Friendly(ex);
+            LogonFailed = ex is LoginFailedException;
         }
         finally
         {
@@ -762,6 +763,8 @@ public partial class SftpView : UserControl, ISessionView
     string _transferWhat = "";
     /// <summary>正在上傳、下載或刪除。</summary>
     public bool Transferring => _transferCts != null;
+    /// <summary>帳號、密碼或金鑰不對而登入失敗。</summary>
+    public bool LogonFailed { get; private set; }
     /// <summary>正在傳輸或刪除的項目名稱（做完一個就清空），失敗或取消時用來說明停在哪裡。</summary>
     string _current = "";
 

@@ -182,6 +182,7 @@ public sealed class TunnelManager
         catch (SshAuthenticationException)
         {
             ssh.Dispose();
+            if (!t.UseKeyFile) CredentialStore.Delete(t.Host, t.Port); // 記住的密碼不對了：清掉，下次連線會重新詢問
             throw new IOException(L.F($"SSH tunnel「{t.DisplayName}」登入失敗，請確認帳號密碼"));
         }
         catch

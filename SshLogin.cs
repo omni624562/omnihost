@@ -67,6 +67,6 @@ static class SshLogin
         // 要在背景執行：SSH.NET 會在呼叫端執行緒等金鑰交換完成，而確認主機金鑰的視窗需要 UI 執行緒，直接呼叫會互等卡死
         try { await Task.Run(() => client.ConnectAsync(CancellationToken.None)); }
         catch (Exception) when (rejected) { throw new IOException(L.T("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）")); }
-        catch (SshAuthenticationException) { throw new IOException(L.T("SSH 登入失敗，請確認帳號密碼或金鑰")); }
+        catch (SshAuthenticationException) { throw new LoginFailedException(L.T("SSH 登入失敗，請確認帳號密碼或金鑰")); }
     }
 }

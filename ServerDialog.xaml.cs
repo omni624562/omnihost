@@ -14,7 +14,15 @@ public partial class ServerDialog : Window
     public ServerDialog(ServerProfile? existing, IEnumerable<TunnelProfile> tunnels, IEnumerable<string> groups)
     {
         InitializeComponent();
-        var choices = new List<TunnelChoice> { new(null, L.T("直接連線")) };
+        // 不超出螢幕：太高時表單會出現捲軸，按鈕列留在底部；開在主視窗中央時也不讓標題列跑到螢幕外
+        MaxHeight = SystemParameters.WorkArea.Height;
+        Loaded += (_, _) =>
+        {
+            var area = SystemParameters.WorkArea;
+            if (Top + ActualHeight > area.Bottom) Top = area.Bottom - ActualHeight;
+            if (Top < area.Top) Top = area.Top;
+        };
+        var choices = new List<TunnelChoice> { new(null, L.T("不使用（直接連線）")) };
         choices.AddRange(tunnels.Select(t => new TunnelChoice(t.Id, L.F($"{t.DisplayName}（{t.Address}）"))));
         TunnelBox.ItemsSource = choices;
         TunnelBox.SelectedItem = choices.FirstOrDefault(c => c.Id == existing?.TunnelId) ?? choices[0];
@@ -64,12 +72,16 @@ public partial class ServerDialog : Window
 
     void Save_Click(object sender, RoutedEventArgs e)
     {
-        string host = HostBox.Text.Trim();
+        // 習慣寫成「帳號@主機」或「主機:Port」的，拆到各自的欄位
+        var (host, hostUser, hostPort) = ServerProfile.SplitHost(HostBox.Text);
+        if (hostUser != null && UserBox.Text.Trim().Length == 0) UserBox.Text = hostUser;
+        if (hostPort != null) PortBox.Text = hostPort;
+        HostBox.Text = host;
         if (host.Length == 0) { ShowError(L.T("請輸入主機位址")); return; }
         if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError(L.T("Port 必須是 1～65535")); return; }
         bool useKey = SelectedKind == ServerKind.Ssh && SshKeyRadio.IsChecked == true;
         if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError(L.T("找不到金鑰檔")); return; }
-        if (SelectedKind == ServerKind.Ssh && UserBox.Text.Trim().Length == 0) { ShowError(L.T("SSH 需要帳號")); return; }
+        if (UserBox.Text.Trim().Length == 0) { ShowError(L.T("請輸入帳號")); return; }
         string forwards = SelectedKind == ServerKind.Ssh ? ForwardBox.Text.Trim() : "";
         string mac = MacBox.Text.Trim();
         if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError(L.T("網路卡位址格式：AA-BB-CC-DD-EE-FF")); return; }

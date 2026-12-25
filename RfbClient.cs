@@ -142,7 +142,7 @@ public sealed class RfbClient : IDisposable
         {
             string reason;
             try { reason = await ReadReasonAsync(_ssl, ct); } catch { reason = L.T("帳號或密碼錯誤"); }
-            throw new IOException(L.T("登入失敗：") + reason);
+            throw new LoginFailedException(L.T("登入失敗：") + reason);
         }
 
         // 6. ClientInit（shared = 1）與 ServerInit

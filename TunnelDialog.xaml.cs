@@ -49,7 +49,11 @@ public partial class TunnelDialog : Window
 
     void Save_Click(object sender, RoutedEventArgs e)
     {
-        string host = HostBox.Text.Trim(), user = UserBox.Text.Trim();
+        var (host, hostUser, hostPort) = ServerProfile.SplitHost(HostBox.Text);
+        if (hostUser != null && UserBox.Text.Trim().Length == 0) UserBox.Text = hostUser;
+        if (hostPort != null) PortBox.Text = hostPort;
+        HostBox.Text = host;
+        string user = UserBox.Text.Trim();
         bool useKey = KeyRadio.IsChecked == true;
         if (host.Length == 0) { ShowError(L.T("請輸入主機位址")); return; }
         if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError(L.T("Port 必須是 1～65535")); return; }

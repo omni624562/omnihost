@@ -66,6 +66,20 @@ public sealed class ServerProfile : CardItem
     /// <summary>直接連線且有網路卡位址的實體電腦，可以用 Wake-on-LAN 喚醒。</summary>
     [JsonIgnore] public bool CanWake => TunnelId == null && !CanStartVm && WakeOnLan.ParseMac(MacAddress) != null;
     /// <summary>離線又能喚醒時，點磚會先喚醒。</summary>
+    /// <summary>
+    /// 主機欄寫成「帳號@主機」或「主機:Port」時拆開；沒有的部分回傳 null。
+    /// IPv6 位址（不只一個冒號）不拆。
+    /// </summary>
+    public static (string Host, string? User, string? Port) SplitHost(string text)
+    {
+        string host = text.Trim();
+        string? user = null, port = null;
+        int at = host.LastIndexOf('@');
+        if (at > 0 && at < host.Length - 1) (user, host) = (host[..at], host[(at + 1)..]);
+        if (host.Split(':') is [var name, var p] && name.Length > 0 && int.TryParse(p, out int n) && n is >= 1 and <= 65535) (host, port) = (name, p);
+        return (host, user, port);
+    }
+
     [JsonIgnore] public bool WakeCanBoot => CanWake && Online == false;
 
     /// <summary>SSH 的 Port 轉送（同 ssh -L）：「本機 Port:遠端主機:遠端 Port」，多組用逗號分開；終端機分頁連線期間有效。</summary>

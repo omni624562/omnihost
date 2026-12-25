@@ -3,6 +3,9 @@ namespace OmniHost;
 public enum SessionState { Connecting, Connected, Ended }
 
 /// <summary>連線分頁（VNC、RDP）的共同介面，主視窗只透過這個介面管理分頁。</summary>
+/// <summary>帳號、密碼或金鑰不對而登入失敗（主視窗據此清掉記住的密碼並重新詢問）。</summary>
+public sealed class LoginFailedException(string message) : System.IO.IOException(message);
+
 public interface ISessionView
 {
     ServerProfile Profile { get; }

@@ -634,6 +634,7 @@ public partial class MainWindow : Window
         if (tab.Window is { } win) { win.BringUp(); return; } // 在獨立視窗裡：把那個視窗叫到前面
         if (_active != tab) SavePreview(_active);
         _active = tab;
+        Title = tab == _home ? "OmniHost" : tab.Title.Text + " - OmniHost"; // 工作列與 Alt+Tab 看得出現在是哪一台
         foreach (var t in _tabs.Where(t => t.Window == null))
         {
             bool on = t == tab;
@@ -983,18 +984,41 @@ public partial class MainWindow : Window
         {
             if (msg == WM_CLIPBOARDUPDATE) SendLocalClipboard();
             if (msg == WM_HOTKEY && w == QuickHotkeyId) { OpenQuickConnect(); handled = true; }
+            else if (msg == WM_HOTKEY && (w == PrevTabHotkeyId || w == NextTabHotkeyId)) { StepTab(w == NextTabHotkeyId ? 1 : -1); handled = true; }
+            else if (msg == WM_HOTKEY && w == FullscreenHotkeyId)
+            {
+                if (_fullscreen) ExitFullscreen();
+                else if (FullscreenButton.Visibility == Visibility.Visible) EnterFullscreen();
+                handled = true;
+            }
             return IntPtr.Zero;
         });
-        // 快速連線的快速鍵只在本程式是前景視窗時註冊，不影響其他程式
-        Activated += (_, _) => RegisterHotKey(source.Handle, QuickHotkeyId, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 0x4B /* K */);
-        Deactivated += (_, _) => UnregisterHotKey(source.Handle, QuickHotkeyId);
+        // 快速鍵只在本程式是前景視窗時註冊，不影響其他程式
+        Activated += (_, _) =>
+        {
+            RegisterHotKey(source.Handle, QuickHotkeyId, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 0x4B /* K */);
+            RegisterHotKey(source.Handle, PrevTabHotkeyId, MOD_CONTROL | MOD_ALT, 0x25 /* ← */);
+            RegisterHotKey(source.Handle, NextTabHotkeyId, MOD_CONTROL | MOD_ALT, 0x27 /* → */);
+            RegisterHotKey(source.Handle, FullscreenHotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x0D /* Enter */);
+        };
+        Deactivated += (_, _) =>
+        {
+            foreach (int id in new[] { QuickHotkeyId, PrevTabHotkeyId, NextTabHotkeyId, FullscreenHotkeyId }) UnregisterHotKey(source.Handle, id);
+        };
+    }
+
+    /// <summary>切到上一個或下一個分頁（Ctrl+Alt+←／→；含首頁，不含移到獨立視窗的分頁）。</summary>
+    void StepTab(int step)
+    {
+        var shown = _tabs.Where(t => t.Window == null).ToList();
+        if (shown.Count > 1) SelectTab(shown[(shown.IndexOf(_active) + step + shown.Count) % shown.Count]);
     }
 
     // ── 快速連線（Ctrl+Shift+K） ─────────────────────────
     // 遠端畫面分頁的鍵盤由 RDP、終端機元件直接接收，視窗收不到按鍵，所以用系統快速鍵
 
-    const int WM_HOTKEY = 0x0312, QuickHotkeyId = 0x5148;
-    const uint MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
+    const int WM_HOTKEY = 0x0312, QuickHotkeyId = 0x5148, PrevTabHotkeyId = 0x5149, NextTabHotkeyId = 0x514A, FullscreenHotkeyId = 0x514B;
+    const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint mods, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
 
@@ -1219,8 +1243,11 @@ public partial class MainWindow : Window
 
         await run();
 
-        // RDP 帳號或密碼錯誤：刪掉存著的（錯誤）密碼，用 OmniHost 的視窗重問；登入成功才會再記住
-        if (view is RdpView { LogonFailed: true } && _tabs.Contains(tab))
+        // 帳號或密碼錯誤：刪掉存著的（錯誤）密碼，用 OmniHost 的視窗重問；登入成功才會再記住。
+        // 不這樣做的話，記住的密碼失效後每次重新連線都拿同一組舊密碼去試，永遠不會再問。（金鑰檔登入沒有密碼可問）
+        bool logonFailed = view is RdpView { LogonFailed: true } ||
+                           (!profile.UsesKeyFile && view is SshView { LogonFailed: true } or SftpView { LogonFailed: true } or VncView { LogonFailed: true });
+        if (logonFailed && _tabs.Contains(tab))
         {
             CredentialStore.Delete(keyHost, port);
             await ConnectToAsync(profile, files, L.T("帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。"));
@@ -1621,7 +1648,7 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             SearchBox.Clear();
-            _ = ConnectToAsync(first);
+            ConnectServer(first);
         }
         else if (e.Key == Key.Escape && SearchBox.Text.Length > 0)
         {
@@ -1643,7 +1670,7 @@ public partial class MainWindow : Window
             s.TileStatus = "Connected";
             if (s.IsSsh)
             {
-                // SSH 可開多個分頁，列出各有幾個；點磚會再開一個終端機
+                // SSH 可開多個分頁，列出各有幾個；點磚會切到開著的終端機（要再開一個用分頁右鍵選單）
                 static string Part(string name, int n) => n == 0 ? "" : n == 1 ? name : $"{name} ×{n}";
                 var parts = new[] { Part(L.T("終端機"), live.Count(v => v is not SftpView)), Part(L.T("檔案"), live.Count(v => v is SftpView)) }
                             .Where(x => x.Length > 0);
@@ -1971,6 +1998,12 @@ public partial class MainWindow : Window
             if (wake == MessageBoxResult.Yes) _ = WakeAndConnectAsync(p);
             if (wake != MessageBoxResult.No) return;
         }
+        // SSH 已經有開著的終端機：切過去，不再多開一個（要再開一個用分頁右鍵的「再開一個分頁」）
+        if (p.IsSsh && _tabs.FirstOrDefault(t => t.View is SshView { State: not SessionState.Ended } v && v.Profile == p) is { } open)
+        {
+            SelectTab(open);
+            return;
+        }
         _ = ConnectToAsync(p);
     }
 
@@ -2263,7 +2296,7 @@ public partial class MainWindow : Window
     /// </summary>
     void UpdateTitleAutoHide()
     {
-        string tip = _fullscreen ? L.T("離開全螢幕") : L.T("全螢幕");
+        string tip = _fullscreen ? L.T("離開全螢幕（Ctrl+Alt+Enter）") : L.T("全螢幕（Ctrl+Alt+Enter）");
         FullscreenButton.Content = _fullscreen ? "\uE73F" : "\uE740";
         FullscreenButton.ToolTip = tip;
         AutomationProperties.SetName(FullscreenButton, tip);

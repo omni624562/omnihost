@@ -16,6 +16,8 @@
         <TextBlock Margin="0,0,0,12">
             <Hyperlink Click="OpenSettings_Click"><Run Text="{local:T '開啟設定資料夾'}"/></Hyperlink><Run Text="　·　"/><Hyperlink Click="OpenLogs_Click"><Run Text="{local:T '開啟記錄資料夾'}"/></Hyperlink>
         </TextBlock>
+        <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="{local:T '快速鍵：Ctrl+Shift+K 快速連線　Ctrl+Alt+←／→ 切換分頁　Ctrl+Alt+Enter 全螢幕　Ctrl+F 搜尋（首頁）'}"/>
         <TextBlock x:Name="ComponentsText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
         <Button Content="{local:T '關閉'}" MinWidth="72" HorizontalAlignment="Right" Margin="0,16,0,0" IsCancel="True" IsDefault="True"/>
     </StackPanel>

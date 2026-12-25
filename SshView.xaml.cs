@@ -109,6 +109,7 @@ public partial class SshView : UserControl, ISessionView
         catch (Exception ex)
         {
             error = ex is OperationCanceledException ? null : OverlayLook.Friendly(ex);
+            LogonFailed = ex is LoginFailedException;
         }
         finally
         {
@@ -581,6 +582,8 @@ public partial class SshView : UserControl, ISessionView
     }
 
     public bool EndedWithError { get; private set; }
+    /// <summary>帳號、密碼或金鑰不對而登入失敗。</summary>
+    public bool LogonFailed { get; private set; }
     string _endText = "";
     public void ShowRetry(string text) => OverlayText.Text = _endText + "\n" + text;
 
