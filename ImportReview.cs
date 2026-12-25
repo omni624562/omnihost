@@ -79,8 +79,7 @@ static class ImportReview
             text.Append("\n• ").Append(Visible(e.Title));
             foreach (string line in e.Lines) text.Append("\n      ").Append(Visible(line));
         }
-        text.Append("\n\n").Append(L.T("來源不明或看不懂上面的內容時，請選「否」。"));
-        text.Append("\n\n").Append(L.T("是：照原樣匯入\n否：匯入，但清除上面這些設定\n取消：不匯入"));
+        text.Append("\n\n").Append(L.T("來源不明或看不懂上面的內容時，請選「清除這些設定後匯入」。"));
         return text.ToString();
     }
 

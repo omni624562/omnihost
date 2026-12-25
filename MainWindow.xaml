@@ -387,8 +387,8 @@
                 </StackPanel>
                 <!-- SSH 終端機分頁：常用指令片段 -->
                 <!-- 同步輸入：打開時，目前 SSH 分頁打的字也送到其他已連線的 SSH 分頁 -->
-                <Button x:Name="BroadcastButton" Style="{StaticResource TitleIconButton}" Content="&#xE895;" Visibility="Collapsed"
-                        ToolTip="{local:T '同步輸入到所有 SSH 分頁（目前關閉）'}" AutomationProperties.Name="{local:T '同步輸入'}" Click="BroadcastButton_Click"/>
+                <Button x:Name="BroadcastButton" Style="{StaticResource TitleIconButton}" Content="&#xEC05;" Visibility="Collapsed"
+                        ToolTip="{local:T '同步輸入到所有 SSH 分頁（目前關閉）'}" AutomationProperties.Name="{local:T '同步輸入到所有 SSH 分頁（目前關閉）'}" Click="BroadcastButton_Click"/>
                 <Button x:Name="SnippetButton" Style="{StaticResource TitleIconButton}" Content="&#xE943;" Visibility="Collapsed"
                         ToolTip="{local:T '指令片段'}" AutomationProperties.Name="{local:T '指令片段'}" Click="SnippetButton_Click"/>
                 <!-- SSH 分割窗格：右邊再開一個連到同一台的終端機 -->

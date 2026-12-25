@@ -41,7 +41,7 @@ public partial class MainWindow
         var (glyph, brushKey) = TabKind(view.Profile, view is SftpView);
         win.SetContent(tab.Content, view, glyph, (Brush)FindResource(brushKey));
         win.PutBack = () => ReattachTab(tab);
-        win.CloseTab = () => CloseTab(tab);
+        win.CloseTab = () => UserCloseTab(tab);
         win.SendCtrlAltDel = () => { SendCtrlAltDel(view); view.FocusScreen(); };
         win.Screenshot = save => _ = TakeScreenshotAsync(save, win, view);
         win.Refresh(tab.Title.Text, StateBrush(view));

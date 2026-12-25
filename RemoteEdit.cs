@@ -139,9 +139,10 @@ static class RemoteEdits
     }
 
     /// <summary>顯示在主視窗上的訊息；主視窗已關閉時不顯示。</summary>
-    public static bool Ask(string text, string title, bool yesNo = false) =>
+    public static bool Ask(string text, string title, string? yes = null) =>
         Application.Current?.MainWindow is { IsLoaded: true } main &&
-        MessageBox.Show(main, text, title, yesNo ? MessageBoxButton.YesNo : MessageBoxButton.OK, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        (yes == null ? MessageBox.Show(main, text, title, MessageBoxButton.OK, MessageBoxImage.Warning)
+                     : ConfirmDialog.Ask(main, title, text, yes)) == MessageBoxResult.Yes;
 
     /// <summary>程式結束：清除暫存檔，還沒存回的留著。</summary>
     public static void CleanUp()

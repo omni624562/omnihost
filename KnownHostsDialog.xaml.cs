@@ -62,8 +62,8 @@ public partial class KnownHostsDialog : Window
     {
         var keys = List.SelectedItems.Cast<Entry>().Select(x => x.Key).ToHashSet();
         if (keys.Count == 0) return;
-        if (MessageBox.Show(this, L.F($"刪除 {keys.Count} 筆記錄？\n\n下次連線到這些主機時，會再顯示指紋請你確認。"),
-                            L.T("刪除已信任的主機金鑰"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (ConfirmDialog.Ask(this, L.T("刪除已信任的主機金鑰"), L.F($"刪除 {keys.Count} 筆記錄？\n\n下次連線到這些主機時，會再顯示指紋請你確認。"),
+                              L.T("刪除")) != MessageBoxResult.Yes) return;
         try
         {
             File.WriteAllLines(_path, File.ReadAllLines(_path).Where(l => !keys.Contains(l.Split(' ', 2)[0])));

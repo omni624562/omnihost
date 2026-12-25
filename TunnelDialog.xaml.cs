@@ -74,8 +74,8 @@ public partial class TunnelDialog : Window
     void Delete_Click(object sender, RoutedEventArgs e)
     {
         string extra = _usedBy > 0 ? L.F($"\n\n有 {_usedBy} 台伺服器經由這條 tunnel，刪除後會改為直接連線。") : "";
-        if (MessageBox.Show(this, L.F($"要刪除 SSH tunnel「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。{extra}"),
-                L.T("刪除 SSH tunnel"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (ConfirmDialog.Ask(this, L.T("刪除 SSH tunnel"), L.F($"要刪除 SSH tunnel「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。{extra}"),
+                              L.T("刪除")) != MessageBoxResult.Yes) return;
         CredentialStore.Delete(Profile.Host, Profile.Port);
         Deleted = true;
         DialogResult = true;

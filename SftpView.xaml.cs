@@ -135,7 +135,7 @@ public partial class SftpView : UserControl, ISessionView
         }
         catch (Exception ex)
         {
-            error = ex is OperationCanceledException ? null : ex.Message;
+            error = ex is OperationCanceledException ? null : OverlayLook.Friendly(ex);
         }
         finally
         {
@@ -315,8 +315,8 @@ public partial class SftpView : UserControl, ISessionView
     {
         var items = LocalList.SelectedItems.Cast<FileItem>().ToList();
         if (items.Count == 0 || _localPath.Length == 0) return;
-        if (MessageBox.Show(Window.GetWindow(this), L.F($"要把 {Describe(items)} 移到資源回收筒嗎？"), L.T("刪除本機項目"),
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (ConfirmDialog.Ask(Window.GetWindow(this), L.T("刪除本機項目"), L.F($"要把 {Describe(items)} 移到資源回收筒嗎？"),
+                              L.T("移到資源回收筒"), defaultYes: true) != MessageBoxResult.Yes) return;
         try
         {
             foreach (var i in items)
@@ -514,9 +514,11 @@ public partial class SftpView : UserControl, ISessionView
     async void RemoteDelete_Click(object sender, RoutedEventArgs e)
     {
         var items = RemoteList.SelectedItems.Cast<FileItem>().ToList();
-        if (items.Count == 0 || _sftp == null) return;
-        if (MessageBox.Show(Window.GetWindow(this), L.F($"要永久刪除遠端的 {Describe(items)} 嗎？\n\n遠端刪除無法復原。"), L.T("刪除遠端項目"),
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (items.Count == 0 || _sftp == null || _transferCts != null) return; // 傳輸中不能刪除：兩件事會共用同一組進度與取消
+        if (ConfirmDialog.Ask(Window.GetWindow(this), L.T("刪除遠端項目"),
+                L.F($"要永久刪除「{Profile.DisplayName}」上的 {Describe(items)} 嗎？\n\n位置：{_remotePath}\n\n遠端刪除無法復原") +
+                (items.Any(i => i.IsDir) ? L.T("，資料夾會連同裡面的內容一起刪除。") : L.T("。")),
+                L.T("永久刪除")) != MessageBoxResult.Yes) return;
         await RunTransferAsync("刪除", async ct =>
         {
             foreach (var i in items) await DeleteRemoteAsync(i, ct);
@@ -526,6 +528,7 @@ public partial class SftpView : UserControl, ISessionView
     async Task DeleteRemoteAsync(FileItem item, CancellationToken ct)
     {
         SetTransferText(L.F($"刪除：{item.FullPath}"), StatusKind.Delete);
+        _current = item.Name;
         if (item.IsDir)
         {
             var children = new List<FileItem>();
@@ -560,7 +563,7 @@ public partial class SftpView : UserControl, ISessionView
     {
         if (RemoteList.SelectedItem is not FileItem f || RemoteEdits.Find(ServerKey, f.FullPath) is not { } edit) return;
         if (edit.Busy) { SetEditText(L.F($"「{edit.Name}」正在存回伺服器，請稍後再試"), StatusKind.Info); return; }
-        if (edit.HasUnsent() && !RemoteEdits.Ask(L.F($"「{edit.Name}」有修改還沒存回伺服器。要放棄這些修改嗎？"), L.T("結束編輯"), yesNo: true)) return;
+        if (edit.HasUnsent() && !RemoteEdits.Ask(L.F($"「{edit.Name}」有修改還沒存回伺服器。要放棄這些修改嗎？"), L.T("結束編輯"), L.T("放棄修改"))) return;
         RemoteEdits.End(edit);
         SetEditText(L.F($"已結束編輯「{edit.Name}」，之後再存檔不會存回伺服器"), StatusKind.Info);
     }
@@ -603,7 +606,7 @@ public partial class SftpView : UserControl, ISessionView
             if (!writable)
             {
                 SetEditText("", StatusKind.None);
-                if (!RemoteEdits.Ask(L.F($"登入的帳號沒有權限修改「{item.Name}」，改了也無法存回伺服器。\n\n要以唯讀方式開啟嗎？"), L.T("沒有修改權限"), yesNo: true)) return;
+                if (!RemoteEdits.Ask(L.F($"登入的帳號沒有權限修改「{item.Name}」，改了也無法存回伺服器。\n\n要以唯讀方式開啟嗎？"), L.T("沒有修改權限"), L.T("以唯讀開啟"))) return;
                 string copy = RemoteEdits.NewLocalPath(item.Name);
                 await File.WriteAllBytesAsync(copy, data);
                 File.SetAttributes(copy, FileAttributes.ReadOnly);
@@ -660,18 +663,18 @@ public partial class SftpView : UserControl, ISessionView
         {
             var sftp = _sftp ?? throw new IOException(L.T("與伺服器的連線中斷了"));
             SetEditText(L.F($"存回伺服器：{edit.Name}"), StatusKind.Upload);
-            string? ask = null;
+            string? ask = null, yes = null;
             try
             {
                 var now = await sftp.GetAttributesAsync(edit.RemotePath, CancellationToken.None);
                 if ((now.LastWriteTimeUtc, now.Size) != edit.Remote)
-                    ask = L.F($"「{edit.Name}」在你編輯的時候，伺服器上的檔案也被改過了（{now.LastWriteTime:yyyy/MM/dd HH:mm:ss}）。\n\n是：用你的版本覆寫　否：先不存回");
+                    (ask, yes) = (L.F($"「{edit.Name}」在你編輯的時候，伺服器上的檔案也被改過了（{now.LastWriteTime:yyyy/MM/dd HH:mm:ss}）。\n\n取消的話先不存回，你的修改還在這台電腦上。"), L.T("用我的版本覆寫"));
             }
             catch (SftpPathNotFoundException)
             {
-                ask = L.F($"「{edit.Name}」已經不在伺服器上，可能被刪除或改名了。\n\n是：用你的版本重新建立　否：先不存回");
+                (ask, yes) = (L.F($"「{edit.Name}」已經不在伺服器上，可能被刪除或重新命名了。\n\n取消的話先不存回，你的修改還在這台電腦上。"), L.T("用我的版本重新建立"));
             }
-            if (ask != null && !RemoteEdits.Ask(ask, L.T("存回伺服器"), yesNo: true))
+            if (ask != null && !RemoteEdits.Ask(ask, L.T("存回伺服器"), yes))
             {
                 SetEditText(L.F($"「{edit.Name}」的修改沒有存回；再存檔一次會重新詢問"), StatusKind.Info);
                 return;
@@ -757,6 +760,10 @@ public partial class SftpView : UserControl, ISessionView
     long _doneBytes, _totalBytes;
     int _fileNo, _totalFiles;
     string _transferWhat = "";
+    /// <summary>正在上傳、下載或刪除。</summary>
+    public bool Transferring => _transferCts != null;
+    /// <summary>正在傳輸或刪除的項目名稱（做完一個就清空），失敗或取消時用來說明停在哪裡。</summary>
+    string _current = "";
 
     async Task UploadAsync(List<string> paths)
     {
@@ -800,7 +807,7 @@ public partial class SftpView : UserControl, ISessionView
                 await UploadItemAsync(e.FullName, RemoteJoin(remote, e.Name), ct);
             return;
         }
-        string name = Path.GetFileName(local);
+        string name = _current = Path.GetFileName(local);
         long before = _doneBytes;
         _fileNo++;
         _lastUiTick = -1000;
@@ -809,6 +816,7 @@ public partial class SftpView : UserControl, ISessionView
         var progress = new Progress<UploadFileProgressReport>(r => ReportProgress(name, before + (long)r.TotalBytesUploaded));
         await _sftp!.UploadFileAsync(input, remote, true, progress, ct);
         _doneBytes = before + input.Length;
+        _current = "";
     }
 
     async Task DownloadAsync(List<FileItem> items)
@@ -855,19 +863,26 @@ public partial class SftpView : UserControl, ISessionView
         long before = _doneBytes;
         _fileNo++;
         _lastUiTick = -1000;
+        _current = item.Name;
         ReportProgress(item.Name, before);
+        // 先下載到暫存檔，完成才換掉原本的檔案：取消或失敗時，本機原有的同名檔案還在
+        string part = local + ".part";
         try
         {
-            await using var output = File.Create(local);
-            var progress = new Progress<DownloadFileProgressReport>(r => ReportProgress(item.Name, before + (long)r.TotalBytesDownloaded));
-            await _sftp!.DownloadFileAsync(item.FullPath, output, progress, ct);
+            await using (var output = File.Create(part))
+            {
+                var progress = new Progress<DownloadFileProgressReport>(r => ReportProgress(item.Name, before + (long)r.TotalBytesDownloaded));
+                await _sftp!.DownloadFileAsync(item.FullPath, output, progress, ct);
+            }
+            File.Move(part, local, true);
         }
         catch
         {
-            try { File.Delete(local); } catch (IOException) { } // 不留下下載一半的檔案
+            try { File.Delete(part); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // 不留下下載一半的檔案
             throw;
         }
         _doneBytes = before + item.Size;
+        _current = "";
     }
 
     /// <summary>有同名項目時詢問：true = 覆寫、false = 略過同名項目、null = 取消。</summary>
@@ -875,9 +890,8 @@ public partial class SftpView : UserControl, ISessionView
     {
         if (existing.Count == 0) return true;
         string list = string.Join("\n", existing.Take(8).Select(n => "・" + n)) + (existing.Count > 8 ? L.F($"\n…等 {existing.Count} 個") : "");
-        var r = MessageBox.Show(Window.GetWindow(this),
-            L.F($"{where}已有同名項目：\n\n{list}\n\n是：覆寫　否：略過這些項目，其餘照常傳輸　取消：不傳輸"), L.T("已有同名項目"),
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        var r = ConfirmDialog.Ask(Window.GetWindow(this), L.T("已有同名項目"),
+            L.F($"{where}已有同名項目：\n\n{list}\n\n「略過同名項目」會照常傳輸其餘的項目。"), L.T("覆寫"), L.T("略過同名項目"), L.T("不傳輸"));
         return r switch { MessageBoxResult.Yes => true, MessageBoxResult.No => false, _ => null };
     }
 
@@ -887,6 +901,7 @@ public partial class SftpView : UserControl, ISessionView
         _transferCts = new CancellationTokenSource();
         _doneBytes = _totalBytes = 0;
         _fileNo = _totalFiles = 0;
+        _current = "";
         var busy = what switch { "上傳" => StatusKind.Upload, "下載" => StatusKind.Download, _ => StatusKind.Delete };
         _transferWhat = what = L.T(what); // 呼叫端傳中文原文，用來判斷種類；之後只用來顯示
         _lastUiTick = -1000;
@@ -906,8 +921,18 @@ public partial class SftpView : UserControl, ISessionView
                 : L.F($"{what}完成");
             kind = StatusKind.Done;
         }
-        catch (OperationCanceledException) { result = L.F($"已取消{what}"); kind = StatusKind.Info; }
-        catch (Exception ex) { result = L.F($"{what}失敗：{ex.Message}"); kind = StatusKind.Error; }
+        catch (OperationCanceledException)
+        {
+            // 上傳是直接寫進遠端的檔案，取消時那個檔案只有一部分
+            result = L.F($"已取消{what}") + (busy == StatusKind.Upload && _current.Length > 0 ? L.F($"；遠端的「{_current}」只傳了一部分") : "");
+            kind = StatusKind.Info;
+        }
+        catch (Exception ex)
+        {
+            result = (_current.Length > 0 ? L.F($"{what}「{_current}」失敗：{ex.Message}") : L.F($"{what}失敗：{ex.Message}")) +
+                     (_fileNo > 1 ? L.F($"（前面 {_fileNo - 1} 個檔案已完成，其餘沒有處理）") : "");
+            kind = StatusKind.Error;
+        }
         finally
         {
             _transferCts.Dispose();

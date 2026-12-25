@@ -214,7 +214,14 @@ public partial class MainWindow : Window
         // 直接編輯的遠端檔案還有修改沒存回：先問（Windows 登出時不問，暫存檔一樣會留著）
         if (!_loggingOff && RemoteEdits.Unsent() is { Count: > 0 } unsent &&
             !RemoteEdits.Ask(L.F($"這些檔案有修改還沒存回伺服器：\n\n{string.Join("\n", unsent.Select(u => u.LocalPath))}\n\n仍要關閉 OmniHost 嗎？上面的檔案會留在這台電腦上，但不會自動存回。"),
-                L.T("還沒存回伺服器"), yesNo: true))
+                L.T("還沒存回伺服器"), L.T("仍要關閉")))
+        {
+            e.Cancel = true;
+            _exiting = false;
+            return;
+        }
+        // 還有連線開著：先問（Windows 登出時不問）
+        if (!_loggingOff && !ConfirmClose(_tabs))
         {
             e.Cancel = true;
             _exiting = false;
@@ -486,7 +493,7 @@ public partial class MainWindow : Window
             };
             close.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush"); // 深色標題列時跟著變
             AutomationProperties.SetName(close, L.T("關閉 ") + title);
-            close.Click += (_, _) => CloseTab(tab);
+            close.Click += (_, _) => UserCloseTab(tab);
             Grid.SetColumn(close, 1);
             headerRow.Children.Add(close);
             EnableTabDrag(tab);
@@ -588,16 +595,16 @@ public partial class MainWindow : Window
         {
             menu.Items.Clear();
             if (tab.View is not { } view) return;
-            Item("\uE72C", L.T("重新連線"), () => ReconnectTab(tab));
+            Item("\uE72C", L.T("重新連線"), () => { if (ConfirmClose([tab])) ReconnectTab(tab); });
             if (view.Profile.IsSsh)
                 Item("\uE710", L.T("再開一個分頁"), () => _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1));
             Item("\uE8A7", L.T("移到獨立視窗"), () => DetachTab(tab));
             menu.Items.Add(new Separator());
             var others = _tabs.Where(t => t != _home && t != tab && t.Window == null).ToList();
             var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).Where(t => t.Window == null).ToList();
-            Item("\uE711", L.T("關閉分頁"), () => CloseTab(tab));
-            Item("", L.T("關閉其他分頁"), () => CloseTabs(others, tab), others.Count > 0);
-            Item("", L.T("關閉右邊的分頁"), () => CloseTabs(right, tab), right.Count > 0);
+            Item("\uE711", L.T("關閉分頁"), () => UserCloseTab(tab));
+            Item("", L.T("關閉其他分頁"), () => { if (ConfirmClose(others)) CloseTabs(others, tab); }, others.Count > 0);
+            Item("", L.T("關閉右邊的分頁"), () => { if (ConfirmClose(right)) CloseTabs(right, tab); }, right.Count > 0);
         };
     }
 
@@ -663,6 +670,28 @@ public partial class MainWindow : Window
         ["SubtleFillColorTertiaryBrush"] = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
     };
 
+    /// <summary>
+    /// 使用者要關閉分頁（或重新連線）前確認。會問的情況：一次中斷好幾個連線、
+    /// 關掉連線中的 SSH 終端機（裡面還在執行的程式會停掉）、關掉傳輸中的檔案分頁。
+    /// </summary>
+    bool ConfirmClose(IEnumerable<Tab> tabs)
+    {
+        var live = tabs.Where(t => t.View?.State == SessionState.Connected).ToList();
+        if (live.Count == 0) return true;
+        string text;
+        if (live.Count > 1)
+            text = L.F($"要中斷這 {live.Count} 個連線嗎？") + "\n\n" + string.Join("\n", live.Take(8).Select(t => "・" + t.Title.Text)) + (live.Count > 8 ? "\n…" : "");
+        else if (live[0].View is SshView)
+            text = L.F($"要中斷「{live[0].Title.Text}」的連線嗎？\n\n終端機裡還在執行的程式會停止。");
+        else if (live[0].View is SftpView { Transferring: true })
+            text = L.F($"「{live[0].Title.Text}」還在傳輸檔案，要中斷嗎？");
+        else return true;
+        return ConfirmDialog.Ask(live.Count == 1 && live[0].Window is Window w ? w : this, L.T("中斷連線"), text, L.T("中斷連線")) == MessageBoxResult.Yes;
+    }
+
+    /// <summary>使用者按了關閉分頁：需要時先確認。</summary>
+    void UserCloseTab(Tab tab) { if (ConfirmClose([tab])) CloseTab(tab); }
+
     void CloseTab(Tab tab)
     {
         if (tab == _home) return;
@@ -710,7 +739,7 @@ public partial class MainWindow : Window
         {
             SessionState.Connecting => L.T("取消連線"),
             SessionState.Ended => L.T("關閉分頁"),
-            _ => L.T("中斷連線"),
+            _ => L.T("中斷連線並關閉分頁"),
         };
         DisconnectButton.ToolTip = action;
         AutomationProperties.SetName(DisconnectButton, action);
@@ -722,7 +751,7 @@ public partial class MainWindow : Window
         SetStatus(n > 0 ? L.F($"{n} 個連線中") : L.T("未連線"), n > 0 ? DotOk : DotIdle);
     }
 
-    void DisconnectButton_Click(object sender, RoutedEventArgs e) => CloseTab(_active);
+    void DisconnectButton_Click(object sender, RoutedEventArgs e) => UserCloseTab(_active);
 
     void CadButton_Click(object sender, RoutedEventArgs e) => SendCtrlAltDel();
 
@@ -906,20 +935,36 @@ public partial class MainWindow : Window
 
     void BroadcastButton_Click(object sender, RoutedEventArgs e)
     {
+        // 打開前先列出會收到的分頁：一按就會把打的字送到每一台
+        if (!_broadcast)
+        {
+            var names = _tabs.Where(t => t.View is SshView { State: SessionState.Connected }).Select(t => "・" + t.Title.Text).ToList();
+            if (ConfirmDialog.Ask(this, L.T("同步輸入"),
+                    L.F($"打開後，你在任何一個 SSH 分頁打的字、貼上的內容和指令片段，都會同時送到全部 {names.Count} 個已連線的 SSH 分頁：") +
+                    "\n\n" + string.Join("\n", names.Take(10)) + (names.Count > 10 ? "\n…" : "") + "\n\n" +
+                    L.T("之後新開的 SSH 分頁也會加入。再按一次這顆按鈕就會關閉。"),
+                    L.T("開始同步輸入")) != MessageBoxResult.Yes)
+            {
+                _active.View?.FocusScreen();
+                return;
+            }
+        }
         _broadcast = !_broadcast;
         ShowBroadcastState();
         _active.View?.FocusScreen();
     }
 
-    /// <summary>按鈕變藍色；每個 SSH 終端機右上角提示（打開時一直顯示，避免忘了關）。</summary>
+    /// <summary>按鈕變藍色；每個 SSH 終端機上方一直顯示提示（獨立一塊，不會被其他訊息蓋掉），避免忘了關。</summary>
     void ShowBroadcastState()
     {
         var terminals = Views.OfType<SshView>().Where(v => v.State == SessionState.Connected).ToList();
         if (_broadcast) BroadcastButton.Foreground = new SolidColorBrush(Color.FromRgb(0x37, 0x8A, 0xDD));
         else BroadcastButton.ClearValue(ForegroundProperty);
-        BroadcastButton.ToolTip = _broadcast ? L.T("同步輸入到所有 SSH 分頁（目前開啟）") : L.T("同步輸入到所有 SSH 分頁（目前關閉）");
+        string tip = _broadcast ? L.T("同步輸入到所有 SSH 分頁（目前開啟）") : L.T("同步輸入到所有 SSH 分頁（目前關閉）");
+        BroadcastButton.ToolTip = tip;
+        AutomationProperties.SetName(BroadcastButton, tip);
         foreach (var v in terminals)
-            v.ShowNotice(_broadcast ? L.F($"同步輸入中：打的字會送到全部 {terminals.Count} 個 SSH 分頁") : L.T("已關閉同步輸入"), _broadcast);
+            v.ShowBroadcast(_broadcast ? L.F($"同步輸入中：打的字會送到全部 {terminals.Count} 個 SSH 分頁") : null);
     }
 
     // ── 剪貼簿 ───────────────────────────────────────────
@@ -1146,6 +1191,7 @@ public partial class MainWindow : Window
             sshView.ProfileChanged += () => ServerStore.Save(_servers); // 終端機裡調整了字型大小
             sshView.Typed += data => { foreach (var other in BroadcastTargets(sshView)) other.SendInput(data); };
             sshView.LoggedIn += () => { if (_broadcast) ShowBroadcastState(); };
+            sshView.OtherTargets = () => BroadcastTargets(sshView).Count();
         }
         view.ReconnectRequested += () =>
         {
@@ -1202,8 +1248,15 @@ public partial class MainWindow : Window
             await Task.Delay(1000);
         }
         if (!_tabs.Contains(tab)) return;
-        // 新分頁放回原位；原本不在這個分頁就不切換過去。
-        // SSH 終端機例外：WebView2 要看得到才量得出終端機大小，隱藏時建立會卡住，所以照樣切過去
+        // SSH 終端機要看得到才建得起來（WebView2 隱藏時量不出終端機大小），但也不能為了重連把使用者從別的分頁拉過來
+        // （打到一半的字會送錯台）：在背景時先等著，切到這個分頁才重新連線
+        if (view is SshView && _active != tab && tab.Window == null)
+        {
+            view.ShowRetry(L.T("切到這個分頁時會自動重新連線"));
+            while (_tabs.Contains(tab) && _active != tab && tab.Window == null) await Task.Delay(300);
+            if (!_tabs.Contains(tab)) return;
+        }
+        // 新分頁放回原位；原本不在這個分頁就不切換過去
         int index = _tabs.IndexOf(tab);
         bool select = _active == tab || view is SshView;
         var win = TakeWindow(tab);
@@ -1386,8 +1439,8 @@ public partial class MainWindow : Window
         for (int page = 0; page < pages; page++)
         {
             var shown = entries.Skip(page * ImportReview.PageSize).Take(ImportReview.PageSize).ToList();
-            var answer = MessageBox.Show(this, ImportReview.Describe(shown, entries.Count), pages > 1 ? title + L.F($"（第 {page + 1}／{pages} 頁）") : title,
-                                         MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.No);
+            var answer = ConfirmDialog.Ask(this, pages > 1 ? title + L.F($"（第 {page + 1}／{pages} 頁）") : title, ImportReview.Describe(shown, entries.Count),
+                                           L.T("照原樣匯入"), L.T("清除這些設定後匯入"), L.T("不匯入"));
             if (answer is not (MessageBoxResult.Yes or MessageBoxResult.No)) return false;
             if (answer == MessageBoxResult.No) clear.AddRange(shown);
         }
@@ -1904,18 +1957,19 @@ public partial class MainWindow : Window
         // 虛擬機關機中：問要不要開機，好了自動連線
         if (p.VmCanBoot && !p.Booting && !_tabs.Any(t => t.View?.Profile == p))
         {
-            if (MessageBox.Show(this, L.F($"虛擬機「{p.VmTarget}」目前{(p.VmState == "Saved" ? L.T("已儲存（休眠）") : L.T("已關機"))}。\n\n要開機，並在開機完成後自動連線嗎？"),
-                                L.T("啟動虛擬機"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (ConfirmDialog.Ask(this, L.T("啟動虛擬機"), L.F($"虛擬機「{p.VmTarget}」目前{(p.VmState == "Saved" ? L.T("已儲存（休眠）") : L.T("已關機"))}。\n\n要開機，並在開機完成後自動連線嗎？"),
+                                  L.T("開機並連線"), defaultYes: true) == MessageBoxResult.Yes)
                 _ = StartVmAndConnectAsync(p);
             return;
         }
         // 能喚醒的電腦離線中：問要不要喚醒，好了自動連線
         if (p.WakeCanBoot && !p.Booting && !_tabs.Any(t => t.View?.Profile == p))
         {
-            if (MessageBox.Show(this, L.F($"「{p.DisplayName}」目前離線。\n\n要用 Wake-on-LAN 喚醒，並在開機完成後自動連線嗎？"),
-                                L.T("喚醒電腦"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-                _ = WakeAndConnectAsync(p);
-            return;
+            var wake = ConfirmDialog.Ask(this, L.T("喚醒電腦"),
+                L.F($"「{p.DisplayName}」沒有回應，可能關機了，或不在同一個網路上。\n\n要送出喚醒訊號（Wake-on-LAN），等它開機完成後自動連線嗎？對方要先開啟 Wake-on-LAN 才有作用。"),
+                L.T("喚醒並等待"), L.T("直接連線"), defaultYes: true);
+            if (wake == MessageBoxResult.Yes) _ = WakeAndConnectAsync(p);
+            if (wake != MessageBoxResult.No) return;
         }
         _ = ConnectToAsync(p);
     }
@@ -2461,7 +2515,7 @@ public partial class MainWindow : Window
         {
             menu.Items.Add(new Separator());
             var stop = Item("\uE7E8", v.State switch { SessionState.Connecting => L.T("取消連線"), SessionState.Ended => L.T("關閉分頁"), _ => L.T("中斷連線") },
-                            () => CloseTab(_active));
+                            () => UserCloseTab(_active));
             stop.SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
         }
 
@@ -2573,11 +2627,11 @@ public partial class MainWindow : Window
         {
             if (known[1] == fp) return true;
             // 指紋變了：重灌或換過金鑰時是正常的，讓使用者選擇改信任新的；預設「否」，避免不小心信任冒充的主機
-            bool replace = Dispatcher.Invoke(() => MessageBox.Show(this,
-                L.F($"{label} 的{what}指紋和上次記錄的不同，已暫停連線。\n\n記錄：{known[1]}\n目前：{fp}\n\n") +
-                L.F($"如果對方重灌過系統或更換過{what}，指紋改變是正常的，可以選「是」改為信任新的指紋並繼續連線。\n") +
-                L.T("不確定原因請選「否」：也可能是有人冒充這台主機。"),
-                L.F($"{what}不符"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
+            bool replace = Dispatcher.Invoke(() => ConfirmDialog.Ask(this, L.F($"{what}不符"),
+                L.F($"{label} 的{what}指紋和上次記錄的不同，已暫停連線。可能有人冒充這台主機。"),
+                L.T("信任新的指紋並連線"),
+                mono: L.F($"上次記錄：{known[1]}\n這次收到：{fp}"),
+                after: L.F($"只有確定對方重灌過系統或更換過{what}時，才改為信任新的指紋。不確定原因請取消。")) == MessageBoxResult.Yes);
             if (!replace) return false;
             try
             {
@@ -2588,9 +2642,10 @@ public partial class MainWindow : Window
             return true;
         }
 
-        bool trust = Dispatcher.Invoke(() => MessageBox.Show(this,
-            L.F($"第一次連線到 {label}。\n\n{what} SHA-256 指紋：\n{fp}\n\n要信任嗎？"),
-            L.F($"確認{what}"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+        bool trust = Dispatcher.Invoke(() => ConfirmDialog.Ask(this, L.F($"確認 {what}"),
+            L.F($"第一次連線到 {label}，還無法確認對方的身分。\n\n{what}的 SHA-256 指紋："),
+            L.T("信任並連線"), mono: fp,
+            after: L.T("信任後會記住這個指紋，之後指紋不同時會警告。不確定時請取消，先向管理者核對指紋。")) == MessageBoxResult.Yes);
         if (trust)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(KnownHostsPath)!);
@@ -2616,7 +2671,7 @@ public partial class MainWindow : Window
             }
             if (e.Key == Key.W && Keyboard.Modifiers == ModifierKeys.Control && _active != _home)
             {
-                CloseTab(_active);
+                UserCloseTab(_active);
                 e.Handled = true;
                 return;
             }

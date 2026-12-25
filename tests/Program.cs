@@ -240,6 +240,26 @@ sealed class DialogBot
     {
         while (!_stop)
         {
+            // 程式自己的確認視窗（按鈕寫出動作的那種）：IdYes 按主要動作、IdNo 按另一個動作、其他按取消
+            var app = Application.Current;
+            var confirm = app?.Dispatcher.Invoke(() => app.Windows.OfType<OmniHost.ConfirmDialog>().FirstOrDefault(w => w.IsVisible));
+            if (confirm != null)
+            {
+                Thread.Sleep(250);
+                int n = 0;
+                app!.Dispatcher.Invoke(() =>
+                {
+                    lock (Texts) { Texts.Add(confirm.Title + "\n" + confirm.FullText.Replace("\r", "")); n = Texts.Count; }
+                    T.Shot(confirm, $"{_shot}-{n}");
+                });
+                int? reply;
+                lock (_answers) reply = _answers.Count > 0 ? _answers.Dequeue() : null;
+                if (reply == null) Interlocked.Increment(ref Unexpected);
+                var result = reply switch { T.IdYes => MessageBoxResult.Yes, T.IdNo => MessageBoxResult.No, _ => MessageBoxResult.Cancel };
+                app.Dispatcher.Invoke(() => confirm.Answer(result));
+                for (int i = 0; i < 40 && app.Dispatcher.Invoke(() => confirm.IsVisible); i++) Thread.Sleep(50);
+                continue;
+            }
             var popup = GetLastActivePopup(_owner);
             if (popup == _owner || !IsWindowVisible(popup) || Class(popup) != "#32770") { Thread.Sleep(50); continue; }
             Thread.Sleep(250); // 等畫完再讀文字與截圖

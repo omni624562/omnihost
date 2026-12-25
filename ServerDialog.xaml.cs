@@ -168,8 +168,8 @@ public partial class ServerDialog : Window
 
     void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, L.F($"要刪除「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。"), L.T("刪除伺服器"),
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (ConfirmDialog.Ask(this, L.T("刪除伺服器"), L.F($"要刪除「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。"),
+                              L.T("刪除")) != MessageBoxResult.Yes) return;
         CredentialStore.Delete(Profile.KeyHost, Profile.Port);
         Deleted = true;
         DialogResult = true;

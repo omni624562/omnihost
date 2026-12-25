@@ -205,8 +205,10 @@ public partial class SshView : UserControl, ISessionView
         if (string.IsNullOrEmpty(text)) return;
         if (text.Contains('\r'))
         {
-            bool ok = MessageBox.Show(Window.GetWindow(this), PasteWarning(text), L.T("貼上多行文字"),
-                                      MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            int others = OtherTargets?.Invoke() ?? 0;
+            bool ok = ConfirmDialog.Ask(Window.GetWindow(this), L.T("貼上多行文字"),
+                PasteWarning(text) + (others > 0 ? "\n\n" + L.F($"同步輸入開啟中：也會送到其他 {others} 個 SSH 分頁。") : ""),
+                L.T("貼上")) == MessageBoxResult.Yes;
             FocusScreen();
             if (!ok) return;
         }
@@ -221,7 +223,7 @@ public partial class SshView : UserControl, ISessionView
         const int maxLines = 8, maxChars = 100;
         var shown = lines.Take(maxLines).Select(l => ImportReview.Visible(l.Length > maxChars ? l[..maxChars] + "…" : l));
         return L.F($"要貼上的文字含有換行（共 {lines.Length} 行），\n貼上後會立刻在遠端執行：") + "\n\n" + string.Join("\n", shown) +
-               (lines.Length > maxLines ? "\n…" : "") + "\n\n" + L.T("要貼上嗎？");
+               (lines.Length > maxLines ? "\n…" : "");
     }
 
     /// <summary>終端機裡 Ctrl＋點一下的網址：只開 http／https，交給預設瀏覽器（遠端輸出不能叫本機執行其他東西）。</summary>
@@ -387,8 +389,8 @@ public partial class SshView : UserControl, ISessionView
                 string name = Path.GetFileName(file);
                 string target = dir.TrimEnd('/') + "/" + name;
                 if (await Task.Run(() => sftp.Exists(target)) &&
-                    MessageBox.Show(Window.GetWindow(this), L.F($"「{dir}」裡已經有「{name}」，要覆蓋嗎？"), L.T("上傳檔案"),
-                                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) continue;
+                    ConfirmDialog.Ask(Window.GetWindow(this), L.T("上傳檔案"), L.F($"「{dir}」裡已經有「{name}」，要覆寫嗎？"),
+                                      L.T("覆寫"), cancel: L.T("略過")) != MessageBoxResult.Yes) continue;
                 long size = new FileInfo(file).Length;
                 int shown = -1;
                 await using var stream = File.OpenRead(file);
@@ -438,6 +440,13 @@ public partial class SshView : UserControl, ISessionView
 
     /// <summary>在終端機右上角顯示提示（sticky = 不自動消失）。</summary>
     public void ShowNotice(string text, bool sticky) => Toast(text, sticky);
+
+    /// <summary>同步輸入開著時一直顯示的提示（null = 收起來）。和一般訊息分開，才不會被蓋掉。</summary>
+    public void ShowBroadcast(string? text) =>
+        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "broadcast", text = text ?? "" }));
+
+    /// <summary>同步輸入開著時，這個分頁打的字還會送到幾個其他分頁（主視窗提供）。</summary>
+    public Func<int>? OtherTargets;
 
     public void SendCommand(string command)
     {
