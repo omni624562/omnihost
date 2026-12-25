@@ -1,0 +1,77 @@
+# OmniHost
+
+[![CI](https://github.com/omni624562/omnihost/actions/workflows/ci.yml/badge.svg)](https://github.com/omni624562/omnihost/actions/workflows/ci.yml)
+
+Windows 上的遠端連線工具：把 VNC、Windows 遠端桌面（RDP）、SSH 終端機與 SFTP 檔案傳輸放在同一個分頁視窗裡。介面有繁體中文與 English。
+
+*A tabbed remote client for Windows: VNC, Remote Desktop (RDP), SSH terminal and SFTP in one window. See [English](#english) below.*
+
+## 下載
+
+到 [Releases](https://github.com/omni624562/omnihost/releases/latest) 下載 `OmniHost.exe`，放在任何資料夾直接執行。
+
+- 不需要安裝，也不需要另外安裝 .NET。
+- 系統需求：64 位元的 Windows 10 或 11。SSH 終端機需要 Microsoft Edge WebView2 Runtime（Windows 11 已內建）。
+- 執行檔沒有數位簽章，第一次執行時 Windows SmartScreen 可能會出現警告。
+
+## 功能
+
+- **連線類型：** VNC、RDP、SSH 終端機、SFTP 檔案傳輸（可以直接編輯遠端檔案）。
+- **分頁：** 多個連線並排在分頁列，可以拆成獨立視窗、全螢幕；分頁太多時有「所有分頁」清單。
+- **快速連線：** 搜尋伺服器、切換分頁、重新開啟剛關掉的分頁，或輸入「帳號@主機」不儲存直接連線。
+- **伺服器清單：** 群組、顏色標籤、備註、搜尋、線上狀態。
+- **SSH：** 金鑰登入、跳板主機、指令片段、同步輸入到多個分頁、工作階段記錄、主機狀態列（CPU、記憶體、磁碟）。
+- **匯入：** `.rdp` 檔、OpenSSH 設定檔（`~/.ssh/config`）、PuTTY 儲存的工作階段，以及本程式匯出的伺服器清單。
+
+## 快速鍵
+
+| 按鍵 | 作用 |
+|---|---|
+| Ctrl+Shift+K | 快速連線面板 |
+| Ctrl+Alt+← / → | 切換分頁 |
+| Ctrl+Alt+Enter | 全螢幕 |
+| Ctrl+F | 搜尋伺服器（首頁） |
+
+## 資料存在哪裡
+
+- 設定與伺服器清單：`%APPDATA%\OmniHost`
+- 密碼：Windows 認證管理員，不會寫進設定檔。
+
+## 從原始碼建置
+
+需要 [.NET 10 SDK](https://dotnet.microsoft.com/download) 與 Windows。
+
+```powershell
+dotnet build -c Release
+```
+
+```powershell
+pwsh tests\run.ps1
+```
+
+```powershell
+pwsh publish.ps1
+```
+
+依序是：建置、跑自動測試（會短暫出現幾個測試視窗，使用隔離的設定資料夾）、產生免安裝的單一執行檔到 `dist\`。
+
+## 使用的元件
+
+- [SSH.NET](https://github.com/sshnet/SSH.NET)：SSH 與 SFTP
+- [xterm.js](https://xtermjs.org/)：終端機畫面
+- [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)：顯示終端機
+- Windows 內建的遠端桌面元件：RDP
+
+## 授權
+
+尚未選定授權條款。在加入授權條款之前，著作權人保留所有權利。
+
+## English
+
+OmniHost puts VNC, Windows Remote Desktop (RDP), SSH terminal and SFTP file transfer into one tabbed window. The interface is available in Traditional Chinese and English.
+
+- **Download:** get `OmniHost.exe` from [Releases](https://github.com/omni624562/omnihost/releases/latest) and run it. No installer and no separate .NET runtime needed. Requires 64-bit Windows 10 or 11; the SSH terminal needs the WebView2 Runtime (built into Windows 11). The executable is not code-signed, so SmartScreen may warn on first run.
+- **Features:** tabs that can be detached or shown full screen; a quick-connect panel (Ctrl+Shift+K); server groups, colour tags and notes; SSH keys, jump hosts, snippets, broadcast input, session logs and a host status bar; import from `.rdp` files, OpenSSH config and PuTTY.
+- **Data:** settings live in `%APPDATA%\OmniHost`; passwords are kept in Windows Credential Manager.
+- **Build:** .NET 10 SDK on Windows, then `dotnet build -c Release`.
+- **License:** none chosen yet; all rights reserved until one is added.
