@@ -12,7 +12,6 @@ static class Published
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr l);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int max);
     delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -65,11 +64,19 @@ static class Published
             for (int i = 0; i < 600 && !app.HasExited && Volatile.Read(ref MiniSsh.ShellCount) == 0; i++) // 要先解開內容，最多等 60 秒（全部加起來要在 120 秒的逾時以內）
             {
                 Thread.Sleep(100);
-                foreach (var dialog in Windows(app.Id).Where(x => x.Class == "#32770")) // 第一次連線：信任主機金鑰
+                // 第一次連線：信任主機金鑰。確認視窗是程式自己的視窗（ConfirmDialog），從外面用 UI 自動化按它的確定鈕，不動滑鼠鍵盤
+                foreach (var window in Windows(app.Id).Where(x => x.Class.StartsWith("HwndWrapper")))
                 {
-                    trusted = true;
-                    PostMessage(dialog.Handle, 0x0111 /* WM_COMMAND */, T.IdYes, IntPtr.Zero);
-                    Thread.Sleep(500);
+                    try
+                    {
+                        var yes = System.Windows.Automation.AutomationElement.FromHandle(window.Handle).FindFirst(System.Windows.Automation.TreeScope.Descendants,
+                            new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.AutomationIdProperty, "YesButton"));
+                        if (yes == null) continue;
+                        ((System.Windows.Automation.InvokePattern)yes.GetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern)).Invoke();
+                        trusted = true;
+                        Thread.Sleep(500);
+                    }
+                    catch (Exception e) when (e is System.Windows.Automation.ElementNotAvailableException or InvalidOperationException or COMException) { } // 視窗剛好關掉了，下一圈再看
                 }
             }
             T.Ok(!app.HasExited, "程式啟動後持續執行");
