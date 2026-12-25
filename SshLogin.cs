@@ -57,7 +57,7 @@ static class SshLogin
                                           Func<string, string, string, bool>? verifyHostKey)
     {
         string key = $"ssh:{p.KeyHost}:{p.Port}";
-        string label = tunnel == null ? $"{p.Host}:{p.Port}" : L.F($"{p.DisplayName}（{p.Host}:{p.Port}，經由 {tunnel.DisplayName}）");
+        string label = tunnel == null ? (p.Name.Length > 0 ? L.F($"「{p.Name}」（{p.Host}:{p.Port}）") : $"{p.Host}:{p.Port}") : L.F($"{p.DisplayName}（{p.Host}:{p.Port}，經由 {tunnel.DisplayName}）");
         bool rejected = false;
         client.HostKeyReceived += (_, e) =>
         {

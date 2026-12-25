@@ -93,21 +93,21 @@ public sealed class RfbClient : IDisposable
             throw new IOException(L.T("伺服器拒絕連線：") + await ReadReasonAsync(s, ct));
         var types = await ReadAsync(s, count, ct);
         if (Array.IndexOf(types, SecVeNCrypt) < 0)
-            throw new IOException(L.F($"伺服器不支援 VeNCrypt（提供的類型：{string.Join(", ", types)}）"));
+            throw new IOException(L.F($"OmniHost 不支援這台 VNC 伺服器的登入方式（只支援 Raspberry Pi 內建或 RealVNC 這類用系統帳號登入的 VNC）。伺服器提供的類型：{string.Join(", ", types)}"));
         await s.WriteAsync(new[] { SecVeNCrypt }, ct);
 
         // 3. VeNCrypt 0.2 協商，選 X509Plain
         await ReadAsync(s, 2, ct);
         await s.WriteAsync(new byte[] { 0, 2 }, ct);
         if ((await ReadAsync(s, 1, ct))[0] != 0)
-            throw new IOException(L.T("VeNCrypt 版本不相容"));
+            throw new IOException(L.T("OmniHost 不支援這台 VNC 伺服器的登入方式（VeNCrypt 版本不相容）"));
         int subCount = (await ReadAsync(s, 1, ct))[0];
         var subs = await ReadAsync(s, subCount * 4, ct);
         bool hasX509Plain = false;
         for (int i = 0; i < subCount; i++)
             if (BinaryPrimitives.ReadUInt32BigEndian(subs.AsSpan(i * 4)) == SubX509Plain) hasX509Plain = true;
         if (!hasX509Plain)
-            throw new IOException(L.T("伺服器不支援 VeNCrypt X509Plain"));
+            throw new IOException(L.T("OmniHost 不支援這台 VNC 伺服器的登入方式（需要 VeNCrypt X509Plain，也就是用系統帳號登入）"));
         var sel = new byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(sel, SubX509Plain);
         await s.WriteAsync(sel, ct);

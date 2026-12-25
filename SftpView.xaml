@@ -193,8 +193,8 @@
                             <ContextMenu Opened="LocalMenu_Opened">
                                 <MenuItem x:Name="LocalMenuOpen" Header="{local:T '開啟'}" Click="LocalOpen_Click"/>
                                 <MenuItem x:Name="LocalMenuUpload" Header="{local:T '上傳到右邊'}" Click="Upload_Click"/>
-                                <MenuItem x:Name="LocalMenuRename" Header="{local:T '重新命名'}" Click="LocalRename_Click"/>
-                                <MenuItem Header="{local:T '新增資料夾'}" Click="LocalNewFolder_Click"/>
+                                <MenuItem x:Name="LocalMenuRename" Header="{local:T '重新命名…'}" Click="LocalRename_Click"/>
+                                <MenuItem Header="{local:T '新增資料夾…'}" Click="LocalNewFolder_Click"/>
                                 <Separator x:Name="LocalMenuSep"/>
                                 <MenuItem x:Name="LocalMenuDelete" Header="{local:T '刪除（移到資源回收筒）'}" Click="LocalDelete_Click"/>
                             </ContextMenu>
@@ -269,8 +269,8 @@
                                 <MenuItem x:Name="RemoteMenuEdit" Header="{local:T '編輯'}" FontWeight="SemiBold" Click="RemoteEdit_Click"/>
                                 <MenuItem x:Name="RemoteMenuEndEdit" Header="{local:T '結束編輯'}" Click="RemoteEndEdit_Click"/>
                                 <MenuItem x:Name="RemoteMenuDownload" Header="{local:T '下載到左邊'}" Click="Download_Click"/>
-                                <MenuItem x:Name="RemoteMenuRename" Header="{local:T '重新命名'}" Click="RemoteRename_Click"/>
-                                <MenuItem Header="{local:T '新增資料夾'}" Click="RemoteNewFolder_Click"/>
+                                <MenuItem x:Name="RemoteMenuRename" Header="{local:T '重新命名…'}" Click="RemoteRename_Click"/>
+                                <MenuItem Header="{local:T '新增資料夾…'}" Click="RemoteNewFolder_Click"/>
                                 <MenuItem x:Name="RemoteMenuEditor" Header="{local:T '更換編輯程式…'}" Click="RemoteEditor_Click"/>
                                 <Separator x:Name="RemoteMenuSep"/>
                                 <MenuItem x:Name="RemoteMenuDelete" Header="{local:T '刪除（無法復原）'}" Click="RemoteDelete_Click"/>

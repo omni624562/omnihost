@@ -60,7 +60,7 @@ static class ImportReview
             var lines = new List<string>();
             if (users.Count > 0) lines.Add(L.F($"有 {users.Count} 台匯入的伺服器經由它連線"));
             if (key) lines.Add(L.T("金鑰檔不在這台電腦上：") + Short(t.KeyFile, 120));
-            list.Add(new Entry(Short(L.T("SSH tunnel：") + L.F($"{t.DisplayName}（{t.Address}）"), 80), lines, () =>
+            list.Add(new Entry(Short(L.T("跳板主機：") + L.F($"{t.DisplayName}（{t.Address}）"), 80), lines, () =>
             {
                 foreach (var s in users) s.TunnelId = null; // 改成直接連線
                 if (key) { t.KeyFile = ""; t.UseKeyFile = false; }

@@ -166,7 +166,7 @@ public sealed class ServerProfile : CardItem
     /// <summary>磚上的線上狀態小點：""（不顯示）、Online、Offline；有連線狀態文字時不顯示。</summary>
     [JsonIgnore] public string OnlineState => TileText.Length > 0 || Online is null ? "" : Online == true ? "Online" : "Offline";
     [JsonIgnore] public string SubText =>
-        TileText.Length > 0 ? TileText : VmStateText ?? (WakeCanBoot ? L.T("離線 · 點一下喚醒") : null) ?? (Online is { } on ? (on ? L.T("線上 · ") : L.T("離線 · ")) + KindText : ViaText);
+        TileText.Length > 0 ? TileText : VmStateText ?? (WakeCanBoot ? L.T("離線 · 按一下喚醒") : null) ?? (Online is { } on ? (on ? L.T("線上 · ") : L.T("離線 · ")) + KindText : ViaText);
 
     /// <summary>連不上時查到的 Hyper-V 虛擬機狀態（Off、Saved、Paused…；null = 沒查或查不到），由主視窗定期填入。</summary>
     [JsonIgnore] public string? VmState { get; set; }
@@ -174,8 +174,8 @@ public sealed class ServerProfile : CardItem
     [JsonIgnore] public bool VmCanBoot => CanStartVm && VmState is "Off" or "Saved";
     [JsonIgnore] string? VmStateText => VmState switch
     {
-        "Off" => L.T("已關機 · 點一下開機"),
-        "Saved" => L.T("已儲存 · 點一下開機"),
+        "Off" => L.T("已關機 · 按一下開機"),
+        "Saved" => L.T("已儲存 · 按一下開機"),
         "Paused" => L.T("虛擬機已暫停"),
         _ => null,
     };

@@ -264,8 +264,8 @@ public partial class RdpView : UserControl, ISessionView
             _errorDetail = string.IsNullOrWhiteSpace(raw) ? null : raw.Trim() + L.F($"\n（代碼 {reason}）");
             error = reason switch
             {
-                260 or 520 => L.T("找不到這台電腦，請確認主機名稱是否正確。"),
-                264 or 516 => L.T("連不上這台電腦。它可能還沒開機、正在開機，或沒有開啟遠端桌面。"),
+                260 or 520 => L.T("找不到遠端電腦，請確認主機名稱是否正確。"),
+                264 or 516 => L.T("連不上遠端電腦。它可能還沒開機、正在開機，或沒有開啟遠端桌面。"),
                 2308 => L.T("與遠端電腦的連線中斷了（網路斷線，或遠端電腦關機、重新開機）。"),
                 _ => _errorDetail == null ? L.F($"連線中斷（代碼 {reason}）") : L.T("遠端桌面連線中斷。"),
             };

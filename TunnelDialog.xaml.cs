@@ -17,7 +17,7 @@ public partial class TunnelDialog : Window
         InitializeComponent();
         _usedBy = usedBy;
         Profile = existing ?? new TunnelProfile();
-        Title = existing == null ? L.T("新增 SSH tunnel") : L.T("編輯 SSH tunnel");
+        Title = existing == null ? L.T("新增跳板主機") : L.T("編輯跳板主機");
         NameBox.Text = Profile.Name;
         HostBox.Text = Profile.Host;
         PortBox.Text = Profile.Port.ToString();
@@ -77,8 +77,8 @@ public partial class TunnelDialog : Window
 
     void Delete_Click(object sender, RoutedEventArgs e)
     {
-        string extra = _usedBy > 0 ? L.F($"\n\n有 {_usedBy} 台伺服器經由這條 tunnel，刪除後會改為直接連線。") : "";
-        if (ConfirmDialog.Ask(this, L.T("刪除 SSH tunnel"), L.F($"要刪除 SSH tunnel「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。{extra}"),
+        string extra = _usedBy > 0 ? L.F($"\n\n有 {_usedBy} 台伺服器經由這台跳板主機，刪除後會改為直接連線。") : "";
+        if (ConfirmDialog.Ask(this, L.T("刪除跳板主機"), L.F($"要刪除跳板主機「{Profile.DisplayName}」嗎？已儲存的密碼也會一併刪除。{extra}"),
                               L.T("刪除")) != MessageBoxResult.Yes) return;
         CredentialStore.Delete(Profile.Host, Profile.Port);
         Deleted = true;

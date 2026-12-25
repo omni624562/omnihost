@@ -16,9 +16,16 @@
                   SelectionChanged="List_SelectionChanged">
             <ListView.View>
                 <GridView>
-                    <GridViewColumn Header="{local:T '伺服器@@單數'}" Width="150" DisplayMemberBinding="{Binding Server}"/>
-                    <GridViewColumn Header="{local:T '主機'}" Width="250" DisplayMemberBinding="{Binding Host}"/>
-                    <GridViewColumn Header="{local:T 'SHA-256 指紋'}" Width="290" DisplayMemberBinding="{Binding Fingerprint}"/>
+                    <GridViewColumn Header="{local:T '名稱'}" Width="130" DisplayMemberBinding="{Binding Server}"/>
+                    <GridViewColumn Header="{local:T '位址'}" Width="170" DisplayMemberBinding="{Binding Host}"/>
+                    <!-- 指紋要能整串看完才有辦法核對 -->
+                    <GridViewColumn Header="{local:T 'SHA-256 指紋'}" Width="400">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Fingerprint}" ToolTip="{Binding Fingerprint}" FontFamily="Cascadia Mono, Consolas" FontSize="12"/>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
                 </GridView>
             </ListView.View>
         </ListView>

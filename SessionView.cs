@@ -46,11 +46,11 @@ static class OverlayLook
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionRefused }
             => L.T("對方拒絕連線：伺服器上的服務可能沒有執行，或 Port 不對。"),
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.TimedOut }
-            => L.T("連線逾時：這台電腦可能沒開機，或不在網路上。"),
+            => L.T("連線逾時：遠端電腦可能沒開機，或不在網路上。"),
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.HostNotFound or System.Net.Sockets.SocketError.NoData or System.Net.Sockets.SocketError.TryAgain }
-            => L.T("找不到這台電腦，請確認主機名稱是否正確。"),
+            => L.T("找不到遠端電腦，請確認主機名稱是否正確。"),
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.HostUnreachable or System.Net.Sockets.SocketError.NetworkUnreachable }
-            => L.T("連不到這台電腦所在的網路。"),
+            => L.T("連不到遠端電腦所在的網路。"),
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionReset or System.Net.Sockets.SocketError.ConnectionAborted }
             => L.T("與伺服器的連線中斷了。"),
         System.IO.EndOfStreamException => L.T("與伺服器的連線中斷了。"),

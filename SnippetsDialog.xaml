@@ -11,7 +11,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                   Text="{local:T '一行一個指令。在 SSH 終端機分頁按標題列的「指令片段」，點一下就會送出並執行（等同打完按 Enter）。'}"/>
+                   Text="{local:T '一行一個指令。在 SSH 終端機分頁按標題列的「指令片段」，按一下就會送出並執行（等同打完按 Enter）。'}"/>
         <TextBox x:Name="Box" Grid.Row="1" AcceptsReturn="True" TextWrapping="NoWrap"
                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                  FontFamily="Cascadia Mono, Consolas, Microsoft JhengHei UI" AutomationProperties.Name="{local:T '指令片段'}"/>

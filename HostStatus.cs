@@ -63,7 +63,7 @@ sealed record HostStatus(long CpuBusy, long CpuTotal, long MemTotalKb, long MemA
             items.Add(new Item(L.T("記憶體"), $"{(used / unit).ToString(format, inv)} / {(MemTotalKb / unit).ToString(format, inv)} {(gb ? "GB" : "MB")}",
                                Level(used * 100.0 / MemTotalKb)));
         }
-        if (DiskPercent >= 0) items.Add(new Item(L.T("磁碟") + " /", DiskPercent + "%", Level(DiskPercent)));
+        if (DiskPercent >= 0) items.Add(new Item(L.T("磁碟（/）"), DiskPercent + "%", Level(DiskPercent)));
         if (Load >= 0) items.Add(new Item(L.T("負載"), Load.ToString("0.00", inv), ""));
         if (UptimeSeconds >= 0)
         {

@@ -5,6 +5,9 @@
         Title="SSH tunnel" Width="460" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <StackPanel Margin="20">
+        <!-- 容易被當成「新增 SSH 連線」，所以開頭先說清楚 -->
+        <TextBlock Text="{local:T '跳板主機只用來轉接其他伺服器，本身不會開終端機。要用 SSH 連線請回首頁按「新增伺服器」，類型選 SSH。'}"
+                   TextWrapping="Wrap" FontSize="12" Margin="0,0,0,14" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>

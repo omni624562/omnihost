@@ -61,7 +61,7 @@ public partial class MainWindow : Window
         {
             AskSecret = AskTunnelSecret,
             VerifyHostKey = (t, key, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"),
-                label: L.F($"SSH tunnel「{t.DisplayName}」（{t.Host}:{t.Port}）")),
+                label: L.F($"跳板主機「{t.DisplayName}」（{t.Host}:{t.Port}）")),
         };
         string savedSort = "custom";
         try
@@ -722,7 +722,7 @@ public partial class MainWindow : Window
     void UpdateToolbar()
     {
         var v = _active.View;
-        IdleStatus.Visibility = v == null ? Visibility.Visible : Visibility.Collapsed;
+        IdleStatus.Visibility = v == null || Environment.TickCount64 < _statusShownUntil ? Visibility.Visible : Visibility.Collapsed;
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotButton.Visibility = v is VncView or RdpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         CadButton.Visibility = ScreenshotButton.Visibility;
@@ -749,7 +749,7 @@ public partial class MainWindow : Window
     void UpdateHomeStatus()
     {
         int n = Views.Count(v => v.State == SessionState.Connected);
-        SetStatus(n > 0 ? L.F($"{n} 個連線中") : L.T("未連線"), n > 0 ? DotOk : DotIdle);
+        SetStatus(n > 0 ? L.F($"已連線 {n} 個") : "", n > 0 ? DotOk : DotIdle, message: false); // 沒有連線時不顯示，免得看起來像程式離線
     }
 
     void DisconnectButton_Click(object sender, RoutedEventArgs e) => UserCloseTab(_active);
@@ -1121,7 +1121,7 @@ public partial class MainWindow : Window
         TunnelProfile? tunnel = null;
         if (profile.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
         {
-            SetStatus(L.F($"找不到「{profile.DisplayName}」設定的 SSH tunnel，請編輯伺服器重新選擇"), DotError);
+            SetStatus(L.F($"找不到「{profile.DisplayName}」設定的跳板主機，請編輯伺服器重新選擇"), DotError);
             window?.Dismiss();
             return;
         }
@@ -1179,7 +1179,7 @@ public partial class MainWindow : Window
             vnc.RemoteClipboard += SetLocalClipboard;
             view = vnc;
             run = () => vnc.RunAsync(pass!, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
-                label: tunnel == null ? $"{profile.Host}:{port}" : L.F($"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）")));
+                label: tunnel == null ? (profile.Name.Length > 0 ? L.F($"「{profile.Name}」（{profile.Host}:{port}）") : $"{profile.Host}:{port}") : L.F($"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）")));
         }
         // 同一台開多個分頁時編號：SSH 77、SSH 77 (2)…
         var used = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).Select(t => t.Number).ToHashSet();
@@ -1296,10 +1296,25 @@ public partial class MainWindow : Window
     static readonly Brush DotBusy = new SolidColorBrush(Color.FromRgb(0xEF, 0x9F, 0x27));
     static readonly Brush DotError = new SolidColorBrush(Color.FromRgb(0xE2, 0x4B, 0x4A));
 
-    void SetStatus(string text, Brush dot)
+    long _statusShownUntil;
+
+    /// <summary>
+    /// 標題列的狀態文字。平常只在首頁顯示；message 是要讓使用者看到的結果或錯誤（例如「已複製畫面」），
+    /// 在連線分頁也暫時顯示幾秒，否則按了看不出有沒有成功。
+    /// </summary>
+    void SetStatus(string text, Brush dot, bool message = true)
     {
         StatusText.Text = text;
         StatusDot.Fill = dot;
+        StatusDot.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (!message || text.Length == 0) return;
+        _statusShownUntil = Environment.TickCount64 + 6000;
+        IdleStatus.Visibility = Visibility.Visible;
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            await Task.Delay(6100);
+            if (Environment.TickCount64 >= _statusShownUntil && _active.View != null) IdleStatus.Visibility = Visibility.Collapsed;
+        });
     }
 
     void SettingsButton_Click(object sender, RoutedEventArgs e)
@@ -1316,13 +1331,13 @@ public partial class MainWindow : Window
     {
         foreach (var s in _servers)
             s.ViaText = s.KindText + " · " + (s.TunnelId is { } id
-                ? L.T("經由：") + (_tunnels.FirstOrDefault(t => t.Id == id)?.DisplayName ?? L.T("（已刪除的 tunnel）"))
+                ? L.T("經由：") + (_tunnels.FirstOrDefault(t => t.Id == id)?.DisplayName ?? L.T("（已刪除的跳板主機）"))
                 : L.T("直接連線"));
         foreach (var s in _servers) SetTileStatus(s);
         foreach (var t in _tunnels)
         {
             int users = _tunnelManager.UsersOf(t.Id);
-            t.StatusText = (t.UseKeyFile ? L.T("金鑰檔") : L.T("密碼")) + (users > 0 ? L.F($"　● 使用中（{users}）") : "");
+            t.StatusText = (t.UseKeyFile ? L.T("金鑰檔驗證") : L.T("密碼驗證")) + (users > 0 ? L.F($"　● 使用中（{users}）") : "");
         }
         foreach (var s in _servers) s.Notify();
         foreach (var t in _tunnels) t.Notify();
@@ -1333,17 +1348,20 @@ public partial class MainWindow : Window
             : sorted.Where(s => s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.Address.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.KindText.Contains(q, StringComparison.OrdinalIgnoreCase)
+                               || s.Group.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.Note.Contains(q, StringComparison.OrdinalIgnoreCase)).Cast<object>().ToList();
         Sync(_serverCards, shown);
         Sync(_tunnelCards, _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList());
         NoMatch.Visibility = q.Length > 0 && shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         int online = _servers.Count(s => s.Online == true);
+        // 搜尋中：寫出按 Enter 會連到哪一台（第一台符合的），免得連錯
         ServerSummary.Text = _servers.Count == 0 ? ""
+            : q.Length > 0 ? (shown.FirstOrDefault() is ServerProfile first ? L.F($"符合 {shown.Count} 台 · 按 Enter 連線「{first.DisplayName}」") : "")
             : L.F($"{_servers.Count} 台") + (_servers.Any(s => s.Online != null) ? L.F($" · {online} 台線上") : "");
-        // 沒有 tunnel 時整區縮成一行「新增 SSH tunnel」
-        TunnelSection.Visibility = _tunnels.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        TunnelAddLink.Visibility = _tunnels.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        // 沒有跳板主機時整區縮成一行「新增跳板主機」；搜尋中不顯示（不然看起來像搜尋結果）
+        TunnelSection.Visibility = _tunnels.Count > 0 && q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TunnelAddLink.Visibility = _tunnels.Count > 0 || q.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // ── 匯出／匯入伺服器清單 ─────────────────────────────
@@ -1372,7 +1390,7 @@ public partial class MainWindow : Window
         {
             File.WriteAllText(dlg.FileName, System.Text.Json.JsonSerializer.Serialize(
                 new ExportFile { Servers = _servers, Tunnels = _tunnels }, ExportOptions));
-            SetStatus(L.F($"已匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 條 SSH tunnel（不含密碼）"), DotOk);
+            SetStatus(L.F($"已匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 台跳板主機（不含密碼）"), DotOk);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1446,7 +1464,7 @@ public partial class MainWindow : Window
         TunnelStore.Save(_tunnels);
         RefreshServers();
         _ = CheckOnlineAsync();
-        MessageBox.Show(this, L.F($"已加入 {addedS} 台伺服器、{addedT} 條 SSH tunnel") + (skipped > 0 ? L.F($"，略過 {skipped} 項已存在的。") : L.T("。")) +
+        MessageBox.Show(this, L.F($"已加入 {addedS} 台伺服器、{addedT} 台跳板主機") + (skipped > 0 ? L.F($"，略過 {skipped} 項已存在的。") : L.T("。")) +
                               L.T("\n\n密碼不會匯出，第一次連線時需要再輸入。"),
                         L.T("匯入伺服器清單"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
@@ -1676,11 +1694,13 @@ public partial class MainWindow : Window
                             .Where(x => x.Length > 0);
                 s.TileText = L.T("已連線（") + string.Join(L.T("、"), parts) + L.T("）");
             }
-            else s.TileText = L.T("已連線 · 點一下切換");
+            else s.TileText = L.T("已連線 · 按一下切換");
         }
         else if (views.Any(v => v.State == SessionState.Connecting)) (s.TileStatus, s.TileText) = ("Connecting", L.T("連線中…"));
-        else if (views.Count > 0) (s.TileStatus, s.TileText) = ("Ended", L.T("連線中斷 · 點一下重連"));
-        else if (s.Booting) (s.TileStatus, s.TileText) = ("Connecting", L.T("開機中，好了自動連線"));
+        // 出錯中斷才用紅色；自己登出、正常結束的不算錯誤
+        else if (views.Any(v => v.EndedWithError)) (s.TileStatus, s.TileText) = ("Ended", L.T("連線中斷 · 按一下重新連線"));
+        else if (views.Count > 0) (s.TileStatus, s.TileText) = ("", L.T("已結束 · 按一下重新連線"));
+        else if (s.Booting) (s.TileStatus, s.TileText) = ("Connecting", L.T("開機中，完成後自動連線"));
         else (s.TileStatus, s.TileText) = ("", "");
     }
 
@@ -1728,8 +1748,8 @@ public partial class MainWindow : Window
     (string secret, bool remember)? AskTunnelSecret(TunnelProfile t, bool passphrase) => Dispatcher.Invoke(() =>
     {
         string prompt = passphrase
-            ? L.F($"SSH tunnel「{t.DisplayName}」的金鑰檔需要密語")
-            : L.F($"SSH tunnel「{t.DisplayName}」（{t.Address}）的密碼");
+            ? L.F($"跳板主機「{t.DisplayName}」的金鑰檔需要密碼（passphrase）")
+            : L.F($"跳板主機「{t.DisplayName}」（{t.Address}）的密碼");
         var dlg = new PasswordDialog(prompt, t.RememberPassword, showRemember: !passphrase) { Owner = this, Title = "SSH tunnel" };
         return dlg.ShowDialog() == true ? (dlg.Password, dlg.Remember) : ((string, bool)?)null;
     });
@@ -1799,7 +1819,7 @@ public partial class MainWindow : Window
     /// <summary>SSH 金鑰檔需要密語時詢問（可能從背景執行緒呼叫）。</summary>
     string? AskKeyPassphrase(ServerProfile profile) => Dispatcher.Invoke(() =>
     {
-        var dlg = new PasswordDialog(L.F($"金鑰檔「{System.IO.Path.GetFileName(profile.SshKeyFile)}」需要密語"),
+        var dlg = new PasswordDialog(L.F($"金鑰檔「{System.IO.Path.GetFileName(profile.SshKeyFile)}」需要密碼（passphrase）"),
                                      false, showRemember: false) { Owner = this, Title = L.T("SSH 金鑰") };
         return dlg.ShowDialog() == true ? dlg.Password : null;
     });
@@ -1820,13 +1840,13 @@ public partial class MainWindow : Window
         if (MessageBox.Show(this,
                 L.F($"把這台電腦的 SSH 金鑰裝到「{p.DisplayName}」（{p.Address}），之後連線不必再輸入密碼。\n\n") +
                 L.F($"金鑰：{keyPath}") + (File.Exists(keyPath) ? L.T("（使用現有的）") : L.T("（還沒有，會自動產生）")) + "\n" +
-                L.T("需要輸入一次這台伺服器的密碼；設定成功後會刪除已存的密碼。"),
+                L.T("需要輸入一次這台伺服器的密碼；設定成功後會刪除已儲存的密碼。"),
                 L.T("設定免密碼登入"), MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
 
         TunnelProfile? tunnel = null;
         if (p.TunnelId is { } tid && (tunnel = _tunnels.FirstOrDefault(t => t.Id == tid)) == null)
         {
-            SetStatus(L.F($"找不到「{p.DisplayName}」設定的 SSH tunnel，請編輯伺服器重新選擇"), DotError);
+            SetStatus(L.F($"找不到「{p.DisplayName}」設定的跳板主機，請編輯伺服器重新選擇"), DotError);
             return;
         }
         string? pass = p.RememberPassword ? CredentialStore.Load(p.KeyHost, p.Port) : null;
@@ -1871,7 +1891,7 @@ public partial class MainWindow : Window
             ServerStore.Save(_servers);
             RefreshServers();
             SetStatus(L.F($"「{p.DisplayName}」已設定免密碼登入"), DotOk);
-            MessageBox.Show(this, L.F($"「{p.DisplayName}」已改用金鑰登入，之後連線不必再輸入密碼。\n已存的密碼已刪除。"),
+            MessageBox.Show(this, L.F($"「{p.DisplayName}」已改用金鑰登入，之後連線不必再輸入密碼。\n已儲存的密碼已刪除。"),
                             L.T("設定免密碼登入"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)

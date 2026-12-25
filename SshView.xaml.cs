@@ -501,7 +501,16 @@ public partial class SshView : UserControl, ISessionView
     public string? LogPath { get; private set; }
 
     /// <summary>記錄檔的資料夾：「文件\OmniHost 記錄」。</summary>
-    public static string LogFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), L.T("OmniHost 記錄"));
+    public static string LogFolder
+    {
+        get
+        {
+            // 資料夾名稱跟著語言；但已經有另一個語言的資料夾時沿用它，換語言後記錄才不會分散在兩個資料夾
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), now = Path.Combine(docs, L.T("OmniHost 記錄"));
+            if (Directory.Exists(now)) return now;
+            return new[] { "OmniHost 記錄", "OmniHost Logs" }.Select(n => Path.Combine(docs, n)).FirstOrDefault(Directory.Exists) ?? now;
+        }
+    }
 
     /// <summary>開始記錄到「文件\OmniHost 記錄\名稱_日期時間.txt」，回傳檔案路徑；失敗回傳 null。</summary>
     public string? StartLog()

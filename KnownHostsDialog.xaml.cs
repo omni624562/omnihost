@@ -48,10 +48,10 @@ public partial class KnownHostsDialog : Window
         string rest = ssh ? key[4..] : key;
         var names = _servers.Where(s => rest == $"{s.KeyHost}:{s.Port}" && (ssh ? s.Kind == ServerKind.Ssh : s.Kind == ServerKind.Vnc))
                             .Select(s => s.DisplayName)
-                            .Concat(ssh ? _tunnels.Where(t => rest == $"{t.Host}:{t.Port}").Select(t => t.DisplayName + L.T("（tunnel）")) : [])
+                            .Concat(ssh ? _tunnels.Where(t => rest == $"{t.Host}:{t.Port}").Select(t => t.DisplayName + L.T("（跳板主機）")) : [])
                             .ToList();
         int tilde = rest.IndexOf('~');
-        string host = tilde < 0 ? rest : rest[..tilde] + (rest.LastIndexOf(':') is int c && c > tilde ? rest[c..] : "") + L.T("（經由 tunnel）");
+        string host = tilde < 0 ? rest : rest[..tilde] + (rest.LastIndexOf(':') is int c && c > tilde ? rest[c..] : "") + L.T("（經由跳板主機）");
         return new Entry(key, names.Count > 0 ? string.Join(L.T("、"), names) : L.T("（已刪除或不明）"),
                          (ssh ? "SSH " : "VNC ") + host, fp);
     }

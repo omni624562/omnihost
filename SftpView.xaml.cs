@@ -360,7 +360,7 @@ public partial class SftpView : UserControl, ISessionView
     void LocalRename_Click(object sender, RoutedEventArgs e)
     {
         if (LocalList.SelectedItem is not FileItem item || _localPath.Length == 0) return;
-        var dlg = new NameDialog(L.T("重新命名"), L.F($"把本機的「{item.Name}」改名為"), item.Name) { Owner = Window.GetWindow(this) };
+        var dlg = new NameDialog(L.T("重新命名"), L.F($"把本機的「{item.Name}」重新命名為"), item.Name) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() != true || dlg.Value == item.Name) return;
         string target = Path.Combine(_localPath, dlg.Value);
         try
@@ -468,7 +468,7 @@ public partial class SftpView : UserControl, ISessionView
     async void RemoteRename_Click(object sender, RoutedEventArgs e)
     {
         if (RemoteList.SelectedItem is not FileItem item || _sftp == null) return;
-        var dlg = new NameDialog(L.T("重新命名"), L.F($"把遠端的「{item.Name}」改名為"), item.Name) { Owner = Window.GetWindow(this) };
+        var dlg = new NameDialog(L.T("重新命名"), L.F($"把遠端的「{item.Name}」重新命名為"), item.Name) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() != true || dlg.Value == item.Name) return;
         string target = RemoteJoin(_remotePath, dlg.Value);
         try
