@@ -6,6 +6,12 @@ Windows 上的遠端連線工具：把 VNC、Windows 遠端桌面（RDP）、SSH
 
 *A tabbed remote client for Windows: VNC, Remote Desktop (RDP), SSH terminal and SFTP in one window. See [English](#english) below.*
 
+![首頁：依群組排列的伺服器清單，磚上有顏色標籤與線上狀態](docs/home.png)
+
+![SSH 終端機分頁，底部是主機狀態列](docs/ssh.png)
+
+*畫面中的伺服器是示範用的假資料。*
+
 ## 下載
 
 到 [Releases](https://github.com/omni624562/omnihost/releases/latest) 下載 `OmniHost.exe`，放在任何資料夾直接執行。
