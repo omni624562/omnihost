@@ -182,6 +182,9 @@ public partial class SshView : UserControl, ISessionView
             case "openUrl":
                 OpenUrl(m.GetProperty("url").GetString());
                 break;
+            case "statusDetail":
+                _ = StatusDetailAsync(m.GetProperty("kind").GetString());
+                break;
             case "drop":
                 var paths = e.AdditionalObjects?.OfType<CoreWebView2File>().Select(f => f.Path).ToList() ?? [];
                 _ = UploadAsync(paths);
@@ -244,6 +247,8 @@ public partial class SshView : UserControl, ISessionView
     internal static TimeSpan HostStatusInterval = TimeSpan.FromSeconds(5);
     /// <summary>原本查得到的主機連續查不到時，隔多久再試一次。</summary>
     internal static TimeSpan HostStatusRetryInterval = TimeSpan.FromSeconds(30);
+    /// <summary>查程式的 CPU 用量時，兩次取樣隔多久。</summary>
+    internal static TimeSpan HostStatusSampleGap = TimeSpan.FromSeconds(1);
     /// <summary>載入終端機頁面時就先留了狀態列的位置（當時開關是開的），登入後終端機大小才不會再變一次。</summary>
     bool _statusReserved;
 
@@ -309,8 +314,62 @@ public partial class SshView : UserControl, ISessionView
         Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new
         {
             type = "status",
-            items = items?.Select(i => new { label = i.Label, value = i.Value, level = i.Level, right = i.Right }),
+            items = items?.Select(i => new
+            {
+                label = i.Label, value = i.Value, level = i.Level, right = i.Right,
+                kind = i.Kind, title = i.Title, rows = StatusRows(i.Rows), note = i.Note, more = i.More,
+            }),
         }));
+
+    static IEnumerable<object> StatusRows(List<HostStatus.Row> rows) => rows.Select(r => new { label = r.Label, value = r.Value, level = r.Level, sub = r.Sub });
+
+    string? _detailWanted; // 滑鼠停在狀態列的哪一項上，等著查（cpu、mem、disk）
+    bool _detailBusy;
+
+    /// <summary>
+    /// 滑鼠停在狀態列的 CPU、記憶體或磁碟上時，另外查一次程式排行或其他磁碟，送回頁面接在細節下面。
+    /// 一次只查一個；查的途中又停到別項，查完接著查最後那一項。查不到就送空的結果，頁面顯示「查不到」。
+    /// </summary>
+    async Task StatusDetailAsync(string? kind)
+    {
+        if (kind is not ("cpu" or "mem" or "disk")) return;
+        _detailWanted = kind;
+        if (_detailBusy) return;
+        _detailBusy = true;
+        try
+        {
+            while (_detailWanted is { } want && !_closing && HostStatusEnabled && _ssh is { IsConnected: true } ssh)
+            {
+                _detailWanted = null;
+                List<HostStatus.Row>? rows = null;
+                try
+                {
+                    string Run(string text)
+                    {
+                        using var command = ssh.CreateCommand(text);
+                        command.CommandTimeout = TimeSpan.FromSeconds(6);
+                        return command.Execute();
+                    }
+                    rows = await Task.Run(async () =>
+                    {
+                        if (want == "mem") return HostStatus.TopMem(Run(HostStatus.TopMemCommand));
+                        if (want == "disk") return HostStatus.Disks(Run(HostStatus.DisksCommand));
+                        string before = Run(HostStatus.TopCpuCommand);
+                        await Task.Delay(HostStatusSampleGap);
+                        return HostStatus.TopCpu(before, Run(HostStatus.TopCpuCommand));
+                    });
+                }
+                catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException) { }
+                if (_closing) return;
+                Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new
+                {
+                    type = "statusDetail", kind = want, rows = rows == null ? null : StatusRows(rows),
+                    note = rows == null ? L.T("這台主機查不到") : rows.Count > 0 ? "" : want == "disk" ? L.T("沒有其他磁碟") : L.T("目前沒有明顯佔用的程式"),
+                }));
+            }
+        }
+        finally { _detailBusy = false; }
+    }
 
     readonly List<string> _forwards = []; // 已開始的 Port 轉送（顯示用）
 

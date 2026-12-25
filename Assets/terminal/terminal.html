@@ -27,6 +27,20 @@
   #status .bad { color: #f85149; }
   body.status #status { display: flex; }
   body.status #term { bottom: 24px; }
+  #status > span { padding: 2px 6px; margin: 0 -6px; border-radius: 4px; }
+  #status > span.right { margin-left: auto; }
+  #status > span.open { background: #ffffff1f; }
+  /* 滑鼠停在狀態列某一項上時浮出的細節；不接滑鼠，不會擋到終端機 */
+  #detail { position: absolute; bottom: 30px; left: 6px; display: none; min-width: 200px; max-width: min(340px, calc(100% - 12px)); box-sizing: border-box; padding: 9px 12px 10px; border-radius: 6px; background: #2b2b2b; border: 1px solid #3d3d3d; color: #e8e8e8; font: 12px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; z-index: 13; pointer-events: none; user-select: none; }
+  #detail .title { font-weight: 600; margin-bottom: 5px; }
+  #detail .head { margin-top: 8px; padding-top: 7px; border-top: 1px solid #ffffff1f; color: #9a9a9a; }
+  #detail .row { display: flex; gap: 16px; padding: 2px 0; white-space: nowrap; }
+  #detail .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #b9b9b9; }
+  #detail .row .sub { margin-left: 6px; color: #7d7d7d; font-size: 11px; }
+  #detail .note { margin-top: 6px; color: #9a9a9a; line-height: 1.45; }
+  #detail .ok { color: #3fb950; }
+  #detail .warn { color: #e5b92e; }
+  #detail .bad { color: #f85149; }
   #broadcast { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: none; max-width: 70%; padding: 5px 14px; border-radius: 14px; background: #8a5a00; color: #fff; font: 13px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 6; pointer-events: none; }
   #toast { position: absolute; top: 12px; right: 16px; display: none; max-width: 60%; padding: 8px 12px; border-radius: 6px; background: #2b2b2b; border: 1px solid #3d3d3d; color: #e8e8e8; font: 13px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; white-space: pre-line; z-index: 11; }
 </style>
@@ -37,6 +51,7 @@
 <div id="toast"></div>
 <div id="broadcast"></div>
 <div id="status"></div>
+<div id="detail"></div>
 <div id="search"><input id="q" placeholder="搜尋" spellcheck="false"><span id="count"></span><button id="up" title="往上找（Enter）">&#8593;</button><button id="down" title="往下找（Shift+Enter）">&#8595;</button><button id="close" title="關閉（Esc）">&#10005;</button></div>
 <script src="xterm.js"></script>
 <script src="addon-fit.js"></script>
@@ -118,9 +133,11 @@
   const statusEl = document.getElementById('status');
   function showStatus(items) {
     const on = !!(items && items.length);
-    statusEl.replaceChildren(...(items || []).map(i => {
+    statusItems = items || [];
+    statusEl.replaceChildren(...statusItems.map(i => {
       const item = document.createElement('span'), value = document.createElement('span');
       if (i.right) item.className = 'right';
+      if (i.kind) item.dataset.kind = i.kind;
       if (i.label) item.append(i.label + ' ');
       value.className = i.level || '';
       value.textContent = i.value;
@@ -128,7 +145,69 @@
       return item;
     }));
     if (on !== document.body.classList.contains('status')) { document.body.classList.toggle('status', on); fit.fit(); }
+    // 細節開著的時候跟著更新；那一項不見了就收起來。另外查的那一段（程式排行、其他磁碟）也順便重查
+    if (detailKind) { drawDetail(); if (detailKind) askMore(); }
   }
+
+  // 滑鼠停在狀態列某一項上：浮出細節。內容都用 textContent 放進去（程式名稱、掛載點是遠端主機給的文字）
+  const detailEl = document.getElementById('detail');
+  let statusItems = [], detailKind = '', detailTimer = 0;
+  const detailMore = {}; // kind → 主程式另外查回來的 { rows, note }
+  function detailRow(r) {
+    const row = document.createElement('div'), name = document.createElement('span'), value = document.createElement('span');
+    row.className = 'row'; name.className = 'name'; name.textContent = r.label;
+    if (r.sub) { const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = r.sub; name.append(sub); }
+    value.className = r.level || ''; value.textContent = r.value;
+    row.append(name, value);
+    return row;
+  }
+  function detailText(cls, text) { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; }
+  function drawDetail() {
+    const item = statusItems.find(i => i.kind === detailKind);
+    const el = item && [...statusEl.children].find(s => s.dataset.kind === detailKind);
+    if (!el || !item.rows || !item.rows.length) { hideDetail(); return; }
+    el.classList.add('open');
+    const parts = [detailText('title', item.title), ...item.rows.map(detailRow)];
+    if (item.note) parts.push(detailText('note', item.note));
+    if (item.more) {
+      const more = detailMore[item.kind];
+      parts.push(detailText('head', item.more));
+      if (!more) parts.push(detailText('note', T('查詢中…')));
+      else { parts.push(...(more.rows || []).map(detailRow)); if (more.note) parts.push(detailText('note', more.note)); }
+    }
+    detailEl.replaceChildren(...parts);
+    detailEl.style.display = 'block';
+    // 對齊那一項的左邊，超出右邊就往左靠
+    const left = Math.min(el.getBoundingClientRect().left, document.documentElement.clientWidth - detailEl.offsetWidth - 6);
+    detailEl.style.left = Math.max(6, left) + 'px';
+  }
+  function askMore() {
+    const item = statusItems.find(i => i.kind === detailKind);
+    if (item && item.more) post({ type: 'statusDetail', kind: detailKind });
+  }
+  function openDetail(kind) {
+    if (kind === detailKind) return;
+    hideDetail();
+    detailKind = kind;
+    delete detailMore[kind]; // 不拿上次停留時的舊排行來顯示
+    drawDetail();
+    if (detailKind) askMore();
+  }
+  function hideDetail() {
+    clearTimeout(detailTimer);
+    detailKind = '';
+    detailEl.style.display = 'none';
+    for (const s of statusEl.children) s.classList.remove('open');
+  }
+  statusEl.addEventListener('mousemove', e => {
+    const el = e.target.closest ? e.target.closest('#status > span') : null, kind = el ? el.dataset.kind || '' : '';
+    clearTimeout(detailTimer);
+    if (!kind) { hideDetail(); return; }
+    if (kind === detailKind) return;
+    // 已經開著就直接換到另一項；還沒開就稍微停一下才開，滑鼠只是路過不會跳出來
+    if (detailKind) openDetail(kind); else detailTimer = setTimeout(() => openDetail(kind), 250);
+  });
+  statusEl.addEventListener('mouseleave', hideDetail);
 
   // 把檔案拖進終端機：上傳到 shell 目前的資料夾（檔案路徑要交給主程式，網頁本身讀不到）
   const drop = document.getElementById('drop'), toast = document.getElementById('toast');
@@ -265,6 +344,7 @@
     }
     else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme);
     else if (m.type === 'status') showStatus(m.items);
+    else if (m.type === 'statusDetail') { detailMore[m.kind] = { rows: m.rows, note: m.note }; if (m.kind === detailKind) drawDetail(); }
   });
 
   post({ type: 'ready', cols: term.cols, rows: term.rows });

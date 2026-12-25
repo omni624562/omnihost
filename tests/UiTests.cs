@@ -179,13 +179,25 @@ static class UiTests
     {
         // 測試伺服器假裝是 Linux：每查一次，CPU 累計值往前走（其中 25% 是忙碌）
         int n = 0;
-        MiniSsh.Exec = _ =>
+        int details = 0, topCpu = 0; // 滑鼠停留時另外查了幾次
+        bool topFails = false;
+        MiniSsh.Exec = command =>
         {
+            if (command.Contains("/proc/*/stat") || command.Contains("/proc/*/status") || command == "df -Pk")
+            {
+                Interlocked.Increment(ref details);
+                if (topFails) return "sh: not found\n";
+                if (command == "df -Pk") return "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 30000000 24300000 5700000 81% /\n/dev/sdb1 10485760 9961472 524288 95% /mnt/data\n";
+                if (command.Contains("status")) return "/proc/77/status:Name:\tmysqld\n/proc/77/status:VmRSS:\t 2202009 kB\n/proc/88/status:Name:\t<b id=x>node</b>\n/proc/88/status:VmRSS:\t  512000 kB\n";
+                int t = Interlocked.Increment(ref topCpu);
+                return $"cpu  {1000 + t * 300} 0 0 {9000 + t * 700} 0 0 0 0 0 0\n10 (java) S 1 10 10 0 -1 0 0 0 0 0 {500 + t * 250} 0 0 0 20 0 1 0\n20 (Web Content) S 1 20 20 0 -1 0 0 0 0 0 {50 + t * 30} 0 0 0 20 0 1 0\n";
+            }
             int k = Interlocked.Increment(ref n);
-            return "0.18 0.20 0.22 1/123 4567\n1040000.55 900000.00\nMemTotal:        3884000 kB\nMemAvailable:    2625000 kB\n" +
+            return "0.18 0.20 0.22 1/123 4567\n1040000.55 900000.00\nMemTotal:        3884000 kB\nMemAvailable:    2625000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n4\n" +
                    $"cpu  {1000 + k * 25} 0 0 {5000 + k * 75} 0 0 0 0 0 0\n" +
                    "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 30000000 24300000 5700000 81% /\n";
         };
+        SshView.HostStatusSampleGap = TimeSpan.FromMilliseconds(200);
         SshView.HostStatusInterval = TimeSpan.FromMilliseconds(300);
         SshView.HostStatusRetryInterval = TimeSpan.FromSeconds(1);
         var item = (System.Windows.Controls.MenuItem)T.Fld(w, "ShowHostStatus")!;
@@ -218,6 +230,61 @@ static class UiTests
         T.Ok(MiniSsh.PtyRows == rows && MiniSsh.WindowChanges == 0, $"登入時就先留好狀態列的位置，之後沒有再改終端機大小（{MiniSsh.PtyRows} 列，目前 {rows} 列，改了 {MiniSsh.WindowChanges} 次）");
         T.Eq(MiniSsh.TypedText, "", "查詢不經過終端機（沒有打字進去）");
         T.Shot(w, "status");
+
+        T.Section("滑鼠停在狀態列上的細節");
+        async Task<string> Js(string script) => System.Text.Json.JsonSerializer.Deserialize<string>((string)await web.CoreWebView2.ExecuteScriptAsync(script))!;
+        // 細節卡片：是否顯示｜文字（各段用 ; 分開）｜哪一項標成開啟
+        Task<string> Card() => Js("(getComputedStyle(document.getElementById('detail')).display !== 'none') + '|' + [...document.getElementById('detail').children].map(d => d.textContent).join(' ; ') + '|' + " +
+                                  "[...document.querySelectorAll('#status > span.open')].map(s => s.dataset.kind).join(',')");
+        Task Hover(string kind) => Js($"document.querySelector('#status > span[data-kind={kind}]').dispatchEvent(new MouseEvent('mousemove', {{ bubbles: true }})) + ''");
+        async Task<string> CardWith(string part)
+        {
+            string card = "";
+            for (int i = 0; i < 60 && !(card = await Card()).Contains(part); i++) await Task.Delay(100);
+            return card;
+        }
+        string B(string value, string percent) => string.Format(T.Tr("{0}（{1}）"), value, percent);
+        T.Has(await Card(), "false|", "平常不顯示細節");
+        await Hover("cpu");
+        T.Has(await Card(), "false|", "滑鼠只是路過（不到四分之一秒）不會跳出來");
+        string card = await CardWith("java");
+        T.Log("  CPU：" + card);
+        T.Ok(card.StartsWith("true|CPU ; ") && card.Contains(T.Tr("使用率") + "25%") && card.Contains(T.Tr("核心數") + "4") && card.EndsWith("|cpu"), "停在 CPU 上：浮出使用率、核心數，那一項標成開啟");
+        T.Ok(card.Contains(T.Tr("用量最高的程式") + " ; javaPID 1025% ; Web ContentPID 203.0%"), "接著查到 CPU 用量最高的程式");
+        T.Shot(w, "status-cpu");
+        await Hover("mem");
+        card = await CardWith("mysqld");
+        T.Log("  記憶體：" + card);
+        T.Ok(card.StartsWith("true|" + T.Tr("記憶體") + " ; ") && card.Contains(T.Tr("已使用") + B("1.2 GB", "32%")) && card.Contains("Swap" + T.Tr("沒有設定")) && card.EndsWith("|mem"), "移到記憶體上：直接換成記憶體的細節");
+        T.Ok(card.Contains("mysqldPID 772.1 GB") && card.Contains("<b id=x>node</b>PID 88500 MB") && await Js("String(document.getElementById('x') === null)") == "true",
+             "記憶體排行；遠端給的名稱只當成文字，不會變成網頁元素");
+        T.Shot(w, "status-mem");
+        await Hover("disk");
+        card = await CardWith("/mnt/data");
+        T.Ok(card.Contains(T.Tr("已使用") + B("23.2 GB", "81%")) && card.Contains(T.Tr("其他磁碟") + " ; /mnt/data" + B("9.5 GB / 10.0 GB", "95%")), "磁碟：「/」的容量與其他磁碟（" + card + "）");
+        await Hover("load");
+        card = await CardWith(T.Tr("15 分鐘"));
+        int asked = details;
+        T.Ok(card.Contains(T.Tr("1 分鐘") + "0.18") && card.Contains(T.Tr("15 分鐘") + "0.22") && !card.Contains(T.Tr("查詢中…")), "負載：三個時間的平均，不必另外查");
+        await Task.Delay(900);
+        T.Eq(details, asked, "停在負載上不會另外向主機查詢");
+        await Hover("up");
+        T.Has(await CardWith(T.Tr("開機時間")), DateTime.Now.AddSeconds(-1040000.55).ToString("yyyy-MM-dd"), "開機：開機日期");
+        await Js("document.getElementById('status').dispatchEvent(new MouseEvent('mouseleave')) + ''");
+        card = await Card();
+        T.Ok(card.StartsWith("false|") && card.EndsWith("|"), "滑鼠離開狀態列就收起，沒有哪一項還標成開啟");
+        await Task.Delay(700);
+        asked = details;
+        await Task.Delay(900);
+        T.Eq(details, asked, "收起後不再另外查");
+        topFails = true;
+        await Hover("mem");
+        card = await CardWith(T.Tr("這台主機查不到"));
+        T.Ok(card.Contains(T.Tr("已使用") + "1.2 GB") && card.Contains(T.Tr("這台主機查不到")), "排行查不到時：基本的細節照常顯示，排行那一段寫查不到");
+        topFails = false;
+        await Js("document.getElementById('status').dispatchEvent(new MouseEvent('mouseleave')) + ''");
+        T.Eq(MiniSsh.TypedText, "", "這些查詢都不經過終端機");
+        T.Ok(await Shown(true), "狀態列照常顯示");
 
         T.Section("開關");
         item.IsChecked = false;

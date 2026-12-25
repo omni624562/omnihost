@@ -200,6 +200,63 @@ static class UnitTests
         T.Ok(Parse("") == null && Parse("'cat' is not recognized as an internal or external command\n") == null && Parse("Microsoft Windows [Version 10.0]\n") == null,
              "不是 Linux 的主機不顯示");
         T.Lacks((string)T.Type("HostStatus").GetField("Command")!.GetRawConstantValue()!, "$", "查詢指令是固定的，不含變數");
+
+        T.Section("主機狀態（滑鼠停留的細節）");
+        string B(string value, string percent) => string.Format(T.Tr("{0}（{1}）"), value, percent);
+        // 某一項的細節：每列「名稱=數值」，後面接說明
+        string Detail(object now, object before, string kind)
+        {
+            object? item = ((System.Collections.IEnumerable)T.Inv(now, "Items", before)!).Cast<object>().FirstOrDefault(i => (string)T.Prop(i, "Kind")! == kind);
+            return item == null ? "" : string.Join(" | ", ((System.Collections.IEnumerable)T.Prop(item, "Rows")!).Cast<object>().Select(r => $"{T.Prop(r, "Label")}={T.Prop(r, "Value")}")) + " ~ " + T.Prop(item, "Note");
+        }
+        const string full = "0.18 0.52 1.25 2/345 6789\n1040000.55 900000.00\nMemTotal:        7760000 kB\nMemAvailable:    1680000 kB\nBuffers:          200000 kB\n" +
+                            "Cached:          1800000 kB\nSReclaimable:     100000 kB\nSwapTotal:       2097152 kB\nSwapFree:        1782579 kB\n4\n" +
+                            "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 30000000 24300000 5700000 81% /\n";
+        object c0 = Parse(full + "cpu  1000 0 500 8000 500 0 0 0 0 0\n")!, c1 = Parse(full + "cpu  1100 20 550 8770 550 5 5 0 0 0\n")!;
+        string cpu = Detail(c1, c0, "cpu");
+        T.Has(cpu, T.Tr("使用率") + "=18%", "CPU：使用率和狀態列一樣");
+        T.Ok(cpu.Contains(T.Tr("使用者程式") + "=12%") && cpu.Contains(T.Tr("系統") + "=6.0%") && cpu.Contains(T.Tr("等待磁碟") + "=5.0%"), "CPU：使用者、系統、等待磁碟各佔多少（" + cpu + "）");
+        T.Has(cpu, T.Tr("核心數") + "=4", "CPU：核心數");
+        T.Lacks(cpu, T.Tr("被其他虛擬機佔用"), "沒有被其他虛擬機佔用時不列那一列");
+        string mem = Detail(c1, c0, "mem");
+        T.Ok(mem.Contains(T.Tr("已使用") + "=" + B("5.8 GB", "78%")) && mem.Contains(T.Tr("可用") + "=1.6 GB") && mem.Contains(T.Tr("快取與緩衝") + "=2.0 GB") &&
+             mem.Contains("Swap=307 MB / 2.0 GB") && mem.Contains(T.Tr("全部") + "=7.4 GB"), "記憶體：已使用、可用、快取、Swap、全部（" + mem + "）");
+        string diskRows = Detail(c1, c0, "disk");
+        T.Ok(diskRows.Contains(T.Tr("已使用") + "=" + B("23.2 GB", "81%")) && diskRows.Contains(T.Tr("可用") + "=5.4 GB") && diskRows.Contains(T.Tr("全部") + "=28.6 GB"), "磁碟：已使用、可用、全部（" + diskRows + "）");
+        string loadRows = Detail(c1, c0, "load");
+        T.Ok(loadRows.Contains("=0.18") && loadRows.Contains("=0.52") && loadRows.Contains("=1.25") && loadRows.Contains(T.Tr("核心數") + "=4"), "負載：1、5、15 分鐘與核心數");
+        T.Has(Detail(c1, c0, "up"), DateTime.Now.AddSeconds(-1040000.55).ToString("yyyy-MM-dd"), "開機：換算出開機日期");
+        T.Has(Detail(Parse("MemTotal: 925000 kB\nMemAvailable: 600000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\ncpu 1 0 0 9 0\n")!, Parse("cpu 0 0 0 0 0\n")!, "mem"),
+              "Swap=" + T.Tr("沒有設定"), "沒有 Swap 時寫明沒有設定");
+        T.Lacks(Detail(b, a, "mem"), "Swap", "舊格式的回應（沒有這些資料）不列那幾列");
+
+        T.Section("主機狀態（程式排行、其他磁碟）");
+        string Rows(object? list) => list == null ? "(null)" :
+            string.Join(" | ", ((System.Collections.IEnumerable)list).Cast<object>().Select(r => $"{T.Prop(r, "Label")}={T.Prop(r, "Value")}={T.Prop(r, "Sub")}={T.Prop(r, "Level")}"));
+        static string Stat(int pid, string name, long user, long system) => $"{pid} ({name}) S 1 {pid} {pid} 0 -1 4194560 100 0 0 0 {user} {system} 0 0 20 0 1 0 100 1000000 250 18446744073709551615 0 0\n";
+        string s0 = "cpu  1000 0 0 9000 0 0 0 0 0 0\n" + Stat(10, "java", 500, 100) + Stat(20, "Web Content", 50, 50) + Stat(30, "a) (b", 10, 0) + Stat(40, "idle", 5, 5) + Stat(50, "gone", 1, 1);
+        string s1 = "cpu  1300 0 100 9600 0 0 0 0 0 0\n" + Stat(10, "java", 700, 150) + Stat(20, "Web Content", 80, 50) + Stat(30, "a) (b", 15, 0) + Stat(40, "idle", 5, 5) + Stat(60, "new", 900, 0);
+        string top = Rows(T.Static("HostStatus", "TopCpu", s0, s1));
+        T.Ok(top.StartsWith("java=25%=PID 10=") && top.Contains(" | Web Content=3.0%=PID 20=") && top.Contains(" | a) (b=0.5%=PID 30="), "CPU 排行：兩次取樣之間佔整台的比例，名稱有空白或括號也認得（" + top + "）");
+        T.Ok(!top.Contains("idle") && !top.Contains("new") && !top.Contains("gone"), "沒在用 CPU 的、中途才出現或消失的不列");
+        T.Ok(T.Static("HostStatus", "TopCpu", "", "") == null && T.Static("HostStatus", "TopCpu", s0, s0) == null, "CPU 排行：看不懂或兩次取樣沒有差別時回傳沒有結果");
+        string status = "/proc/1/status:Name:\tsystemd\n/proc/1/status:VmRSS:\t   12000 kB\n/proc/2/status:Name:\tkthreadd\n/proc/77/status:Name:\tmysqld\n/proc/77/status:VmRSS:\t 2202009 kB\n" +
+                        "/proc/88/status:Name:\tnode\n/proc/88/status:VmRSS:\t  512000 kB\n/proc/self/status:Name:\tgrep\n/proc/self/status:VmRSS:\t 9999999 kB\n";
+        string topMem = Rows(T.Static("HostStatus", "TopMem", status));
+        T.Ok(topMem.StartsWith("mysqld=2.1 GB=PID 77= | node=500 MB=PID 88= | systemd=12 MB=PID 1="), "記憶體排行：由大到小，沒有記憶體資料的核心執行緒與 self 不算（" + topMem + "）");
+        T.Ok(T.Static("HostStatus", "TopMem", "grep: /proc/*/status: No such file or directory\n") == null, "記憶體排行：看不懂時回傳沒有結果");
+        string df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda2 30000000 24300000 5700000 81% /\ntmpfs 800000 1200 798800 1% /run\n" +
+                    "/dev/sda1 523248 6220 517028 2% /boot/efi\n/dev/loop3 65536 65536 0 100% /snap/core/1\n/dev/sdb1 1953514584 1836303709 117210875 94% /mnt/my data\n" +
+                    "/dev/sdb1 1953514584 1836303709 117210875 94% /mnt/again\nnas:/vol 10485760 2097152 8388608 20% /mnt/nas\noverlay 30000000 24300000 5700000 81% /var/lib/docker/overlay2/x/merged\n";
+        string disks = Rows(T.Static("HostStatus", "Disks", df));
+        T.Ok(disks == $"/boot/efi={B("6 MB / 511 MB", "2%")}==ok | /mnt/my data={B("1.7 TB / 1.8 TB", "94%")}==bad | /mnt/nas={B("2.0 GB / 10.0 GB", "20%")}==ok",
+             "其他磁碟：不含「/」、暫存與系統用的、同一個裝置只列一次，掛載點有空白也認得（" + disks + "）");
+        T.Ok(Rows(T.Static("HostStatus", "Disks", "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 30000000 24300000 5700000 81% /\n")) == "" &&
+             T.Static("HostStatus", "Disks", "df: command not found\n") == null, "只有「/」時是空的；看不懂時回傳沒有結果");
+        string evil = Rows(T.Static("HostStatus", "TopMem", "/proc/5/status:Name:\t" + new string('x', 80) + "\u001b[31m\n/proc/5/status:VmRSS:\t 100 kB\n"));
+        T.Ok(!evil.Contains('\u001b') && evil.Split('=')[0].Length <= 41, "遠端給的名稱去掉控制字元並限制長度");
+        foreach (string name in new[] { "TopCpuCommand", "TopMemCommand", "DisksCommand" })
+            T.Lacks((string)T.Type("HostStatus").GetField(name)!.GetRawConstantValue()!, "$", name + " 是固定的，不含變數");
     }
 
     // ── 語言檔 ───────────────────────────────────────────
