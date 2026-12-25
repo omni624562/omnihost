@@ -21,6 +21,8 @@ public sealed class ServerProfile : CardItem
 {
     /// <summary>固定識別碼（工作列跳躍清單用）；舊設定檔沒有時載入後補上並存檔。</summary>
     public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>快速連線面板「直接連線」開的：沒有存進伺服器清單，也不記密碼。</summary>
+    [JsonIgnore] public bool Temporary { get; set; }
     public ServerKind Kind { get; set; } = ServerKind.Vnc;
     public string Name { get; set; } = "";
     public string Host { get; set; } = "";

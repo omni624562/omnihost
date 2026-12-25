@@ -591,27 +591,27 @@
                     <StackPanel>
                         <TextBox x:Name="QuickBox" AutomationProperties.Name="{local:T '快速連線搜尋'}"
                                  TextChanged="QuickBox_TextChanged" PreviewKeyDown="QuickBox_PreviewKeyDown"/>
-                        <TextBlock x:Name="QuickEmpty" Text="{local:T '找不到符合的伺服器'}" Margin="8,10,0,4" Visibility="Collapsed"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="QuickEmpty" Text="{local:T '找不到符合的伺服器或分頁。輸入「帳號@主機」可以不儲存直接連線'}" Margin="8,10,8,4" Visibility="Collapsed"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         <ListBox x:Name="QuickList" MaxHeight="320" Margin="0,6,0,0" Background="Transparent" BorderThickness="0"
                                  AutomationProperties.Name="{local:T '快速連線清單'}" MouseLeftButtonUp="QuickList_MouseLeftButtonUp">
                             <ListBox.ItemTemplate>
-                                <DataTemplate DataType="{x:Type local:ServerProfile}">
+                                <DataTemplate DataType="{x:Type local:QuickItem}">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Width="4" Height="18" CornerRadius="2" Margin="0,0,8,0"
                                                 Background="{Binding ColorBrush}"/>
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding KindText}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Tag}" Margin="12,0,0,0" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                         <StackPanel>
-                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding Address}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Sub}" FontSize="12" TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                         </StackPanel>
                                     </DockPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Text="{local:T '↑↓ 選擇　Enter 連線　Esc 關閉'}" FontSize="12" Margin="8,6,0,0"
+                        <TextBlock Text="{local:T '↑↓ 選擇　Enter 連線或切換　Esc 關閉　輸入「帳號@主機」直接連線'}" FontSize="12" Margin="8,6,0,0"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
                 </Border>

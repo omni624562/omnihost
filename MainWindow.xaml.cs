@@ -600,6 +600,7 @@ public partial class MainWindow : Window
             if (view.Profile.IsSsh)
                 Item("\uE710", L.T("再開一個分頁"), () => _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1));
             Item("\uE8A7", L.T("移到獨立視窗"), () => DetachTab(tab));
+            if (view.Profile.Temporary) Item("\uE74E", L.T("儲存到伺服器清單…"), () => SaveTemporary(view.Profile));
             menu.Items.Add(new Separator());
             var others = _tabs.Where(t => t != _home && t != tab && t.Window == null).ToList();
             var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).Where(t => t.Window == null).ToList();
@@ -626,6 +627,7 @@ public partial class MainWindow : Window
     void CloseTabs(List<Tab> tabs, Tab keep)
     {
         if (tabs.Contains(_active)) SelectTab(keep);
+        RememberClosed(tabs.Where(_tabs.Contains));
         foreach (var t in tabs.Where(_tabs.Contains)) CloseTab(t);
     }
 
@@ -694,7 +696,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>使用者按了關閉分頁：需要時先確認。</summary>
-    void UserCloseTab(Tab tab) { if (ConfirmClose([tab])) CloseTab(tab); }
+    void UserCloseTab(Tab tab) { if (ConfirmClose([tab])) { RememberClosed([tab]); CloseTab(tab); } }
 
     void CloseTab(Tab tab)
     {
@@ -1053,14 +1055,69 @@ public partial class MainWindow : Window
         Keyboard.Focus(QuickBox);
     }
 
-    /// <summary>名稱、位址或群組含有搜尋文字的伺服器，最近連線的排前面。</summary>
+    /// <summary>剛關掉的分頁（最新的在最後），可以從快速連線面板或 Ctrl+Shift+T 重新開啟。</summary>
+    readonly List<(ServerProfile Profile, bool Files)> _closed = [];
+
+    void RememberClosed(IEnumerable<Tab> tabs)
+    {
+        foreach (var t in tabs.Where(t => t.View != null))
+        {
+            var entry = (t.View!.Profile, t.View is SftpView);
+            _closed.Remove(entry);
+            _closed.Add(entry);
+        }
+        if (_closed.Count > 10) _closed.RemoveRange(0, _closed.Count - 10);
+    }
+
+    /// <summary>還能重新開啟的：伺服器還在清單裡（或是沒儲存的直接連線），而且現在沒有開著。最新關的排前面。</summary>
+    List<(ServerProfile Profile, bool Files)> Reopenable() =>
+        [.. _closed.Where(c => (c.Profile.Temporary || _servers.Contains(c.Profile)) &&
+                               !_tabs.Any(t => t.View?.Profile == c.Profile && (t.View is SftpView) == c.Files && t.View.State != SessionState.Ended)).Reverse()];
+
+    void ReopenClosed((ServerProfile Profile, bool Files) entry)
+    {
+        _closed.Remove(entry);
+        _ = ConnectToAsync(entry.Profile, entry.Files);
+    }
+
+    /// <summary>
+    /// 快速連線面板輸入「帳號@主機」或「帳號@主機:Port」時，可以不儲存直接連線的選項。
+    /// Port 是 22、3389、5900 就只給對應的類型，否則三種都列（各用預設 Port 或輸入的 Port）。
+    /// </summary>
+    internal static List<ServerProfile> DirectTargets(string text)
+    {
+        var (host, user, portText) = ServerProfile.SplitHost(text);
+        if (string.IsNullOrEmpty(user) || host.Length == 0 || host.Any(char.IsWhiteSpace) || user.Any(char.IsWhiteSpace)) return [];
+        int port = 0;
+        if (portText != null && (!int.TryParse(portText, out port) || port is < 1 or > 65535)) return [];
+        ServerKind[] kinds = port switch
+        {
+            22 => [ServerKind.Ssh], 3389 => [ServerKind.Rdp], >= 5900 and <= 5909 => [ServerKind.Vnc],
+            _ => [ServerKind.Ssh, ServerKind.Rdp, ServerKind.Vnc],
+        };
+        return [.. kinds.Select(k => new ServerProfile { Temporary = true, Kind = k, Host = host, User = user, Port = port > 0 ? port : ServerProfile.DefaultPort(k) })];
+    }
+
+    /// <summary>
+    /// 快速連線面板的內容，依序：開著的其他分頁（切換）、剛關掉的（重新開啟）、伺服器（最近連線的排前面）、
+    /// 輸入的是「帳號@主機」時的直接連線。名稱、位址或群組含有搜尋文字的才列。
+    /// </summary>
     void FilterQuickList()
     {
         string q = QuickBox.Text.Trim();
-        var list = _servers
-            .Where(s => q.Length == 0 || s.DisplayName.Contains(q, StringComparison.CurrentCultureIgnoreCase) ||
-                        s.Address.Contains(q, StringComparison.OrdinalIgnoreCase) || s.Group.Contains(q, StringComparison.CurrentCultureIgnoreCase))
-            .OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).ToList();
+        bool Match(params string[] texts) => q.Length == 0 || texts.Any(t => t.Contains(q, StringComparison.CurrentCultureIgnoreCase));
+        var list = new List<QuickItem>();
+        var switchable = _tabs.Where(t => t != _home && t != _active && t.View != null && Match(t.Title.Text, t.View.Profile.Address, t.View.Profile.Group)).ToList();
+        foreach (var t in switchable)
+            list.Add(new QuickItem(t.Title.Text, t.View!.Profile.Address, L.T("切換到分頁"), t.View.Profile.ColorBrush, () => SelectTab(t)));
+        foreach (var c in Reopenable().Where(c => Match(c.Profile.DisplayName, c.Profile.Address)).Take(3))
+            list.Add(new QuickItem(TabTitle(c.Profile, c.Files), c.Profile.Address, L.T("重新開啟"), c.Profile.ColorBrush, () => ReopenClosed(c)));
+        // 已經列在「切換到分頁」的伺服器不再列一次（按下去也只是切過去）
+        foreach (var s in _servers.Where(s => Match(s.DisplayName, s.Address, s.Group) && !switchable.Any(t => t.View!.Profile == s && t.View is not SftpView))
+                                  .OrderByDescending(s => s.LastConnected ?? DateTime.MinValue))
+            list.Add(new QuickItem(s.DisplayName, s.Address, s.KindText, s.ColorBrush, () => ConnectServer(s)));
+        foreach (var d in DirectTargets(q))
+            list.Add(new QuickItem(L.F($"直接連線到 {d.Address}"), L.T("不儲存到伺服器清單"), d.KindText, null, () => _ = ConnectToAsync(d)));
         QuickList.ItemsSource = list;
         QuickList.SelectedIndex = list.Count > 0 ? 0 : -1;
         QuickList.Visibility = list.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1087,9 +1144,9 @@ public partial class MainWindow : Window
 
     void QuickConnectSelected()
     {
-        if (QuickList.SelectedItem is not ServerProfile p) return;
+        if (QuickList.SelectedItem is not QuickItem item) return;
         QuickPopup.IsOpen = false;
-        ConnectServer(p);
+        item.Run();
     }
 
     /// <summary>關閉後把鍵盤焦點還給目前的分頁。</summary>
@@ -1153,10 +1210,10 @@ public partial class MainWindow : Window
         if (pass == null && !profile.UsesKeyFile) // SSH 用金鑰檔登入時不需要密碼
         {
             var dlg = new PasswordDialog((retry != null ? retry + "\n" : "") + L.F($"連線到「{profile.DisplayName}」（{profile.Address}）"),
-                                         profile.RememberPassword) { Owner = this };
+                                         profile.RememberPassword, showRemember: !profile.Temporary) { Owner = this };
             if (dlg.ShowDialog() != true) { window?.Dismiss(); return; }
             pass = dlg.Password;
-            if (profile.RememberPassword != dlg.Remember)
+            if (!profile.Temporary && profile.RememberPassword != dlg.Remember)
             {
                 profile.RememberPassword = dlg.Remember;
                 ServerStore.Save(_servers);
@@ -1270,7 +1327,7 @@ public partial class MainWindow : Window
                            (!profile.UsesKeyFile && view is SshView { LogonFailed: true } or SftpView { LogonFailed: true } or VncView { LogonFailed: true });
         if (logonFailed && _tabs.Contains(tab))
         {
-            CredentialStore.Delete(keyHost, port);
+            if (!profile.Temporary) CredentialStore.Delete(keyHost, port);
             await ConnectToAsync(profile, files, L.T("帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。"));
         }
         // VNC、RDP、SSH 終端機登入過後意外中斷（或自動重連中又失敗）：自動重新連線
@@ -1783,6 +1840,23 @@ public partial class MainWindow : Window
         ServerStore.Save(_servers);
         RefreshServers();
         _ = CheckOnlineAsync();
+    }
+
+    /// <summary>把快速連線面板「直接連線」開的那台存進伺服器清單（開編輯視窗讓使用者取名字、調設定）。</summary>
+    void SaveTemporary(ServerProfile p)
+    {
+        var dlg = new ServerDialog(p, _tunnels, Groups(_servers).Select(g => g.Key)) { Owner = this, Title = L.T("儲存到伺服器清單") };
+        dlg.DeleteButton.Visibility = Visibility.Collapsed; // 還沒加入清單，不需要刪除
+        if (dlg.ShowDialog() != true) return;
+        p.Temporary = false;
+        _servers.Add(p);
+        ServerStore.Save(_servers);
+        RefreshServers();
+        foreach (var t in _tabs.Where(t => t.View?.Profile == p))
+        {
+            t.Title.Text = TabTitle(p, t.View is SftpView, t.Number);
+            UpdateTabColor(t);
+        }
     }
 
     void ServerEdit_Click(object sender, RoutedEventArgs e)
@@ -2740,6 +2814,12 @@ public partial class MainWindow : Window
                 int step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
                 var shown = _tabs.Where(t => t.Window == null).ToList();
                 SelectTab(shown[(shown.IndexOf(_active) + step + shown.Count) % shown.Count]);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            {
+                if (Reopenable().FirstOrDefault() is { Profile: not null } last) ReopenClosed(last);
                 e.Handled = true;
                 return;
             }
