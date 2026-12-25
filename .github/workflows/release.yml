@@ -1,5 +1,6 @@
 # 推送版本標籤（例如 v1.0.1）時：產生免安裝的單一執行檔、檢查能啟動，然後建立 GitHub release 並附上執行檔。
 # 標籤必須和 OmniHost.csproj 的 <Version> 相同（v1.0.1 對 1.0.1），否則不發佈。
+# release 的說明取自 CHANGELOG.md 裡「## 版本號」那一段（發佈後不能再改，所以沒有這一段就不發佈）。
 # 發佈後只留最新兩個 release，更舊的自動刪除（標籤保留）。
 # 在 Actions 頁面手動執行時只建置與檢查，執行檔存成附件，不會建立 release。
 name: Release
@@ -35,6 +36,22 @@ jobs:
           if ("v$version" -ne $env:GITHUB_REF_NAME) { Write-Error "標籤 $env:GITHUB_REF_NAME 和 OmniHost.csproj 的版本 $version 不一致"; exit 1 }
           "標籤與版本一致：$version"
 
+      # 先確認有說明再花時間建置：release 發佈後不能修改
+      - name: 取出這一版的說明（CHANGELOG.md）
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content OmniHost.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $notes = [System.Collections.Generic.List[string]]::new(); $in = $false
+          foreach ($line in Get-Content CHANGELOG.md -Encoding utf8) {
+            if ($line -match '^##\s+v?(\d+\.\d+\.\d+)(\s|（|\(|$)') { $in = $Matches[1] -eq $version; continue }
+            if ($in) { $notes.Add($line) }
+          }
+          $text = ($notes -join "`n").Trim()
+          if (-not $text) { Write-Error "CHANGELOG.md 沒有「## $version」這一段（或是空的）。請先寫好這一版的說明。"; exit 1 }
+          New-Item -ItemType Directory -Force notes | Out-Null
+          $text | Set-Content notes/changes.md -Encoding utf8
+          "這一版（$version）的說明："; $text
+
       - name: 單元測試
         shell: pwsh
         run: ./tests/run.ps1 -Only unit
@@ -47,7 +64,8 @@ jobs:
         shell: pwsh
         run: |
           $hash = (Get-FileHash dist/OmniHost.exe -Algorithm SHA256).Hash
-          "``OmniHost.exe`` SHA-256：``$hash``" | Set-Content dist/notes.md -Encoding utf8
+          $download = "## 下載與使用`n`n- 下載 ``OmniHost.exe``，放在任何資料夾直接執行，不需要安裝，也不需要另外安裝 .NET。`n- 系統需求：64 位元的 Windows 10 或 11。SSH 終端機需要 Microsoft Edge WebView2 Runtime（Windows 11 已內建）。`n- 執行檔沒有數位簽章，第一次執行時 Windows SmartScreen 可能會出現警告。"
+          @((Get-Content notes/changes.md -Raw -Encoding utf8).Trim(), $download, "## 檔案檢查碼`n`n``OmniHost.exe`` SHA-256：``$hash``") -join "`n`n" | Set-Content dist/notes.md -Encoding utf8
           Get-Content dist/notes.md
 
       - uses: actions/upload-artifact@v7
