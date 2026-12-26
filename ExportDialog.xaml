@@ -1,0 +1,30 @@
+<Window x:Class="OmniHost.ExportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:OmniHost"
+        Title="{local:T '匯出伺服器清單'}" Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="20">
+        <TextBlock x:Name="Summary" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <CheckBox x:Name="EncryptBox" Content="{local:T '用密碼加密檔案'}" Click="Update"/>
+        <StackPanel x:Name="EncryptPanel" Margin="28,8,0,0" Visibility="Collapsed">
+            <TextBlock Text="{local:T '檔案密碼（至少 8 個字）'}" Margin="0,0,0,4"/>
+            <PasswordBox x:Name="PassBox" Margin="0,0,0,10" PasswordChanged="Update" AutomationProperties.Name="{local:T '檔案密碼（至少 8 個字）'}"/>
+            <TextBlock Text="{local:T '再輸入一次'}" Margin="0,0,0,4"/>
+            <PasswordBox x:Name="AgainBox" PasswordChanged="Update" AutomationProperties.Name="{local:T '再輸入一次'}"/>
+            <TextBlock x:Name="Problem" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SystemFillColorCriticalBrush}"/>
+            <CheckBox x:Name="PasswordsBox" Margin="0,8,0,0" Content="{local:T '也包含已儲存的登入密碼'}"/>
+            <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       Text="{local:T '忘記檔案密碼就打不開這個檔案，沒有辦法救回來。'}"/>
+        </StackPanel>
+        <TextBlock x:Name="PlainNote" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="{local:T '不加密時，任何拿到檔案的人都看得到主機、帳號與備註。登入密碼不會匯出。'}"/>
+        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="{local:T 'SSH 金鑰檔本身不會匯出，換電腦時請另外複製。'}"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="{local:T '取消'}" MinWidth="72" IsCancel="True"/>
+            <Button x:Name="ExportButton" Content="{local:T '匯出…'}" MinWidth="72" Margin="8,0,0,0" IsDefault="True"
+                    Style="{DynamicResource AccentButtonStyle}" Click="Export_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

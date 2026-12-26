@@ -105,9 +105,34 @@ static class UnitTests
         T.Ok(!(bool)T.Static("Updater", "get_CanSelfUpdate")! && !(bool)T.Static("Updater", "Due", DateTime.UtcNow.AddYears(1))!, "測試與開發用的建置不會自動檢查，也不會換掉自己");
     }
 
+    static void ExportFiles()
+    {
+        T.Section("加密匯出檔");
+        string text = "{\"a\":\"內容\"}", a = ExportCrypto.Encrypt(text, "密碼 1234"), b = ExportCrypto.Encrypt(text, "密碼 1234");
+        T.Eq(ExportCrypto.Decrypt(a, "密碼 1234"), text, "解得回來");
+        T.Eq(ExportCrypto.Decrypt(a, "密碼 1235"), null, "密碼不對解不開");
+        T.Ok(a != b && !a.Contains("內容"), "每次的結果都不同，看不到內容");
+        T.Ok(ExportCrypto.IsEncrypted(a) && !ExportCrypto.IsEncrypted("{\"Version\":1}") && !ExportCrypto.IsEncrypted("[]"), "分得出有沒有加密");
+        var node = System.Text.Json.Nodes.JsonNode.Parse(a)!;
+        byte[] data = Convert.FromBase64String((string)node["Data"]!);
+        data[0] ^= 1;
+        node["Data"] = Convert.ToBase64String(data);
+        T.Eq(ExportCrypto.Decrypt(node.ToJsonString(), "密碼 1234"), null, "內容被改過就解不開");
+        foreach (var (key, value) in new (string, System.Text.Json.Nodes.JsonNode)[] { ("Iterations", 2_000_000_000), ("Iterations", 1), ("Encrypted", "other"), ("Salt", ""), ("Tag", "AAAA") })
+        {
+            var bad = System.Text.Json.Nodes.JsonNode.Parse(a)!;
+            bad[key] = value;
+            bool refused = false;
+            try { ExportCrypto.Decrypt(bad.ToJsonString(), "密碼 1234"); }
+            catch (System.Text.Json.JsonException) { refused = true; }
+            T.Ok(refused, "不接受不正常的 " + key);
+        }
+    }
+
     public static void Run()
     {
         Defaults();
+        ExportFiles();
         Updates();
         RdpFiles();
         ImportReview();

@@ -8,12 +8,15 @@ public partial class MainWindow
 {
     // ── 匯出／匯入伺服器清單 ─────────────────────────────
 
-    /// <summary>匯出檔的內容：伺服器與 SSH tunnel 設定（密碼存在認證管理員，不會匯出）。</summary>
+    /// <summary>匯出檔的內容：伺服器與 SSH tunnel 設定。登入密碼存在認證管理員，只有加密匯出時可以選擇包含。</summary>
     sealed class ExportFile
     {
         public int Version { get; set; } = 1;
         public List<ServerProfile> Servers { get; set; } = [];
         public List<TunnelProfile> Tunnels { get; set; } = [];
+        /// <summary>伺服器或 tunnel 的識別碼 → 登入密碼。</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<Guid, string>? Passwords { get; set; }
     }
 
     static readonly System.Text.Json.JsonSerializerOptions ExportOptions = new() { WriteIndented = true };
@@ -22,17 +25,35 @@ public partial class MainWindow
 
     void ExportServers_Click(object sender, RoutedEventArgs e)
     {
+        var options = new ExportDialog(_servers.Count, _tunnels.Count) { Owner = this };
+        if (options.ShowDialog() != true) return;
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = L.T("匯出伺服器清單"), Filter = L.T("OmniHost 伺服器清單 (*.json)|*.json"),
             FileName = L.F($"OmniHost 伺服器清單 {DateTime.Now:yyyyMMdd}.json"),
         };
-        if (dlg.ShowDialog(this) != true) return;
+        if (dlg.ShowDialog(this) == true) ExportTo(dlg.FileName, options.Password, options.IncludePasswords);
+    }
+
+    /// <summary>寫出匯出檔。password = null 時不加密，也一定不含登入密碼。</summary>
+    void ExportTo(string path, string? password, bool includePasswords)
+    {
+        var file = new ExportFile { Servers = _servers, Tunnels = _tunnels };
+        if (password != null && includePasswords)
+        {
+            file.Passwords = [];
+            foreach (var s in _servers.Where(s => s.RememberPassword))
+                if (CredentialStore.Load(s.KeyHost, s.Port) is { } saved) file.Passwords[s.Id] = saved;
+            foreach (var t in _tunnels.Where(t => t.RememberPassword))
+                if (CredentialStore.Load(t.Host, t.Port) is { } saved) file.Passwords[t.Id] = saved;
+        }
+        string text = System.Text.Json.JsonSerializer.Serialize(file, ExportOptions);
         try
         {
-            File.WriteAllText(dlg.FileName, System.Text.Json.JsonSerializer.Serialize(
-                new ExportFile { Servers = _servers, Tunnels = _tunnels }, ExportOptions));
-            SetStatus(L.F($"已匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 台跳板主機（不含密碼）"), DotOk);
+            File.WriteAllText(path, password == null ? text : ExportCrypto.Encrypt(text, password));
+            SetStatus(file.Passwords is { } p ? L.F($"已加密匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 台跳板主機，包含 {p.Count} 組登入密碼")
+                      : password != null ? L.F($"已加密匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 台跳板主機（不含登入密碼）")
+                      : L.F($"已匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 台跳板主機（不含密碼）"), DotOk);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -68,7 +89,13 @@ public partial class MainWindow
         ExportFile? file;
         try
         {
-            file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(File.ReadAllText(path), ImportOptions);
+            string text = File.ReadAllText(path);
+            if (ExportCrypto.IsEncrypted(text))
+            {
+                if (DecryptExport(text, Path.GetFileName(path)) is not { } plain) return; // 使用者取消
+                text = plain;
+            }
+            file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(text, ImportOptions);
             file?.Servers.RemoveAll(s => s is null); // 清單裡的 null 不算一台
             file?.Tunnels.RemoveAll(t => t is null);
         }
@@ -88,11 +115,17 @@ public partial class MainWindow
                               string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase));
         if (!ConfirmImport(file.Servers.Where(s => !Exists(s)).ToList(), file.Tunnels.Where(t => !_tunnels.Any(x => x.Id == t.Id)).ToList(),
                            L.T("匯入伺服器清單"))) return;
-        int addedT = 0, addedS = 0, skipped = 0;
+        int addedT = 0, addedS = 0, skipped = 0, restored = 0;
+        // 只還原這次加入的項目；這台電腦已經存了同一台主機的密碼時，保留原本的
+        void Restore(Guid id, string host, int port, string user, bool remember)
+        {
+            if (remember && file.Passwords?.GetValueOrDefault(id) is { } saved && CredentialStore.Load(host, port) == null && CredentialStore.Save(host, port, user, saved)) restored++;
+        }
         foreach (var t in file.Tunnels)
         {
             if (_tunnels.Any(x => x.Id == t.Id)) { skipped++; continue; }
             _tunnels.Add(t);
+            Restore(t.Id, t.Host, t.Port, t.User, t.RememberPassword);
             addedT++;
         }
         foreach (var s in file.Servers)
@@ -100,6 +133,7 @@ public partial class MainWindow
             if (Exists(s)) { skipped++; continue; }
             if (s.TunnelId is { } tid && !_tunnels.Any(x => x.Id == tid)) s.TunnelId = null; // 找不到 tunnel 就改直接連線
             _servers.Add(s);
+            Restore(s.Id, s.KeyHost, s.Port, s.User, s.RememberPassword);
             addedS++;
         }
         ServerStore.Save(_servers);
@@ -107,8 +141,21 @@ public partial class MainWindow
         RefreshServers();
         _ = CheckOnlineAsync();
         MessageBox.Show(this, L.F($"已加入 {addedS} 台伺服器、{addedT} 台跳板主機") + (skipped > 0 ? L.F($"，略過 {skipped} 項已存在的。") : L.T("。")) +
-                              L.T("\n\n密碼不會匯出，第一次連線時需要再輸入。"),
+                              (file.Passwords != null ? "\n\n" + L.F($"已還原 {restored} 組登入密碼。") : L.T("\n\n檔案裡沒有登入密碼，第一次連線時需要再輸入。")),
                         L.T("匯入伺服器清單"), MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    /// <summary>詢問檔案密碼並解密，密碼不對就再問；取消時回傳 null。</summary>
+    string? DecryptExport(string text, string name)
+    {
+        string prompt = L.F($"「{name}」有加密，請輸入匯出時設定的檔案密碼。");
+        for (string problem = ""; ; problem = L.T("密碼不對，或檔案已經損壞。") + "\n")
+        {
+            var dlg = new PasswordDialog(problem + prompt, false, showRemember: false) { Owner = this, Title = L.T("匯入伺服器清單"), ShowActivated = IsActive };
+            dlg.OkButton.Content = L.T("開啟");
+            if (dlg.ShowDialog() != true) return null;
+            if (ExportCrypto.Decrypt(text, dlg.Password) is { } plain) return plain;
+        }
     }
 
     /// <summary>

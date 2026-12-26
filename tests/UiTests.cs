@@ -122,6 +122,95 @@ static class UiTests
         texts = await bot.Done();
         T.Ok(texts.Count == 1 && texts[0].Contains(T.Tr("這個檔案裡沒有伺服器。")) && servers.Count == before, "清單裡的 null 不算一台");
 
+        T.Section("加密匯出與匯入");
+        // 測試用的認證管理員項目有自己的前綴（見 AppPaths），最後會刪掉
+        var tun2 = new TunnelProfile { Name = "imp-hop", Host = "127.0.0.42", Port = 1, User = "h", RememberPassword = true };
+        var viaHop = new ServerProfile { Kind = ServerKind.Ssh, Name = "imp-via", Host = "127.0.0.41", Port = 1, User = "u", RememberPassword = true, TunnelId = tun2.Id };
+        var direct = new ServerProfile { Kind = ServerKind.Vnc, Name = "imp-direct", Host = "127.0.0.43", Port = 1, RememberPassword = true };
+        (string Host, int Port)[] keys = [(viaHop.KeyHost, 1), (tun2.Host, 1), (direct.KeyHost, 1)];
+        void Forget() { foreach (var (h, p) in keys) CredentialStore.Delete(h, p); Reset(); tunnels.RemoveAll(t => t.Name.StartsWith("imp-")); }
+        try
+        {
+            servers.AddRange([viaHop, direct]);
+            tunnels.Add(tun2);
+            CredentialStore.Save(viaHop.KeyHost, 1, "u", "test-登入-1");
+            CredentialStore.Save(tun2.Host, 1, "h", "test-hop-2");
+            CredentialStore.Save(direct.KeyHost, 1, "", "test-vnc-3");
+            string open = Path.Combine(T.Out, "open.json"), locked = Path.Combine(T.Out, "locked.json"), noPass = Path.Combine(T.Out, "nopass.json");
+            T.Inv(w, "ExportTo", open, null, true);
+            T.Ok(File.ReadAllText(open) is var o && o.Contains("imp-via") && !o.Contains("test-") && !o.Contains("Passwords"), "不加密時一定不含登入密碼");
+            T.Inv(w, "ExportTo", locked, "file-密碼-9", true);
+            T.Ok(File.ReadAllText(locked) is var l && !l.Contains("imp-via") && !l.Contains("127.0.0.4") && !l.Contains("test-"), "加密後看不到主機與密碼");
+            T.Inv(w, "ExportTo", noPass, "file-密碼-9", false);
+            T.Lacks(ExportCrypto.Decrypt(File.ReadAllText(noPass), "file-密碼-9")!, "test-", "沒選就不含登入密碼");
+
+            // 依序在密碼視窗輸入（null = 取消），記下提示文字
+            async Task<List<string>> Import(string path, params string?[] answers)
+            {
+                var prompts = new List<string>();
+                var queue = new Queue<string?>(answers);
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+                timer.Tick += (_, _) =>
+                {
+                    if (Application.Current.Windows.OfType<PasswordDialog>().FirstOrDefault(d => d.IsVisible) is not { } d) return;
+                    prompts.Add(((TextBlock)T.Fld(d, "Prompt")!).Text);
+                    T.Shot(d, "import-password-" + prompts.Count);
+                    if (queue.Count == 0 || queue.Dequeue() is not { } text) { d.DialogResult = false; return; }
+                    ((PasswordBox)T.Fld(d, "PassBox")!).Password = text;
+                    d.DialogResult = true;
+                };
+                timer.Start();
+                T.Inv(w, "ImportJsonFile", path);
+                timer.Stop();
+                await Task.Yield();
+                return prompts;
+            }
+            Forget();
+            var asked = await Import(locked, "wrong-password", null);
+            T.Ok(asked.Count == 2 && !asked[0].Contains(T.Tr("密碼不對，或檔案已經損壞。")) && asked[1].Contains(T.Tr("密碼不對，或檔案已經損壞。")), "密碼不對就再問一次");
+            T.Eq(servers.Count, before, "取消就不匯入");
+
+            CredentialStore.Save(direct.KeyHost, 1, "", "local-kept");
+            bot = new DialogBot(w, "json-encrypted", T.IdYes, T.IdOk);
+            await Import(locked, "file-密碼-9");
+            texts = await bot.Done();
+            T.Eq(servers.Count, before + 2, "密碼對了就匯入");
+            T.Ok(Get("imp-via").TunnelId == tun2.Id && tunnels.Any(t => t.Id == tun2.Id), "跳板主機一起匯入");
+            T.Eq(CredentialStore.Load(viaHop.KeyHost, 1), "test-登入-1", "還原伺服器的登入密碼");
+            T.Eq(CredentialStore.Load(tun2.Host, 1), "test-hop-2", "還原跳板主機的登入密碼");
+            T.Eq(CredentialStore.Load(direct.KeyHost, 1), "local-kept", "這台電腦已經存的密碼不覆蓋");
+            T.Has(texts[^1], T.Tr("已還原 {0} 組登入密碼。").Replace("{0}", "2"), "說明還原了幾組");
+            Forget();
+            bot = new DialogBot(w, "json-encrypted-nopass", T.IdYes, T.IdOk);
+            await Import(noPass, "file-密碼-9");
+            texts = await bot.Done();
+            T.Ok(servers.Count == before + 2 && CredentialStore.Load(tun2.Host, 1) == null && texts[^1].Contains(T.Tr("\n\n檔案裡沒有登入密碼，第一次連線時需要再輸入。").Trim()), "沒有登入密碼的檔案");
+        }
+        finally { Forget(); }
+
+        T.Section("匯出視窗");
+        var export = new ExportDialog(3, 1) { Owner = w, ShowActivated = false };
+        export.Show();
+        var encryptBox = (CheckBox)T.Fld(export, "EncryptBox")!;
+        var exportButton = (Button)T.Fld(export, "ExportButton")!;
+        PasswordBox p1 = (PasswordBox)T.Fld(export, "PassBox")!, p2 = (PasswordBox)T.Fld(export, "AgainBox")!;
+        ((CheckBox)T.Fld(export, "PasswordsBox")!).IsChecked = true;
+        T.Ok(exportButton.IsEnabled && export.Password == null && !export.IncludePasswords, "預設不加密，也不能包含登入密碼");
+        await Task.Delay(300);
+        T.Shot(export, "export-plain");
+        encryptBox.IsChecked = true;
+        T.Inv(export, "Update", encryptBox, new RoutedEventArgs());
+        T.Ok(!exportButton.IsEnabled, "加密時要先設定密碼");
+        p1.Password = p2.Password = "short";
+        T.Ok(!exportButton.IsEnabled, "太短不行");
+        p1.Password = "long-enough"; p2.Password = "long-enougH";
+        T.Ok(!exportButton.IsEnabled && ((TextBlock)T.Fld(export, "Problem")!).Text == T.Tr("兩次輸入的密碼不一樣"), "兩次不一樣不行");
+        await Task.Delay(300);
+        T.Shot(export, "export-encrypted");
+        p2.Password = "long-enough";
+        T.Ok(exportButton.IsEnabled && export.Password == "long-enough" && export.IncludePasswords, "都對了可以匯出");
+        export.Close();
+
         string plain = Path.Combine(T.Out, "imp-plain.rdp"), drives = Path.Combine(T.Out, "imp-drives.rdp");
         File.WriteAllText(plain, "full address:s:127.0.0.21\r\n", System.Text.Encoding.Unicode);
         File.WriteAllText(drives, "full address:s:127.0.0.22\r\ndrivestoredirect:s:*\r\n", System.Text.Encoding.Unicode);
