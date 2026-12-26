@@ -529,7 +529,7 @@ static class UiTests
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
         T.Eq((menu.Items[^1] as MenuItem)?.Header as string, T.Tr("關於 OmniHost…"), "設定選單最下面有「關於 OmniHost…」");
         T.Eq(menu.Items.OfType<MenuItem>().Count(), 8, "設定選單第一層只有 8 項");
-        T.Eq(menu.Items.OfType<MenuItem>().Sum(m => Math.Max(1, m.Items.OfType<MenuItem>().Count())), 20, "原本的項目都還在（含 3 種語言）");
+        T.Eq(menu.Items.OfType<MenuItem>().Sum(m => Math.Max(1, m.Items.OfType<MenuItem>().Count())), 21, "原本的項目都還在（含 3 種語言）");
         ((Button)T.Fld(w, "SettingsButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         await Task.Delay(400);
         T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(menu)!).Handle, "settings-menu");

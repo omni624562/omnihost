@@ -1,0 +1,22 @@
+<Window x:Class="OmniHost.AccountDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:OmniHost"
+        Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="20">
+        <TextBlock Text="{local:T '名稱'}" Margin="0,0,0,4"/>
+        <TextBox x:Name="NameBox" Margin="0,0,0,10" AutomationProperties.Name="{local:T '名稱'}" ToolTip="{local:T '留白則顯示帳號'}"/>
+        <TextBlock Text="{local:T '帳號 *'}" Margin="0,0,0,4"/>
+        <TextBox x:Name="UserBox" Margin="0,0,0,10" AutomationProperties.Name="{local:T '帳號'}" ToolTip="{local:T 'Windows 網域帳號可填「網域\\帳號」'}"/>
+        <TextBlock Text="{local:T '密碼'}" Margin="0,0,0,4"/>
+        <PasswordBox x:Name="PassBox" AutomationProperties.Name="{local:T '密碼'}"/>
+        <TextBlock x:Name="PassHint" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="ErrorText" Foreground="#E24B4A" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,8,0,0"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button Content="{local:T '取消'}" MinWidth="72" IsCancel="True"/>
+            <Button x:Name="SaveButton" Content="{local:T '儲存'}" MinWidth="72" Margin="8,0,0,0" IsDefault="True"
+                    Style="{DynamicResource AccentButtonStyle}" Click="Save_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -3,7 +3,7 @@ namespace OmniHost;
 /// <summary>
 /// 匯入伺服器（.json 清單或 .rdp 檔）時的檢查：有些設定一連線就會自動生效，
 /// 來路不明的檔案可以藉此在遠端執行指令、在本機開 Port、讓遠端讀到這台電腦的磁碟、
-/// 把連線導到別人的跳板主機，或讓 Windows 向外面的主機登入，
+/// 把連線導到別人的跳板主機、拿到共用帳號的密碼，或讓 Windows 向外面的主機登入，
 /// 所以匯入前列出來讓使用者決定要不要保留。
 /// </summary>
 static class ImportReview
@@ -13,6 +13,7 @@ static class ImportReview
     {
         if (s.Kind != ServerKind.Ssh) { s.StartupCommand = ""; s.Forwards = ""; s.SshKeyFile = ""; s.KeepSession = false; }
         if (s.Kind != ServerKind.Rdp) s.RdpDrives = false;
+        if (s.UsesKeyFile) s.AccountId = null;
     }
 
     /// <summary>
@@ -23,13 +24,14 @@ static class ImportReview
         path.Length > 0 && !(path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/');
 
     public static bool IsRisky(ServerProfile s) =>
-        s.StartupCommand.Trim().Length > 0 || s.Forwards.Trim().Length > 0 || s.RdpDrives || IsRemotePath(s.SshKeyFile);
+        s.StartupCommand.Trim().Length > 0 || s.Forwards.Trim().Length > 0 || s.RdpDrives || IsRemotePath(s.SshKeyFile) || AccountStore.Find(s.AccountId) != null;
 
     public static void Clear(ServerProfile s)
     {
         s.StartupCommand = "";
         s.Forwards = "";
         s.RdpDrives = false;
+        s.AccountId = null;
         if (IsRemotePath(s.SshKeyFile)) s.SshKeyFile = "";
     }
 
@@ -52,6 +54,8 @@ static class ImportReview
                 lines.Add(L.T("其中的遠端轉送（R）會讓遠端主機連到這台電腦或它的區域網路"));
             if (s.RdpDrives) lines.Add(L.T("分享本機磁碟"));
             if (IsRemotePath(s.SshKeyFile)) lines.Add(L.T("金鑰檔不在這台電腦上：") + Short(s.SshKeyFile, 120));
+            // 連線時會把這台電腦上存的共用密碼送給檔案裡指定的主機
+            if (AccountStore.Find(s.AccountId) is { } account) lines.Add(L.T("用這台電腦的共用帳號登入：") + Short(account.Label, 120));
             list.Add(new Entry(Short(L.F($"{s.DisplayName}（{s.Address}）"), 80), lines, () => Clear(s)));
         }
         foreach (var t in tunnels)

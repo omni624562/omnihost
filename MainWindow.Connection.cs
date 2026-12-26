@@ -43,14 +43,22 @@ public partial class MainWindow
 
         string keyHost = profile.KeyHost;
         int port = profile.Port;
-        string? pass = knownPass ?? (profile.RememberPassword ? CredentialStore.Load(keyHost, port) : null);
+        var account = AccountStore.Find(profile.AccountId);
+        bool updateAccount = false;
+        // 共用帳號剛登入失敗時（retry）密碼還留著，不能再拿來用，要重新問
+        string? pass = knownPass ?? (profile.RememberPassword || account != null && retry == null ? profile.LoadPassword() : null);
         if (pass == null && !profile.UsesKeyFile) // SSH 用金鑰檔登入時不需要密碼
         {
             var dlg = new PasswordDialog((retry != null ? retry + "\n" : "") + L.F($"連線到「{profile.DisplayName}」（{profile.Address}）"),
-                                         profile.RememberPassword, showRemember: !profile.Temporary) { Owner = this };
+                                         account != null ? retry == null : profile.RememberPassword, showRemember: !profile.Temporary) { Owner = this };
+            if (account != null) dlg.RememberBox.Content = new System.Windows.Controls.TextBlock
+            {
+                Text = L.F($"把這個密碼存到共用帳號「{account.DisplayName}」（{AccountStore.UsedBy(account).Count} 台使用）"), TextWrapping = TextWrapping.Wrap,
+            };
             if (dlg.ShowDialog() != true) { window?.Dismiss(); return; }
             pass = dlg.Password;
-            if (!profile.Temporary && profile.RememberPassword != dlg.Remember)
+            if (account != null) updateAccount = dlg.Remember;
+            else if (!profile.Temporary && profile.RememberPassword != dlg.Remember)
             {
                 profile.RememberPassword = dlg.Remember;
                 ServerStore.Save(_servers);
@@ -124,6 +132,7 @@ public partial class MainWindow
             tab.Log?.Connected();
             // 登入成功才儲存密碼，避免存到打錯的密碼
             if (profile.RememberPassword && pass != null) CredentialStore.Save(keyHost, port, profile.User, pass);
+            if (updateAccount && AccountStore.All.Contains(account!)) AccountStore.SavePassword(account!, pass!);
             profile.LastConnected = DateTime.Now;
             ServerStore.Save(_servers);
             if (tunnel != null) TunnelStore.Save(_tunnels); // 可能更新了 tunnel 的「記住密碼」
@@ -172,8 +181,10 @@ public partial class MainWindow
                            (!profile.UsesKeyFile && view is SshView { LogonFailed: true } or SftpView { LogonFailed: true } or VncView { LogonFailed: true });
         if (logonFailed && _tabs.Contains(tab))
         {
-            if (!profile.Temporary) CredentialStore.Delete(keyHost, port);
-            await ConnectToAsync(profile, files, L.T("帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。"));
+            // 共用帳號的密碼不刪：可能只有這一台不同，刪掉會影響其他台
+            if (!profile.Temporary && account == null) CredentialStore.Delete(keyHost, port);
+            await ConnectToAsync(profile, files, account != null ? L.F($"共用帳號「{account.DisplayName}」登入這一台失敗，請輸入這次要用的密碼。原本存的密碼沒有刪除。")
+                                                                 : L.T("帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。"));
         }
         // VNC、RDP、SSH 終端機登入過後意外中斷（或自動重連中又失敗）：自動重新連線
         // （RDP 元件自己會先試著重連短暫的斷線，放棄後才會走到這裡）
@@ -236,7 +247,7 @@ public partial class MainWindow
         if (MessageBox.Show(this,
                 L.F($"把這台電腦的 SSH 金鑰裝到「{p.DisplayName}」（{p.Address}），之後連線不必再輸入密碼。\n\n") +
                 L.F($"金鑰：{keyPath}") + (File.Exists(keyPath) ? L.T("（使用現有的）") : L.T("（還沒有，會自動產生）")) + "\n" +
-                L.T("需要輸入一次這台伺服器的密碼；設定成功後會刪除已儲存的密碼。"),
+                (p.AccountId != null ? L.T("這台之後就不再使用共用帳號；共用帳號的密碼不會刪除。") : L.T("需要輸入一次這台伺服器的密碼；設定成功後會刪除已儲存的密碼。")),
                 L.T("設定免密碼登入"), MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
 
         TunnelProfile? tunnel = null;
@@ -245,7 +256,7 @@ public partial class MainWindow
             SetStatus(L.F($"找不到「{p.DisplayName}」設定的跳板主機，請編輯伺服器重新選擇"), DotError);
             return;
         }
-        string? pass = p.RememberPassword ? CredentialStore.Load(p.KeyHost, p.Port) : null;
+        string? pass = p.RememberPassword || p.AccountId != null ? p.LoadPassword() : null;
         if (pass == null)
         {
             var dlg = new PasswordDialog(L.F($"「{p.DisplayName}」（{p.Address}）的密碼（只用這一次）"), false, showRemember: false) { Owner = this };
@@ -283,11 +294,13 @@ public partial class MainWindow
             // 3. 確認成功才改設定：改用金鑰、刪除已存的密碼
             p.SshKeyFile = keyPath;
             p.RememberPassword = false;
+            bool shared = p.AccountId != null;
+            p.AccountId = null; // 共用帳號的密碼留著給其他台用
             CredentialStore.Delete(p.KeyHost, p.Port);
             ServerStore.Save(_servers);
             RefreshServers();
             SetStatus(L.F($"「{p.DisplayName}」已設定免密碼登入"), DotOk);
-            MessageBox.Show(this, L.F($"「{p.DisplayName}」已改用金鑰登入，之後連線不必再輸入密碼。\n已儲存的密碼已刪除。"),
+            MessageBox.Show(this, L.F($"「{p.DisplayName}」已改用金鑰登入，之後連線不必再輸入密碼。") + "\n" + (shared ? L.T("共用帳號的密碼沒有變更。") : L.T("已儲存的密碼已刪除。")),
                             L.T("設定免密碼登入"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)

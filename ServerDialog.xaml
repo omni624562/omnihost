@@ -52,7 +52,7 @@
             <Grid Margin="20,16,20,16" MinHeight="400">
                 <Grid x:Name="BasicPage">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="116"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="{local:T '基本'}" Grid.ColumnSpan="2" Style="{StaticResource Heading}"/>
                     <TextBlock Grid.Row="1" Text="{local:T '類型'}" Style="{StaticResource Label}"/>
                     <ComboBox x:Name="KindBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" SelectedIndex="0"
@@ -69,10 +69,17 @@
                 <TextBlock DockPanel.Dock="Right" Text="Port" VerticalAlignment="Center" Margin="12,0,8,0"/>
                 <TextBox x:Name="HostBox" AutomationProperties.Name="{local:T '主機'}"/>
             </DockPanel>
-                    <TextBlock Grid.Row="4" Text="{local:T '帳號 *'}" Style="{StaticResource Label}"/>
-                    <TextBox x:Name="UserBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,8" AutomationProperties.Name="{local:T '帳號'}"/>
-                    <TextBlock x:Name="SshLabel" Grid.Row="5" Text="{local:T '驗證'}" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,7,12,8" Visibility="Collapsed"/>
-                    <StackPanel x:Name="SshOptions" Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" Visibility="Collapsed">
+                    <TextBlock Grid.Row="4" Text="{local:T '登入方式'}" Style="{StaticResource Label}"/>
+                    <DockPanel Grid.Row="4" Grid.Column="1" Margin="0,0,0,8">
+                <Button Content="{local:T '管理…'}" DockPanel.Dock="Right" Margin="8,0,0,0" ToolTip="{local:T '新增、修改共用登入帳號'}" Click="Accounts_Click"/>
+                <ComboBox x:Name="AccountBox" DisplayMemberPath="Label" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T '登入方式'}" SelectionChanged="AccountBox_SelectionChanged"/>
+            </DockPanel>
+                    <TextBlock x:Name="AccountHint" Grid.Row="5" Grid.Column="1" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock x:Name="UserLabel" Grid.Row="5" Text="{local:T '帳號 *'}" Style="{StaticResource Label}"/>
+                    <TextBox x:Name="UserBox" Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" AutomationProperties.Name="{local:T '帳號'}"/>
+                    <TextBlock x:Name="SshLabel" Grid.Row="6" Text="{local:T '驗證'}" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,7,12,8" Visibility="Collapsed"/>
+                    <StackPanel x:Name="SshOptions" Grid.Row="6" Grid.Column="1" Margin="0,0,0,8" Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton x:Name="SshPasswordRadio" Content="{local:T '密碼'}" IsChecked="True" Margin="0,0,16,0" Checked="SshAuth_Changed"/>
                     <RadioButton x:Name="SshKeyRadio" Content="{local:T '金鑰檔'}" Checked="SshAuth_Changed"/>
@@ -82,9 +89,9 @@
                     <TextBox x:Name="SshKeyBox" ToolTip="{local:T 'OpenSSH 格式私鑰，例如 C:\\Users\\你\\.ssh\\id_ed25519'}"/>
                 </DockPanel>
             </StackPanel>
-                    <CheckBox x:Name="RememberBox" Grid.Row="6" Grid.Column="1" Content="{local:T '記住密碼（第一次連線時輸入，成功後儲存）'}" Margin="0,0,0,4"
+                    <CheckBox x:Name="RememberBox" Grid.Row="7" Grid.Column="1" Content="{local:T '記住密碼（第一次連線時輸入，成功後儲存）'}" Margin="0,0,0,4"
                       ToolTip="{local:T '連線成功後把密碼存在 Windows 認證管理員，下次直接連上'}"/>
-                    <TextBlock Grid.Row="7" Grid.Column="1" Text="{local:T '* 必填，其他欄位可以留白'}" FontSize="12" Margin="0,4,0,0"
+                    <TextBlock Grid.Row="8" Grid.Column="1" Text="{local:T '* 必填，其他欄位可以留白'}" FontSize="12" Margin="0,4,0,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </Grid>
                 <Grid x:Name="KindPage" Visibility="Collapsed">

@@ -97,7 +97,7 @@ static class T
     static int Main(string[] a)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        if (a.Length < 4) { Console.Error.WriteLine("用法：OmniHost.Tests <unit|import|paste|status|about|titlebar|ux|more|vnc|forward|ai|published> <輸出資料夾> <專案資料夾> <zh-TW|en>"); return 2; }
+        if (a.Length < 4) { Console.Error.WriteLine("用法：OmniHost.Tests <unit|import|paste|status|about|titlebar|ux|more|vnc|forward|ai|tools|sftp|accounts|published> <輸出資料夾> <專案資料夾> <zh-TW|en>"); return 2; }
         string group = a[0];
         (Out, Repo, Lang) = (Path.GetFullPath(a[1]), Path.GetFullPath(a[2]), a[3]);
         if (!PrepareData()) return 2;
@@ -121,6 +121,7 @@ static class T
                 case "ai": Start(MiniSsh.Start(Log)); RunUi(AiTests.Run); break;
                 case "tools": Start(MiniSsh.Start(Log)); RunUi(ToolTests.Run); break;
                 case "sftp": Start(MiniSsh.Start(Log)); RunUi(SftpTests.Run); break;
+                case "accounts": Start(MiniSsh.Start(Log)); RunUi(AccountTests.Run); break;
                 case "vnc": Start(null); RunUi(VncTests.Run); break;
                 case "published": Published.Run(a.ElementAtOrDefault(4) ?? ""); break;
                 default: Console.Error.WriteLine("沒有這個組別：" + group); return 2;

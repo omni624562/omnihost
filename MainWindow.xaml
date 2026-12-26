@@ -446,6 +446,7 @@
                                 <Separator/>
                                 <MenuItem x:Name="RequireHello" Header="{local:T '啟動時用 Windows Hello 解鎖'}" IsCheckable="True" Click="RequireHello_Click"/>
                                 <MenuItem x:Name="IdleLock" Header="{local:T '閒置 10 分鐘自動鎖定'}" IsCheckable="True" Click="IdleLock_Click"/>
+                                <MenuItem Header="{local:T '共用登入帳號…'}" Click="Accounts_Click"/>
                                 <MenuItem Header="{local:T '管理已信任的主機金鑰…'}" Click="KnownHosts_Click"/>
                             </MenuItem>
                             <MenuItem Header="{local:T '匯入與匯出'}">

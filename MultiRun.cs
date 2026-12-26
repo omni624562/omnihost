@@ -17,7 +17,7 @@ static class MultiRun
     /// <param name="known">已信任的主機金鑰（鍵 → 指紋）。</param>
     public static string Blocked(ServerProfile p, IReadOnlyDictionary<string, string> known) =>
         !known.ContainsKey(HostKey(p)) ? L.T("還沒信任主機金鑰，請先連線一次")
-        : !p.UsesKeyFile && CredentialStore.Load(p.KeyHost, p.Port) == null ? L.T("沒有記住密碼") : "";
+        : !p.UsesKeyFile && p.LoadPassword() == null ? L.T("沒有記住密碼") : "";
 
     static string HostKey(ServerProfile p) => $"ssh:{p.KeyHost}:{p.Port}";
 
@@ -45,7 +45,7 @@ static class MultiRun
                 lease = await tunnels.ForwardAsync(tunnel, host, port, limit.Token);
                 (host, port) = ("127.0.0.1", lease.LocalPort);
             }
-            string? password = p.UsesKeyFile ? null : CredentialStore.Load(p.KeyHost, p.Port);
+            string? password = p.UsesKeyFile ? null : p.LoadPassword();
             var ssh = client = new SshClient(SshLogin.Info(p, host, port, password, () => { needsPhrase = true; return null; }));
             // 停止或逾時的時候直接關掉連線，卡在登入也停得下來
             await using var stop = limit.Token.Register(() => Task.Run(() => { try { ssh.Dispose(); } catch (Exception) { } }));

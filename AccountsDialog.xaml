@@ -1,0 +1,33 @@
+<Window x:Class="OmniHost.AccountsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:OmniHost"
+        Title="{local:T '共用登入帳號'}" Width="560" Height="420" MinWidth="440" MinHeight="300"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="20">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="{local:T '多台主機用同一組帳號密碼時，在這裡建立一次，再到各台的設定選用，改密碼就只要改一次。密碼存在 Windows 認證管理員。'}"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+            <Button Content="{local:T '關閉'}" DockPanel.Dock="Right" MinWidth="72" IsCancel="True"/>
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="AddButton" Content="{local:T '新增…'}" MinWidth="72" Click="Add_Click"/>
+                <Button x:Name="EditButton" Content="{local:T '編輯…'}" MinWidth="72" Margin="8,0,0,0" Click="Edit_Click"/>
+                <Button x:Name="DeleteButton" Content="{local:T '刪除'}" MinWidth="72" Margin="8,0,0,0" Click="Delete_Click"/>
+            </StackPanel>
+        </DockPanel>
+        <Grid>
+            <ListBox x:Name="List" AutomationProperties.Name="{local:T '共用登入帳號'}" SelectionChanged="List_SelectionChanged" MouseDoubleClick="List_DoubleClick">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="0,4">
+                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="EmptyText" Text="{local:T '還沒有共用帳號'}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </Grid>
+    </DockPanel>
+</Window>

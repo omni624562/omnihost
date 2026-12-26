@@ -10,6 +10,8 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
     public static uint RefusePort; public static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, (MiniSsh Server, string Address)> RemoteForwards = []; public static volatile string RemoteGot = "";
     readonly HashSet<uint> _echo = [], _remote = []; readonly Dictionary<uint, MiniSftp> _sftp = [];
     public static void OpenRemote(uint port) { var (s, address) = RemoteForwards[port]; uint local = s._next++; lock (s._remote) s._remote.Add(local); s.Send(new W().B(90).S("forwarded-tcpip").U(local).U(1 << 20).U(32768).S(address).U(port).S("127.0.0.1").U(1).A); }
+    /// <summary>（帳號, 密碼）→ 能不能登入；沒指定就全部接受。</summary>
+    public static Func<string, string, bool>? Accept;
     public static readonly StringBuilder Typed = new();
     public static string TypedText { get { lock (Typed) return Typed.ToString(); } }
     /// <summary>在 127.0.0.1 找一個空的 Port 開始聽，回傳 Port。</summary>
@@ -60,7 +62,7 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
             {
                 case 1: return;
                 case 5: Send(new W().B(6).S(r.S()).A); break;
-                case 50: r.S(); r.S(); if (r.T() == "none") Send(new W().B(51).S("password,publickey").B(0).A); else Send([52]); break;
+                case 50: { var user = r.T(); r.S(); var method = r.T(); if (method == "password" && Accept != null) { r.B(); var ok = Accept(user, r.T()); Send(ok ? [52] : new W().B(51).S("password").B(0).A); break; }  if (method == "none") Send(new W().B(51).S("password,publickey").B(0).A); else if (Accept != null) Send(new W().B(51).S("password").B(0).A); else Send([52]); break; }
                 case 80: { var name = r.T(); bool want = r.B() != 0; bool ok = false; if (name == "tcpip-forward") { var address = r.T(); uint port = r.U(); if (ok = port != RefusePort) RemoteForwards[port] = (this, address); } if (want) Send([(byte)(ok ? 81 : 82)]); break; }
                 case 90: { var type = r.T(); uint chan = r.U(), local = _next++; _channels[local] = chan; r.U(); r.U(); Send(new W().B(91).U(chan).U(local).U(1 << 20).U(32768).A);
                     if (type == "direct-tcpip") { _echo.Add(local); var target = $"{r.T()}:{r.U()}\n"; _ = Task.Delay(100).ContinueWith(_ => Send(new W().B(94).U(chan).S(target).A)); } break; }

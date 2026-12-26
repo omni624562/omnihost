@@ -11,6 +11,7 @@ public partial class ServerDialog : Window
     public bool ConnectAfter { get; private set; }
 
     public sealed record TunnelChoice(Guid? Id, string Label); // 需為 public，WPF 繫結才讀得到 Label
+    public sealed record AccountChoice(SharedAccount? Account, string Label);
     public sealed record ColorChoice(string Key, string Name, System.Windows.Media.Brush Brush, double Stroke);
 
     public ServerDialog(ServerProfile? existing, IEnumerable<TunnelProfile> tunnels, IEnumerable<string> groups)
@@ -43,6 +44,7 @@ public partial class ServerDialog : Window
         RdpDrivesBox.IsChecked = Profile.RdpDrives;
         SshKeyBox.Text = Profile.SshKeyFile;
         (Profile.SshKeyFile.Length > 0 ? SshKeyRadio : SshPasswordRadio).IsChecked = true;
+        ShowAccounts(Profile.AccountId);
         KindBox.SelectedIndex = (int)Profile.Kind;
         ApplyKind();
         RememberBox.IsChecked = Profile.RememberPassword;
@@ -87,8 +89,29 @@ public partial class ServerDialog : Window
     }
     string SelectedFont => FontBox.SelectedIndex > 0 ? (string)FontBox.SelectedItem : "";
 
+    SharedAccount? SelectedAccount => (AccountBox.SelectedItem as AccountChoice)?.Account;
+
+    void ShowAccounts(Guid? selected)
+    {
+        var choices = AccountStore.All.OrderBy(a => a.DisplayName, StringComparer.CurrentCultureIgnoreCase).Select(a => new AccountChoice(a, L.T("共用帳號：") + a.Label))
+            .Prepend(new AccountChoice(null, L.T("只用在這一台"))).ToList();
+        AccountBox.ItemsSource = choices;
+        AccountBox.SelectedItem = choices.Find(c => c.Account?.Id == selected) ?? choices[0];
+    }
+
+    void Accounts_Click(object sender, RoutedEventArgs e)
+    {
+        var (before, had) = (SelectedAccount?.Id, AccountStore.All.ToList());
+        new AccountsDialog { Owner = this }.ShowDialog();
+        // 在這裡新增了一個，就是要給這台用
+        ShowAccounts(AccountStore.All.Except(had).ToList() is [var added] ? added.Id : before);
+    }
+
+    void AccountBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => ApplySshAuth();
+
     void Save_Click(object sender, RoutedEventArgs e)
     {
+        var account = SelectedAccount;
         // 習慣寫成「帳號@主機」或「主機:Port」的，拆到各自的欄位
         var (host, hostUser, hostPort) = ServerProfile.SplitHost(HostBox.Text);
         if (hostUser != null && UserBox.Text.Trim().Length == 0) UserBox.Text = hostUser;
@@ -96,25 +119,26 @@ public partial class ServerDialog : Window
         HostBox.Text = host;
         if (host.Length == 0) { ShowError(L.T("請輸入主機位址"), Basic, HostBox); return; }
         if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError(L.T("Port 必須是 1～65535"), Basic, PortBox); return; }
-        bool useKey = SelectedKind == ServerKind.Ssh && SshKeyRadio.IsChecked == true;
+        bool useKey = SelectedKind == ServerKind.Ssh && SshKeyRadio.IsChecked == true && account == null;
         if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError(L.T("找不到金鑰檔"), Basic, SshKeyBox); return; }
-        if (UserBox.Text.Trim().Length == 0) { ShowError(L.T("請輸入帳號"), Basic, UserBox); return; }
+        if (account == null && UserBox.Text.Trim().Length == 0) { ShowError(L.T("請輸入帳號"), Basic, UserBox); return; }
         string forwards = SelectedKind == ServerKind.Ssh ? ForwardBox.Text.Trim() : "";
         string mac = MacBox.Text.Trim();
         if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError(L.T("網路卡位址格式：AA-BB-CC-DD-EE-FF"), Network, MacBox); return; }
         if (ServerProfile.ParseForwards(forwards) is null) { ShowError(L.T("Port 轉送格式：本機 8080:localhost:80、遠端 R9000:localhost:3000、SOCKS 代理 D1080，多組用逗號分開"), Network, ForwardBox); return; }
 
-        // 主機、Port、經由的 tunnel 改了，或取消記住密碼，舊位址存的密碼就刪掉
+        // 主機、Port、經由的 tunnel 改了，取消記住密碼，或改用共用帳號，舊位址存的密碼就刪掉
         var tunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id;
         if (Profile.Host.Length > 0 && (Profile.Host != host || Profile.Port != port || Profile.TunnelId != tunnelId ||
-                                        RememberBox.IsChecked != true))
+                                        RememberBox.IsChecked != true || account != null))
             CredentialStore.Delete(Profile.KeyHost, Profile.Port);
 
         Profile.Name = NameBox.Text.Trim();
         Profile.Note = NoteBox.Text.Trim();
         Profile.Host = host;
         Profile.Port = port;
-        Profile.User = UserBox.Text.Trim();
+        Profile.User = account?.User ?? UserBox.Text.Trim();
+        Profile.AccountId = account?.Id;
         Profile.Kind = SelectedKind;
         Profile.PreferTight = EncodingBox.SelectedIndex == 0;
         Profile.ViewOnly = SelectedKind == ServerKind.Vnc && ViewOnlyBox.IsChecked == true;
@@ -123,7 +147,7 @@ public partial class ServerDialog : Window
         Profile.RdpAudio = RdpAudioBox.IsChecked == true;
         Profile.RdpDrives = RdpDrivesBox.IsChecked == true;
         Profile.SshKeyFile = useKey ? SshKeyBox.Text.Trim() : "";
-        Profile.RememberPassword = RememberBox.IsChecked == true;
+        Profile.RememberPassword = RememberBox.IsChecked == true && account == null;
         Profile.TunnelId = tunnelId;
         Profile.VmName = VmBox.Text.Trim();
         Profile.Group = GroupBox.Text.Trim();
@@ -160,7 +184,6 @@ public partial class ServerDialog : Window
         KindHeader.Text = KindNav.Text = ssh ? L.T("終端機") : L.T("畫面");
         KindIcon.Text = ssh ? "\uE756" : "\uE7F4";
         System.Windows.Automation.AutomationProperties.SetName(KindItem, KindNav.Text);
-        SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         FontLabel.Visibility = FontBox.Visibility = ThemeLabel.Visibility = ThemeBox.Visibility = AutoLogBox.Visibility = KeepSessionBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
@@ -192,13 +215,22 @@ public partial class ServerDialog : Window
 
     void SshAuth_Changed(object sender, RoutedEventArgs e) => ApplySshAuth();
 
-    /// <summary>SSH 用金鑰檔時顯示金鑰路徑，並隱藏「記住密碼」。</summary>
+    /// <summary>SSH 用金鑰檔時顯示金鑰路徑，並隱藏「記住密碼」。用共用帳號時，這一台自己的帳號、驗證與「記住密碼」都不顯示。</summary>
     void ApplySshAuth()
     {
         if (SshKeyPanel == null || RememberBox == null) return; // InitializeComponent 期間
-        bool key = _shownKind == ServerKind.Ssh && SshKeyRadio.IsChecked == true;
-        SshKeyPanel.Visibility = key ? Visibility.Visible : Visibility.Collapsed;
-        RememberBox.Visibility = key ? Visibility.Collapsed : Visibility.Visible;
+        static Visibility Show(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
+        bool ssh = _shownKind == ServerKind.Ssh, key = ssh && SshKeyRadio.IsChecked == true, own = SelectedAccount == null;
+        SshLabel.Visibility = SshOptions.Visibility = Show(ssh && own);
+        SshKeyPanel.Visibility = Show(key);
+        RememberBox.Visibility = Show(!key && own);
+        UserLabel.Visibility = UserBox.Visibility = Show(own);
+        AccountHint.Visibility = Show(!own);
+        if (SelectedAccount is { } account)
+        {
+            int others = AccountStore.UsedBy(account).Count(s => s != Profile);
+            AccountHint.Text = others > 0 ? L.F($"另外有 {others} 台使用這個帳號，改密碼時只要改一次") : L.T("還沒有其他主機使用這個帳號");
+        }
     }
 
     void BrowseKey_Click(object sender, RoutedEventArgs e)

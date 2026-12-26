@@ -14,7 +14,9 @@ public partial class MainWindow
         public int Version { get; set; } = 1;
         public List<ServerProfile> Servers { get; set; } = [];
         public List<TunnelProfile> Tunnels { get; set; } = [];
-        /// <summary>伺服器或 tunnel 的識別碼 → 登入密碼。</summary>
+        /// <summary>伺服器用到的共用登入帳號。</summary>
+        public List<SharedAccount> Accounts { get; set; } = [];
+        /// <summary>伺服器、tunnel 或共用帳號的識別碼 → 登入密碼。</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<Guid, string>? Passwords { get; set; }
     }
@@ -38,7 +40,7 @@ public partial class MainWindow
     /// <summary>寫出匯出檔。password = null 時不加密，也一定不含登入密碼。</summary>
     void ExportTo(string path, string? password, bool includePasswords)
     {
-        var file = new ExportFile { Servers = _servers, Tunnels = _tunnels };
+        var file = new ExportFile { Servers = _servers, Tunnels = _tunnels, Accounts = AccountStore.All.FindAll(a => AccountStore.UsedBy(a).Count > 0) };
         if (password != null && includePasswords)
         {
             file.Passwords = [];
@@ -46,6 +48,8 @@ public partial class MainWindow
                 if (CredentialStore.Load(s.KeyHost, s.Port) is { } saved) file.Passwords[s.Id] = saved;
             foreach (var t in _tunnels.Where(t => t.RememberPassword))
                 if (CredentialStore.Load(t.Host, t.Port) is { } saved) file.Passwords[t.Id] = saved;
+            foreach (var a in file.Accounts)
+                if (AccountStore.Password(a.Id) is { } saved) file.Passwords[a.Id] = saved;
         }
         string text = System.Text.Json.JsonSerializer.Serialize(file, ExportOptions);
         try
@@ -98,6 +102,7 @@ public partial class MainWindow
             file = System.Text.Json.JsonSerializer.Deserialize<ExportFile>(text, ImportOptions);
             file?.Servers.RemoveAll(s => s is null); // 清單裡的 null 不算一台
             file?.Tunnels.RemoveAll(t => t is null);
+            file?.Accounts.RemoveAll(a => a is null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -128,9 +133,15 @@ public partial class MainWindow
             Restore(t.Id, t.Host, t.Port, t.User, t.RememberPassword);
             addedT++;
         }
+        foreach (var a in file.Accounts.Where(a => file.Servers.Any(s => s.AccountId == a.Id && !Exists(s)) && AccountStore.Find(a.Id) == null).ToList())
+        {
+            AccountStore.Save(a);
+            if (file.Passwords?.GetValueOrDefault(a.Id) is { } saved && AccountStore.SavePassword(a, saved)) restored++;
+        }
         foreach (var s in file.Servers)
         {
             if (Exists(s)) { skipped++; continue; }
+            if (AccountStore.Find(s.AccountId) is { } account) s.User = account.User; else s.AccountId = null; // 找不到共用帳號就各自輸入密碼
             if (s.TunnelId is { } tid && !_tunnels.Any(x => x.Id == tid)) s.TunnelId = null; // 找不到 tunnel 就改直接連線
             _servers.Add(s);
             Restore(s.Id, s.KeyHost, s.Port, s.User, s.RememberPassword);

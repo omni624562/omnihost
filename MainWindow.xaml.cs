@@ -59,6 +59,8 @@ public partial class MainWindow : Window
         // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗、視窗位置大小、磚的排序（後兩項可省略）。伺服器清單另存 servers.json
         // 舊格式（主機、Port、帳號、同步剪貼簿、編碼、記住密碼、解析度跟隨）會轉成第一台伺服器
         _servers = ServerStore.Load();
+        AccountStore.Servers = () => _servers;
+        AccountStore.Changed += RefreshServers;
         _tunnels = TunnelStore.Load();
         _tunnelManager = new TunnelManager
         {
@@ -413,6 +415,8 @@ public partial class MainWindow : Window
 
     void KnownHosts_Click(object sender, RoutedEventArgs e) =>
         new KnownHostsDialog(KnownHostsPath, _servers, _tunnels) { Owner = this }.ShowDialog();
+
+    void Accounts_Click(object sender, RoutedEventArgs e) => new AccountsDialog { Owner = this }.ShowDialog();
 
     void ConnectionLog_Click(object sender, RoutedEventArgs e) => new ConnectionLogDialog(null) { Owner = this }.ShowDialog();
 

@@ -53,6 +53,10 @@ public sealed partial class ServerProfile : CardItem
     /// <summary>用密碼登入的 SSH 伺服器可以設定免密碼登入（金鑰）。</summary>
     [JsonIgnore] public bool CanSetupKey => Kind == ServerKind.Ssh && SshKeyFile.Length == 0;
     public bool RememberPassword { get; set; }
+    /// <summary>用哪個共用登入帳號（null = 帳號密碼只用在這一台）。有值時 User 和那個帳號相同，RememberPassword 是 false。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? AccountId { get; set; }
+    /// <summary>已儲存的密碼：共用帳號的，或這一台自己的；沒有就是 null。</summary>
+    public string? LoadPassword() => AccountId is { } id ? AccountStore.Password(id) : CredentialStore.Load(KeyHost, Port);
     public DateTime? LastConnected { get; set; }
     /// <summary>經由哪條 SSH tunnel（null = 直接連線）；主機與 Port 從跳板的角度看。</summary>
     public Guid? TunnelId { get; set; }
