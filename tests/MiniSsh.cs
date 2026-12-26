@@ -8,7 +8,7 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
     public static Func<string, string?>? Exec; public static int ExecCount, ShellCount, PtyRows, WindowChanges;
     // Port 轉送：本機轉送與 SOCKS 開的通道稍後（像真的服務，不和「通道已開」同時到）回「主機:Port」，再照樣回傳收到的資料；遠端轉送由測試呼叫 OpenRemote 假裝有人連進來
     public static uint RefusePort; public static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, (MiniSsh Server, string Address)> RemoteForwards = []; public static volatile string RemoteGot = "";
-    readonly HashSet<uint> _echo = [], _remote = [];
+    readonly HashSet<uint> _echo = [], _remote = []; readonly Dictionary<uint, MiniSftp> _sftp = [];
     public static void OpenRemote(uint port) { var (s, address) = RemoteForwards[port]; uint local = s._next++; lock (s._remote) s._remote.Add(local); s.Send(new W().B(90).S("forwarded-tcpip").U(local).U(1 << 20).U(32768).S(address).U(port).S("127.0.0.1").U(1).A); }
     public static readonly StringBuilder Typed = new();
     public static string TypedText { get { lock (Typed) return Typed.ToString(); } }
@@ -25,10 +25,10 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
         static Aes New(byte[] k) { var a = Aes.Create(); a.Key = k; return a; }
         public void Do(Span<byte> d) { for (int i = 0; i < d.Length; i++) { if (_p == 16) { _a.EncryptEcb(_c, _k, PaddingMode.None); for (int j = 15; j >= 0 && ++_c[j] == 0; j--) { } _p = 0; } d[i] ^= _k[_p++]; } }
     }
-    sealed class W { public readonly MemoryStream M = new(); public W B(byte b) { M.WriteByte(b); return this; } public W U(uint v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteUInt32BigEndian(b, v); M.Write(b); return this; }
+    internal sealed class W { public readonly MemoryStream M = new(); public W B(byte b) { M.WriteByte(b); return this; } public W U(uint v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteUInt32BigEndian(b, v); M.Write(b); return this; }
         public W Raw(byte[] b) { M.Write(b); return this; } public W S(byte[] b) => U((uint)b.Length).Raw(b); public W S(string s) => S(Encoding.UTF8.GetBytes(s));
         public W Mp(byte[] b) { b = b.SkipWhile(x => x == 0).ToArray(); if (b.Length > 0 && b[0] >= 0x80) b = [0, .. b]; return S(b); } public byte[] A => M.ToArray(); }
-    sealed class R(byte[] d) { int _p; public byte B() => d[_p++]; public uint U() { var v = BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(_p)); _p += 4; return v; } public byte[] S() { int n = (int)U(); var r = d[_p..(_p + n)]; _p += n; return r; } public string T() => Encoding.UTF8.GetString(S()); }
+    internal sealed class R(byte[] d) { int _p; public byte B() => d[_p++]; public uint U() { var v = BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(_p)); _p += 4; return v; } public byte[] S() { int n = (int)U(); var r = d[_p..(_p + n)]; _p += n; return r; } public string T() => Encoding.UTF8.GetString(S()); }
     void Send(byte[] p)
     {
         lock (_s) { int bs = _out == null ? 8 : 16, pad = bs - (5 + p.Length) % bs; if (pad < 4) pad += bs;
@@ -67,14 +67,15 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
                 case 91: { uint local = r.U(), chan = r.U(); _channels[local] = chan; Send(new W().B(94).U(chan).S("PING\n").A); break; }
                 case 92: r.U(); RemoteGot = "拒絕"; break;
                 case 96: case 97: { uint local = r.U(); bool mine; lock (_remote) mine = _echo.Contains(local) || _remote.Contains(local); if (mine && m[0] == 97) Send(new W().B(97).U(_channels[local]).A); break; }
-                case 98: { uint chan = _channels[r.U()]; var kind = r.T(); if (r.B() != 0) Send(new W().B(99).U(chan).A);
+                case 98: { uint own = r.U(), chan = _channels[own]; var kind = r.T(); if (r.B() != 0) Send(new W().B(99).U(chan).A);
                     if (kind == "shell") { Interlocked.Increment(ref ShellCount); _peer = chan; Data("Welcome-MOTD\r\n\x1b[32mt@mini\x1b[0m:~$ "); }
                     else if (kind == "pty-req") { r.S(); r.U(); PtyRows = (int)r.U(); WindowChanges = 0; } // 終端機一開始的列數；之後改大小的次數從這裡算起
                     else if (kind == "window-change") Interlocked.Increment(ref WindowChanges);
+                    else if (kind == "subsystem") _sftp[own] = new MiniSftp(d => { foreach (var part in d.Chunk(32000)) Send(new W().B(94).U(chan).S(part).A); });
                     else if (kind == "exec") { Interlocked.Increment(ref ExecCount); string? result = Exec?.Invoke(r.T()); if (result != null) Send(new W().B(94).U(chan).S(result).A);
                         Send(new W().B(98).U(chan).S("exit-status").B(0).U(result != null ? 0u : 127u).A); Send(new W().B(96).U(chan).A); Send(new W().B(97).U(chan).A); }
                     break; }
-                case 94: uint on = r.U(); if (_echo.Contains(on)) { Send(new W().B(94).U(_channels[on]).S(r.S()).A); break; } bool back; lock (_remote) back = _remote.Contains(on); if (back) { RemoteGot += r.T(); break; }
+                case 94: uint on = r.U(); if (_sftp.TryGetValue(on, out var sftp)) { var d = r.S(); Send(new W().B(93).U(_channels[on]).U((uint)d.Length).A); sftp.Feed(d); break; } if (_echo.Contains(on)) { Send(new W().B(94).U(_channels[on]).S(r.S()).A); break; } bool back; lock (_remote) back = _remote.Contains(on); if (back) { RemoteGot += r.T(); break; }
                     var typed = r.T(); lock (Typed) Typed.Append(typed); foreach (char c in typed) { if (c != '\r') { _line += c; Data(c.ToString()); continue; } var line = _line; _line = "";
                         if (line == "exit") { Data("\r\nlogout\r\n"); Send(new W().B(96).U(_peer).A); Send(new W().B(97).U(_peer).A); } else Data($"\r\n\x1b[1mreply:{line}\x1b[0m\r\nt@mini:~$ "); } break;
             }

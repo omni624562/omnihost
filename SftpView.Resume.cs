@@ -1,0 +1,220 @@
+using System.IO;
+using System.Windows;
+using Renci.SshNet;
+using Renci.SshNet.Sftp;
+
+namespace OmniHost;
+
+/// <summary>沒有完成的上傳或下載：按「接續」時，做完的檔案略過，做到一半的檔案從中斷的地方繼續。</summary>
+public partial class SftpView
+{
+    sealed class Batch
+    {
+        public required bool Upload;
+        public required string Target;
+        public List<string> Paths = [];     // 上傳：本機路徑
+        public List<FileItem> Items = [];   // 下載：遠端項目
+        /// <summary>已經完成的檔案（路徑、大小與修改時間；檔案後來改過就重傳）。</summary>
+        public readonly HashSet<string> Done = [];
+        /// <summary>做到一半的檔案。</summary>
+        public string Partial = "";
+        /// <summary>下載到一半的暫存檔。</summary>
+        public string PartFile = "";
+    }
+
+    /// <summary>分頁結束時還沒做完的，重新連線後的新分頁接手（只在程式執行期間）。</summary>
+    static readonly Dictionary<string, Batch> Unfinished = [];
+    static readonly HashSet<string> PartFiles = [];
+    static SftpView() => Application.Current.Exit += (_, _) => { foreach (string f in PartFiles.ToList()) DeletePart(f); };
+
+    /// <summary>從伺服器上的檔案接續時往回多傳一點：斷線那時最後幾段不一定照順序寫完。</summary>
+    const long UploadOverlap = 4 * 1024 * 1024;
+
+    Batch? _batch;
+    long _resumedBytes; // 這次不必重傳的部分，算速度時扣掉
+
+    static string FileKey(string path, long size, DateTime? time) => $"{path}|{size}|{time?.Ticks}";
+
+    static void DeletePart(string file)
+    {
+        PartFiles.Remove(file);
+        if (file.Length == 0) return;
+        try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    void SetBatch(Batch? batch)
+    {
+        if (_batch != null && _batch != batch) DeletePart(_batch.PartFile);
+        _batch = batch;
+    }
+
+    /// <summary>這個檔案不必重傳：算進進度並略過。</summary>
+    bool AlreadyDone(string key, long size)
+    {
+        if (_batch?.Done.Contains(key) != true) return false;
+        _fileNo++;
+        _doneBytes += size;
+        _resumedBytes += size;
+        return true;
+    }
+
+    void MarkDone(string key)
+    {
+        _batch!.Done.Add(key);
+        _batch.Partial = _batch.PartFile = "";
+    }
+
+    Task RunBatchAsync(Batch batch)
+    {
+        SetBatch(batch);
+        return batch.Upload
+            ? RunTransferAsync("上傳", async ct =>
+            {
+                _totalBytes = batch.Paths.Sum(LocalSize);
+                _totalFiles = batch.Paths.Sum(LocalCount);
+                foreach (var p in batch.Paths)
+                    await UploadItemAsync(p, RemoteJoin(batch.Target, Path.GetFileName(p.TrimEnd('\\'))), ct);
+                SetBatch(null);
+            })
+            : RunTransferAsync("下載", async ct =>
+            {
+                _totalBytes = 0;
+                foreach (var i in batch.Items) _totalBytes += await RemoteSizeAsync(i, ct);
+                foreach (var i in batch.Items)
+                    await DownloadItemAsync(i, Path.Combine(batch.Target, RemoteEdits.SafeName(i.Name)), ct);
+                SetBatch(null);
+            });
+    }
+
+    void Resume_Click(object sender, RoutedEventArgs e)
+    {
+        if (_batch != null && _sftp != null && _transferCts == null) _ = RunBatchAsync(_batch);
+    }
+
+    /// <summary>重新連線後，接手上一個分頁沒做完的。</summary>
+    void TakeUnfinished()
+    {
+        if (!Unfinished.Remove(ServerKey, out var batch)) return;
+        SetBatch(batch);
+        SetTransferText(batch.Upload ? L.F($"上次上傳到 {batch.Target} 沒有完成") : L.F($"上次下載到 {batch.Target} 沒有完成"), StatusKind.Info);
+        ResumeButton.Visibility = Visibility.Visible;
+    }
+
+    void LeaveUnfinished()
+    {
+        if (_batch == null) return;
+        if (Unfinished.Remove(ServerKey, out var old) && old != _batch) DeletePart(old.PartFile);
+        Unfinished[ServerKey] = _batch;
+        _batch = null;
+    }
+
+    /// <summary>上傳一個檔案；上次傳到一半的，確認內容接得起來才從中間繼續。</summary>
+    async Task UploadFileAsync(string local, string remote, string key, IProgress<long> progress, CancellationToken ct)
+    {
+        var sftp = _sftp!;
+        await using var input = File.OpenRead(local);
+        long start = _batch!.Partial == key ? await ResumePointAsync(sftp, input, remote, ct) : 0;
+        _batch.Partial = key;
+        if (start == 0)
+        {
+            await sftp.UploadFileAsync(input, remote, true, new Progress<UploadFileProgressReport>(r => progress.Report((long)r.TotalBytesUploaded)), ct);
+            return;
+        }
+        _resumedBytes += start;
+        await WriteFromAsync(sftp, input, remote, start, progress, ct);
+        long size = (await sftp.GetAttributesAsync(remote, ct)).Size;
+        if (size != input.Length) throw new IOException(L.T("接續後的檔案大小不對，請重新上傳"));
+    }
+
+    /// <summary>可以從哪裡接續；0 = 從頭傳。</summary>
+    static async Task<long> ResumePointAsync(SftpClient sftp, FileStream input, string remote, CancellationToken ct)
+    {
+        if (!await sftp.ExistsAsync(remote, ct)) return 0;
+        long size = (await sftp.GetAttributesAsync(remote, ct)).Size;
+        long start = size - UploadOverlap;
+        const int check = 32 * 1024;
+        if (start < check || size > input.Length) return 0;
+        // 接續點之前的一段要和本機相同，才確定是同一個檔案
+        byte[] mine = new byte[check], theirs = new byte[check];
+        input.Position = start - check;
+        await input.ReadExactlyAsync(mine, ct);
+        await using (var there = await sftp.OpenAsync(remote, FileMode.Open, FileAccess.Read, ct))
+        {
+            there.Seek(start - check, SeekOrigin.Begin);
+            await there.ReadExactlyAsync(theirs, ct);
+        }
+        if (mine.AsSpan().SequenceEqual(theirs)) return start;
+        input.Position = 0;
+        return 0;
+    }
+
+    /// <summary>從中間開始寫。一次只等一段回應會很慢，所以開好幾個寫入點輪流寫。</summary>
+    static async Task WriteFromAsync(SftpClient sftp, FileStream input, string remote, long start, IProgress<long> progress, CancellationToken ct)
+    {
+        const int chunk = 128 * 1024, writers = 16;
+        var streams = new SftpFileStream?[writers];
+        var tasks = new Task[writers];
+        Array.Fill(tasks, Task.CompletedTask);
+        try
+        {
+            input.Position = start;
+            long at = start;
+            for (int i = 0; at < input.Length; i = (i + 1) % writers)
+            {
+                await tasks[i];
+                ct.ThrowIfCancellationRequested();
+                var data = new byte[(int)Math.Min(chunk, input.Length - at)];
+                await input.ReadExactlyAsync(data, ct);
+                var stream = streams[i] ??= await sftp.OpenAsync(remote, FileMode.Open, FileAccess.Write, ct);
+                tasks[i] = WriteAsync(stream, at, data, ct);
+                at += data.Length;
+                progress.Report(at);
+            }
+            await Task.WhenAll(tasks);
+        }
+        finally
+        {
+            try { await Task.WhenAll(tasks); } catch (Exception) { } // 等全部停下來才關檔
+            foreach (var s in streams)
+                try { s?.Dispose(); } catch (Exception) { } // 已經斷線時關檔會失敗，上面的錯誤才是原因
+        }
+
+        static async Task WriteAsync(SftpFileStream stream, long at, byte[] data, CancellationToken ct)
+        {
+            stream.Seek(at, SeekOrigin.Begin);
+            await stream.WriteAsync(data, ct);
+            await stream.FlushAsync(ct);
+        }
+    }
+
+    /// <summary>下載一個檔案到暫存檔，完成才換掉原本的檔案；上次下載到一半的從暫存檔的結尾繼續。</summary>
+    async Task DownloadFileAsync(FileItem item, string local, string key, IProgress<long> progress, CancellationToken ct)
+    {
+        var sftp = _sftp!;
+        string part = local + ".part";
+        bool resume = _batch!.Partial == key && _batch.PartFile == part && File.Exists(part) && new FileInfo(part).Length is > 0 and var have && have <= item.Size;
+        (_batch.Partial, _batch.PartFile) = (key, part);
+        PartFiles.Add(part);
+        await using (var output = new FileStream(part, resume ? FileMode.Append : FileMode.Create, FileAccess.Write))
+        {
+            if (resume)
+            {
+                long at = output.Position;
+                _resumedBytes += at;
+                await using var input = await sftp.OpenAsync(item.FullPath, FileMode.Open, FileAccess.Read, ct);
+                if (input.Length != item.Size) throw new IOException(L.T("遠端的檔案改過了，請重新下載"));
+                input.Seek(at, SeekOrigin.Begin);
+                var buffer = new byte[256 * 1024];
+                for (int n; (n = await input.ReadAsync(buffer, ct)) > 0;)
+                {
+                    await output.WriteAsync(buffer.AsMemory(0, n), ct);
+                    progress.Report(at += n);
+                }
+                if (at != item.Size) throw new IOException(L.T("遠端的檔案改過了，請重新下載"));
+            }
+            else await sftp.DownloadFileAsync(item.FullPath, output, new Progress<DownloadFileProgressReport>(r => progress.Report((long)r.TotalBytesDownloaded)), ct);
+        }
+        File.Move(part, local, true);
+        PartFiles.Remove(part);
+    }
+}

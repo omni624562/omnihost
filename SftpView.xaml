@@ -269,6 +269,7 @@
                                 <MenuItem x:Name="RemoteMenuEdit" Header="{local:T '編輯'}" FontWeight="SemiBold" Click="RemoteEdit_Click"/>
                                 <MenuItem x:Name="RemoteMenuEndEdit" Header="{local:T '結束編輯'}" Click="RemoteEndEdit_Click"/>
                                 <MenuItem x:Name="RemoteMenuDownload" Header="{local:T '下載到左邊'}" Click="Download_Click"/>
+                                <MenuItem x:Name="RemoteMenuMode" Header="{local:T '權限…'}" Click="RemoteMode_Click"/>
                                 <MenuItem x:Name="RemoteMenuRename" Header="{local:T '重新命名…'}" Click="RemoteRename_Click"/>
                                 <MenuItem Header="{local:T '新增資料夾…'}" Click="RemoteNewFolder_Click"/>
                                 <MenuItem x:Name="RemoteMenuEditor" Header="{local:T '更換編輯程式…'}" Click="RemoteEditor_Click"/>
@@ -287,6 +288,8 @@
                                VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed"/>
                     <Button x:Name="CancelTransferButton" DockPanel.Dock="Right" Content="{local:T '取消'}" Visibility="Collapsed"
                             Margin="12,0,0,0" Click="CancelTransfer_Click"/>
+                    <Button x:Name="ResumeButton" DockPanel.Dock="Right" Content="{local:T '接續'}" Visibility="Collapsed" Margin="12,0,0,0" Click="Resume_Click"
+                            ToolTip="{local:T '從中斷的地方繼續：完成的檔案略過，傳到一半的檔案接著傳'}"/>
                     <TextBlock x:Name="TransferStats" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ProgressBar x:Name="TransferProgress" DockPanel.Dock="Right" Width="200" Height="6" Visibility="Collapsed"

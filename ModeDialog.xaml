@@ -1,0 +1,26 @@
+<Window x:Class="OmniHost.ModeDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:OmniHost"
+        Title="{local:T '權限'}" Width="400" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="20">
+        <TextBlock x:Name="What" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <!-- 擁有者、群組、其他人各一列，由程式加入勾選框 -->
+        <Grid x:Name="Boxes">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+        </Grid>
+        <DockPanel Margin="0,8,0,0">
+            <TextBlock Text="{local:T '數字'}" Width="90" VerticalAlignment="Center"/>
+            <TextBox x:Name="NumberBox" Width="90" MaxLength="4" HorizontalAlignment="Left" AutomationProperties.Name="{local:T '數字'}" TextChanged="Number_Changed"/>
+        </DockPanel>
+        <TextBlock x:Name="Hint" TextWrapping="Wrap" FontSize="12" Margin="0,12,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="ErrorText" Text="{local:T '權限要是 3 或 4 位的 0–7，例如 755'}" TextWrapping="Wrap" Foreground="#E24B4A" Margin="0,8,0,0" Visibility="Collapsed"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="{local:T '取消'}" MinWidth="72" IsCancel="True"/>
+            <Button x:Name="OkButton" Content="{local:T '確定'}" MinWidth="72" Margin="8,0,0,0" IsDefault="True"
+                    Style="{DynamicResource AccentButtonStyle}" Click="Ok_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

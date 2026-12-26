@@ -18,6 +18,8 @@ public sealed class FileItem : INotifyPropertyChanged
     public bool IsDir { get; init; }
     public long Size { get; set; }
     public DateTime? Modified { get; set; }
+    /// <summary>遠端的權限（含 setuid、setgid、sticky），例如八進位 755。</summary>
+    public int Mode { get; init; }
 
     /// <summary>直接編輯中的標示：「編輯中」「未存回」，沒有在編輯是空字串。</summary>
     public string EditText { get; private set; } = "";
@@ -131,6 +133,7 @@ public partial class SftpView : UserControl, ISessionView
             Overlay.Visibility = Visibility.Collapsed;
             await ShowLocalAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
             await ShowRemoteAsync(sftp.WorkingDirectory);
+            TakeUnfinished();
             error = await _ended.Task;
         }
         catch (Exception ex)
@@ -423,7 +426,15 @@ public partial class SftpView : UserControl, ISessionView
     static FileItem ToItem(ISftpFile f) => new()
     {
         Name = f.Name, FullPath = f.FullName, IsDir = f.IsDirectory, Size = f.Length, Modified = f.LastWriteTime,
+        Mode = ModeOf(f.Attributes),
     };
+
+    static int ModeOf(SftpFileAttributes a)
+    {
+        bool[] bits = [a.IsUIDBitSet, a.IsGroupIDBitSet, a.IsStickyBitSet, a.OwnerCanRead, a.OwnerCanWrite, a.OwnerCanExecute,
+                       a.GroupCanRead, a.GroupCanWrite, a.GroupCanExecute, a.OthersCanRead, a.OthersCanWrite, a.OthersCanExecute];
+        return bits.Aggregate(0, (mode, bit) => mode << 1 | (bit ? 1 : 0));
+    }
 
     void RemoteUp_Click(object sender, RoutedEventArgs e) => _ = ShowRemoteAsync(RemoteParent(_remotePath));
     void RemoteRefresh_Click(object sender, RoutedEventArgs e) => _ = ShowRemoteAsync(_remotePath);
@@ -457,6 +468,7 @@ public partial class SftpView : UserControl, ISessionView
         RemoteMenuEndEdit.Visibility = Show(file != null && RemoteEdits.Find(ServerKey, file.FullPath) != null);
         RemoteMenuEditor.Visibility = Show(file != null && EditorStore.Load() != null); // 還沒選過時，按「編輯」就會問
         RemoteMenuDownload.Visibility = Show(n > 0);
+        RemoteMenuMode.Visibility = Show(n > 0);
         RemoteMenuRename.Visibility = Show(n == 1);
         RemoteMenuSep.Visibility = RemoteMenuDelete.Visibility = Show(n > 0);
     }
@@ -479,6 +491,32 @@ public partial class SftpView : UserControl, ISessionView
             await _sftp.RenameFileAsync(item.FullPath, target, CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { SetTransferText(L.F($"無法重新命名：{ex.Message}"), StatusKind.Error); }
+        await ShowRemoteAsync(_remotePath);
+    }
+
+    async void RemoteMode_Click(object sender, RoutedEventArgs e)
+    {
+        var items = RemoteList.SelectedItems.Cast<FileItem>().ToList();
+        if (items.Count == 0 || _sftp == null) return;
+        var dlg = new ModeDialog(Describe(items), items.Select(i => i.Mode).ToList(), items.Any(i => i.IsDir)) { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() == true) await SetModeAsync(items, dlg.Mode);
+    }
+
+    async Task SetModeAsync(List<FileItem> items, int mode)
+    {
+        var sftp = _sftp;
+        if (sftp == null) return;
+        string name = "";
+        try
+        {
+            foreach (var i in items)
+            {
+                name = i.Name;
+                await Task.Run(() => sftp.ChangePermissions(i.FullPath, short.Parse(Convert.ToString(mode, 8))));
+            }
+            SetEditText(L.F($"已把 {Describe(items)} 的權限改成 {Convert.ToString(mode, 8)}"), StatusKind.Done);
+        }
+        catch (Exception ex) { SetEditText(L.F($"無法修改「{name}」的權限：{ex.Message}"), StatusKind.Error); }
         await ShowRemoteAsync(_remotePath);
     }
 
@@ -782,17 +820,8 @@ public partial class SftpView : UserControl, ISessionView
         bool? overwrite = AskOverwrite(existing, L.T("遠端"));
         if (overwrite == null) return;
 
-        await RunTransferAsync("上傳", async ct =>
-        {
-            _totalBytes = paths.Sum(LocalSize);
-            _totalFiles = paths.Sum(LocalCount);
-            foreach (var p in paths)
-            {
-                string name = Path.GetFileName(p.TrimEnd('\\'));
-                if (existing.Contains(name) && overwrite == false) continue;
-                await UploadItemAsync(p, RemoteJoin(target, name), ct);
-            }
-        });
+        if (overwrite == false) paths = paths.Where(p => !existing.Contains(Path.GetFileName(p.TrimEnd('\\')))).ToList();
+        await RunBatchAsync(new Batch { Upload = true, Target = target, Paths = paths });
     }
 
     static long LocalSize(string path) =>
@@ -812,15 +841,17 @@ public partial class SftpView : UserControl, ISessionView
                 await UploadItemAsync(e.FullName, RemoteJoin(remote, e.Name), ct);
             return;
         }
-        string name = _current = Path.GetFileName(local);
+        var info = new FileInfo(local);
+        string key = FileKey(local, info.Length, info.LastWriteTimeUtc);
+        if (AlreadyDone(key, info.Length)) return;
+        string name = _current = info.Name;
         long before = _doneBytes;
         _fileNo++;
         _lastUiTick = -1000;
         ReportProgress(name, before);
-        await using var input = File.OpenRead(local);
-        var progress = new Progress<UploadFileProgressReport>(r => ReportProgress(name, before + (long)r.TotalBytesUploaded));
-        await _sftp!.UploadFileAsync(input, remote, true, progress, ct);
-        _doneBytes = before + input.Length;
+        await UploadFileAsync(local, remote, key, new Progress<long>(n => ReportProgress(name, before + n)), ct);
+        MarkDone(key);
+        _doneBytes = before + info.Length;
         _current = "";
     }
 
@@ -832,16 +863,8 @@ public partial class SftpView : UserControl, ISessionView
         bool? overwrite = AskOverwrite(existing, L.T("本機"));
         if (overwrite == null) return;
 
-        await RunTransferAsync("下載", async ct =>
-        {
-            _totalBytes = 0;
-            foreach (var i in items) _totalBytes += await RemoteSizeAsync(i, ct);
-            foreach (var i in items)
-            {
-                if (existing.Contains(i.Name) && overwrite == false) continue;
-                await DownloadItemAsync(i, Path.Combine(target, RemoteEdits.SafeName(i.Name)), ct);
-            }
-        });
+        if (overwrite == false) items = items.Where(i => !existing.Contains(i.Name)).ToList();
+        await RunBatchAsync(new Batch { Upload = false, Target = target, Items = items });
     }
 
     /// <summary>總大小（也順便累計檔案數到 _totalFiles）。</summary>
@@ -865,27 +888,15 @@ public partial class SftpView : UserControl, ISessionView
             foreach (var c in children) await DownloadItemAsync(c, Path.Combine(local, RemoteEdits.SafeName(c.Name)), ct);
             return;
         }
+        string key = FileKey(item.FullPath, item.Size, item.Modified);
+        if (AlreadyDone(key, item.Size)) return;
         long before = _doneBytes;
         _fileNo++;
         _lastUiTick = -1000;
         _current = item.Name;
         ReportProgress(item.Name, before);
-        // 先下載到暫存檔，完成才換掉原本的檔案：取消或失敗時，本機原有的同名檔案還在
-        string part = local + ".part";
-        try
-        {
-            await using (var output = File.Create(part))
-            {
-                var progress = new Progress<DownloadFileProgressReport>(r => ReportProgress(item.Name, before + (long)r.TotalBytesDownloaded));
-                await _sftp!.DownloadFileAsync(item.FullPath, output, progress, ct);
-            }
-            File.Move(part, local, true);
-        }
-        catch
-        {
-            try { File.Delete(part); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // 不留下下載一半的檔案
-            throw;
-        }
+        await DownloadFileAsync(item, local, key, new Progress<long>(n => ReportProgress(item.Name, before + n)), ct);
+        MarkDone(key);
         _doneBytes = before + item.Size;
         _current = "";
     }
@@ -904,7 +915,8 @@ public partial class SftpView : UserControl, ISessionView
     async Task RunTransferAsync(string what, Func<CancellationToken, Task> work)
     {
         _transferCts = new CancellationTokenSource();
-        _doneBytes = _totalBytes = 0;
+        _doneBytes = _totalBytes = _resumedBytes = 0;
+        ResumeButton.Visibility = Visibility.Collapsed;
         _fileNo = _totalFiles = 0;
         _current = "";
         var busy = what switch { "上傳" => StatusKind.Upload, "下載" => StatusKind.Download, _ => StatusKind.Delete };
@@ -921,8 +933,9 @@ public partial class SftpView : UserControl, ISessionView
             _transferClock.Restart();
             await work(_transferCts.Token);
             double secs = _transferClock.Elapsed.TotalSeconds;
-            result = _doneBytes > 0 && secs > 0
-                ? L.F($"{what}完成：{FileItem.FormatSize(_doneBytes)}，{secs:0.0} 秒，平均 {FileItem.FormatSize((long)(_doneBytes / secs))}/s")
+            long sent = _doneBytes - _resumedBytes;
+            result = sent > 0 && secs > 0
+                ? L.F($"{what}完成：{FileItem.FormatSize(sent)}，{secs:0.0} 秒，平均 {FileItem.FormatSize((long)(sent / secs))}/s")
                 : L.F($"{what}完成");
             kind = StatusKind.Done;
         }
@@ -946,6 +959,7 @@ public partial class SftpView : UserControl, ISessionView
             TransferProgress.Visibility = CancelTransferButton.Visibility = Visibility.Collapsed;
         }
         SetTransferText(result, kind);
+        ResumeButton.Visibility = _batch != null ? Visibility.Visible : Visibility.Collapsed;
         await ShowLocalAsync(_localPath);
         await ShowRemoteAsync(_remotePath);
     }
@@ -960,7 +974,7 @@ public partial class SftpView : UserControl, ISessionView
         if (now - _lastUiTick < 120) return;
         _lastUiTick = now;
         double pct = _totalBytes > 0 ? 100.0 * done / _totalBytes : 0;
-        double speed = now > 0 ? done / (now / 1000.0) : 0;
+        double speed = now > 0 ? Math.Max(0, done - _resumedBytes) / (now / 1000.0) : 0;
         TransferProgress.Value = pct;
         string count = _totalFiles > 1 ? L.F($"（{Math.Min(_fileNo, _totalFiles)}/{_totalFiles}）") : "";
         TransferText.Text = L.F($"{_transferWhat}中：{name}{count}");
@@ -1081,6 +1095,7 @@ public partial class SftpView : UserControl, ISessionView
     void Cleanup()
     {
         RemoteEdits.Disconnected(this);
+        LeaveUnfinished();
         try { _sftp?.Dispose(); } catch (Exception) { }
         _sftp = null;
         _lease?.Dispose();
