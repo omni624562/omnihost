@@ -228,6 +228,7 @@ public partial class SshView : UserControl, ISessionView
             _ai.CloseRequested += HideAi;
             _ai.FindFiles = text => _ssh is { IsConnected: true } ssh ? AiFiles.FindAsync(ssh, ShellDirectory, text) : Task.FromResult(new List<RemoteFile>());
             _ai.ReadFile = file => _ssh is { IsConnected: true } ssh ? AiFiles.ReadAsync(ssh, file) : throw new AiException(L.T("連線已經中斷"));
+            _ai.RunQuery = (query, ct) => _ssh is { IsConnected: true } ssh ? AiQuery.RunAsync(ssh, ShellDirectory, query, ct) : throw new AiException(L.T("連線已經中斷"));
             _ai.InsertRequested += command =>
             {
                 if (State != SessionState.Connected || command.Length == 0) return;

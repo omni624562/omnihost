@@ -10,7 +10,7 @@ namespace OmniHost;
 
 /// <summary>
 /// 終端機右側的 AI 助理。只送使用者選取的文字和問題；送到雲端前先顯示實際內容讓使用者確認。
-/// 回答裡的指令只會放進終端機的輸入列，不會自動執行。對話只在這個分頁，不存檔。
+/// 回答裡的指令只會放進終端機的輸入列，不會自動執行；有勾選時，AI 可以自己執行查詢指令（見 AiQuery）。對話只在這個分頁，不存檔。
 /// </summary>
 public partial class AiPanel : UserControl
 {
@@ -32,6 +32,7 @@ public partial class AiPanel : UserControl
         _system = system;
         _ = ShowSystemAsync();
         SetWidth(AiSettings.Current.PanelWidth);
+        QueryBox.IsChecked = AiSettings.Current.AllowQueries;
         UpdateSendButton();
         Loaded += (_, _) => { AiSettings.Changed -= ShowProviders; AiSettings.Changed += ShowProviders; ShowProviders(); };
         Unloaded += (_, _) => AiSettings.Changed -= ShowProviders;
@@ -182,6 +183,89 @@ public partial class AiPanel : UserControl
         FocusInput();
     }
 
+    // ── AI 自己查詢 ─────────────
+
+    /// <summary>在遠端執行檢查過的查詢，回傳輸出。</summary>
+    public Func<AiQueryCommand, CancellationToken, Task<string>>? RunQuery;
+    bool _queryAgreed; // 這個分頁已經同意查詢結果直接送到雲端
+
+    void QueryBox_Click(object sender, RoutedEventArgs e)
+    {
+        AiSettings.Current.AllowQueries = QueryBox.IsChecked == true;
+        AiSettings.Current.Save();
+    }
+
+    /// <summary>執行 AI 要求的查詢，一個一個列在對話裡（按一下看輸出），回傳要交給 AI 的結果。</summary>
+    async Task<string> RunQueriesAsync(List<string> lines, StackPanel box, bool local, CancellationToken ct)
+    {
+        var results = new StringBuilder();
+        foreach (string line in lines.Take(AiQuery.MaxPerRound))
+        {
+            string shown = local ? line : AiClient.Mask(line), output;
+            var step = new StackPanel { Margin = new Thickness(0, 4, 0, 4) };
+            box.Children.Add(step);
+            Scroll.ScrollToEnd();
+            if (AiQuery.Parse(line) is not { } query)
+            {
+                step.Children.Add(Note("✕ " + L.F($"不是允許的查詢，沒有執行：{shown}")));
+                output = "（拒絕執行：不在允許的查詢清單上）";
+            }
+            else if (query.Reads && !await AllowReadAsync(step, shown, ct))
+            {
+                step.Children.Add(Note("✕ " + L.F($"沒有讀取：{shown}")));
+                output = "（使用者不同意讀取）";
+            }
+            else
+            {
+                step.Children.Add(Note(L.F($"查詢中：{shown}")));
+                output = await RunQuery!(query, ct);
+                if (!local) output = AiClient.Mask(output);
+                step.Children.Clear();
+                var text = Selectable(output);
+                text.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft JhengHei UI");
+                text.FontSize = 12;
+                text.Margin = new Thickness(8, 6, 0, 0);
+                text.Visibility = Visibility.Collapsed;
+                var header = SmallButton("✓ " + shown.Replace("_", "__"), () => text.Visibility = text.IsVisible ? Visibility.Collapsed : Visibility.Visible);
+                header.HorizontalAlignment = HorizontalAlignment.Left;
+                header.ToolTip = L.T("按一下顯示或收起輸出");
+                step.Children.Add(header);
+                step.Children.Add(text);
+            }
+            results.Append($"<query_result command=\"{shown.Replace('"', '\'')}\">\n{Data(output)}\n</query_result>\n\n");
+        }
+        if (lines.Count > AiQuery.MaxPerRound) results.Append($"（一次最多 {AiQuery.MaxPerRound} 個，其他的沒有執行）");
+        return results.ToString().TrimEnd();
+    }
+
+    /// <summary>查詢會讀到檔案內容時，先問使用者。</summary>
+    async Task<bool> AllowReadAsync(StackPanel step, string command, CancellationToken ct)
+    {
+        var answer = new TaskCompletionSource<bool>();
+        var text = Selectable(command);
+        text.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft JhengHei UI");
+        text.Margin = new Thickness(0, 4, 0, 8);
+        var buttons = new WrapPanel();
+        buttons.Children.Add(SmallButton(L.T("允許"), () => answer.TrySetResult(true)));
+        buttons.Children.Add(SmallButton(L.T("不允許"), () => answer.TrySetResult(false)));
+        step.Children.Add(new Border
+        {
+            Child = new StackPanel { Children = { Note(L.T("AI 想讀取檔案內容：")), text, buttons } }, BorderBrush = Brush("ControlStrokeColorDefaultBrush"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(8),
+        });
+        Scroll.ScrollToEnd();
+        try
+        {
+            using (ct.Register(() => answer.TrySetCanceled(ct))) return await answer.Task;
+        }
+        finally { step.Children.Clear(); }
+    }
+
+    /// <summary>遠端來的內容放進標記前，讓裡面的結尾標記失效。</summary>
+    static string Data(string text) => DataEnd().Replace(text, "<\\/");
+    [System.Text.RegularExpressions.GeneratedRegex("</(?=terminal_output|file|query_result)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex DataEnd();
+
     public void FocusInput() => Dispatcher.BeginInvoke(() => { InputBox.Focus(); Keyboard.Focus(InputBox); }, System.Windows.Threading.DispatcherPriority.Input);
 
     void ShowHint()
@@ -224,7 +308,7 @@ public partial class AiPanel : UserControl
 
     void ShowEmpty() => Messages.Children.Add(new TextBlock
     {
-        Text = L.T("用滑鼠在終端機選取文字，就會附到這裡，按送出請 AI 解釋；也可以直接描述想做的事，讓它寫出指令。\n\n指令只會放進輸入列，要自己按 Enter 才會執行。AI 可能會答錯，執行前請先看過。"),
+        Text = L.T("用滑鼠在終端機選取文字，就會附到這裡，按送出請 AI 解釋；也可以直接描述想做的事，讓它寫出指令。\n\n勾選「讓 AI 自己查詢這台主機」後，它會自己執行查詢指令來找答案。會更改東西的指令只會放進輸入列，要自己按 Enter 才會執行。AI 可能會答錯，執行前請先看過。"),
         TextWrapping = TextWrapping.Wrap, Foreground = Brush("TextFillColorSecondaryBrush"),
     });
 
@@ -237,7 +321,14 @@ public partial class AiPanel : UserControl
         if (_asking != null || _reading || question.Length == 0 && _attached.Length == 0 && files.Count == 0) return;
         if (ProviderBox.Items.Count == 0) { AiSettingsDialog.Open(Window.GetWindow(this)); return; }
         if (question.Length == 0) question = files.Count > 0 ? L.T("說明附上的檔案是做什麼的，有沒有需要注意的地方。") : L.T("解釋這段文字，如果是錯誤，說明原因和怎麼處理。");
-        bool local = Local;
+        bool local = Local, queries = QueryBox.IsChecked == true && RunQuery != null;
+        if (queries && !local && !_queryAgreed)
+        {
+            if (ConfirmDialog.Ask(Window.GetWindow(this), L.T("讓 AI 查詢這台主機"),
+                    L.T("AI 會自己執行查詢指令，結果直接送到 Anthropic 的 Claude，不再逐次詢問。\n\n・只能查詢，不能更改或刪除任何東西\n・讀取檔案內容前會先問你\n・看起來像密碼或金鑰的部分會遮住，但不一定能全部認出來\n\n一個問題可能來回好幾次，費用會比較高，仍受每月上限控制。這個分頁只問這一次。"),
+                    L.T("開始"), defaultYes: true) != MessageBoxResult.Yes) return;
+            _queryAgreed = true;
+        }
         string attached = _attached;
         var contents = files.Select(f => (f.File.Name, Text: f.Text!, f.Cut)).ToList();
         if (!local)
@@ -255,7 +346,6 @@ public partial class AiPanel : UserControl
                 _dontAsk = skip.On;
             }
         }
-        static string Data(string text) => text.Replace("</terminal_output", "<\\/terminal_output", StringComparison.OrdinalIgnoreCase).Replace("</file", "<\\/file", StringComparison.OrdinalIgnoreCase);
         string prompt = (attached.Length > 0 ? $"<terminal_output>\n{Data(attached)}\n</terminal_output>\n\n" : "")
             + string.Concat(contents.Select(f => $"<file name=\"{string.Concat(f.Name.Where(c => c is not ('<' or '>' or '"')))}\"{(f.Cut ? " truncated=\"true\"" : "")}>\n{Data(f.Text)}\n</file>\n\n")) + question;
 
@@ -264,28 +354,50 @@ public partial class AiPanel : UserControl
         InputBox.Clear();
         _files = [];
         Attach("");
-        var answerBox = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
-        answerBox.Children.Add(Note(L.T("思考中…")));
-        Messages.Children.Add(answerBox);
+        var turn = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+        Messages.Children.Add(turn);
+        StackPanel answerBox = null!;
+        void NextAnswer()
+        {
+            turn.Children.Add(answerBox = new StackPanel());
+            answerBox.Children.Add(Note(L.T("思考中…")));
+        }
+        NextAnswer();
         Scroll.ScrollToEnd();
 
         var asking = _asking = new CancellationTokenSource();
         UpdateSendButton();
         var answer = new StringBuilder();
         var sinceDrawn = Stopwatch.StartNew();
+        var messages = new List<AiClient.Message>(_history) { new(true, prompt) };
         string? note;
         bool failed = false;
         try
         {
             await Task.WhenAny(_system, Task.Delay(3000, asking.Token)); // 剛打開就送出時，稍等系統版本查完
             asking.Token.ThrowIfCancellationRequested();
-            note = await AiClient.AskAsync(local, _system.IsCompletedSuccessfully ? _system.Result : "", [.. _history, new(true, prompt)], text =>
+            for (int round = 0; ; round++)
             {
-                answer.Append(text);
-                if (sinceDrawn.ElapsedMilliseconds < 100) return; // 逐字送來時不必每個字都重畫
-                sinceDrawn.Restart();
-                Draw(answerBox, answer.ToString(), null, false);
-            }, asking.Token);
+                // 查太多次或內容快到上限時，最後一次不再讓它查，直接回答
+                bool more = queries && round < AiQuery.MaxRounds && messages.Sum(m => m.Text.Length) < AiClient.MaxChars * 2 / 3;
+                if (queries && !more && round > 0) messages[^1] = new(true, messages[^1].Text + "\n\n（不能再查詢了，請用現有的結果回答）");
+                note = await AiClient.AskAsync(local, _system.IsCompletedSuccessfully ? _system.Result : "", messages, text =>
+                {
+                    answer.Append(text);
+                    if (sinceDrawn.ElapsedMilliseconds < 100) return; // 逐字送來時不必每個字都重畫
+                    sinceDrawn.Restart();
+                    Draw(answerBox, answer.ToString(), null, false);
+                }, asking.Token, more);
+                asking.Token.ThrowIfCancellationRequested();
+                if (!more || note != null || AiQuery.Find(answer.ToString()) is not { Count: > 0 } lines) break;
+                Draw(answerBox, answer.ToString(), "", true);
+                messages.Add(new(false, answer.ToString()));
+                answer.Clear();
+                messages.Add(new(true, await RunQueriesAsync(lines, turn, local, asking.Token)));
+                ShowUsage();
+                NextAnswer();
+                Scroll.ScrollToEnd();
+            }
         }
         catch (OperationCanceledException) { note = L.T("已停止"); failed = answer.Length == 0; }
         catch (AiException ex) { note = ex.Message; failed = true; }
@@ -301,7 +413,8 @@ public partial class AiPanel : UserControl
             if (_attached.Length == 0 && !_files.Any(f => f.Text != null)) { _files = files; Attach(attached); }
             return;
         }
-        _history.Add(new(true, prompt));
+        _history.Clear();
+        _history.AddRange(messages);
         _history.Add(new(false, answer.ToString()));
     }
 
@@ -335,6 +448,7 @@ public partial class AiPanel : UserControl
         var parts = AiClient.Split(answer);
         foreach (var part in parts)
         {
+            if (part.Query) continue; // 查詢另外一個一個列出來
             if (!part.Code) { box.Children.Add(Selectable(part.Text)); continue; }
             var code = Selectable(part.Text);
             code.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft JhengHei UI");
@@ -353,8 +467,8 @@ public partial class AiPanel : UserControl
                 CornerRadius = new CornerRadius(4), Padding = new Thickness(8), Margin = new Thickness(0, 6, 0, 6),
             });
         }
-        if (note != null) box.Children.Add(Note(note));
-        else if (parts.Count == 0) box.Children.Add(Note(done ? L.T("沒有回答內容") : L.T("思考中…")));
+        if (note?.Length > 0) box.Children.Add(Note(note));
+        else if (note == null && parts.All(x => x.Query)) box.Children.Add(Note(done ? L.T("沒有回答內容") : L.T("思考中…")));
         if (atEnd) Scroll.ScrollToEnd();
     }
 

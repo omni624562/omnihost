@@ -26,7 +26,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
             <StackPanel Margin="20,16,20,0">
                 <TextBlock Style="{StaticResource Note}" Margin="0,0,0,12"
-                           Text="{local:T '在 SSH 終端機旁解釋選取的文字、寫出指令。只送出你選取的文字、附上的檔案、問題和遠端的系統版本，指令不會自動執行。'}"/>
+                           Text="{local:T '在 SSH 終端機旁解釋選取的文字、寫出指令。送出的是你選取的文字、附上的檔案、問題和遠端的系統版本；在面板勾選後，AI 可以自己執行查詢指令，結果也會送出。會更改東西的指令不會自動執行。'}"/>
                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"
                            Text="{local:T '用法：連上 SSH 後，按標題列右側的「AI」或 Ctrl+Shift+A。先選取文字再按，可以請 AI 解釋那一段。'}"/>
                 <DockPanel Margin="0,0,0,16">

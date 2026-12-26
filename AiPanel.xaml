@@ -47,6 +47,8 @@
             <TextBlock x:Name="SystemText" DockPanel.Dock="Top" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" ToolTip="{local:T '會跟問題一起送出，讓 AI 寫出適合這台的指令'}"/>
             <StackPanel DockPanel.Dock="Bottom">
+                <CheckBox x:Name="QueryBox" Margin="0,8,0,0" Click="QueryBox_Click" Content="{local:T '讓 AI 自己查詢這台主機'}"
+                          ToolTip="{local:T 'AI 只能執行查詢指令，例如 df、systemctl status、journalctl；不能更改或刪除任何東西。讀取檔案內容前會先問你。'}"/>
                 <TextBlock x:Name="UsageText" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,6" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 <Border x:Name="AttachedBar" Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="4" Padding="8,4,4,4" Margin="0,0,0,6" Visibility="Collapsed">
                     <DockPanel>
