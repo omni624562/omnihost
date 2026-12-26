@@ -100,8 +100,9 @@ public partial class MainWindow
             AutomationProperties.SetName(item, cmd);
             item.Click += (_, _) =>
             {
-                ssh.SendCommand(cmd);
-                foreach (var other in BroadcastTargets(ssh)) other.SendInput(cmd + "\r");
+                if (VariablesDialog.Ask(this, cmd) is not { } filled || ssh.State != SessionState.Connected) { ssh.FocusScreen(); return; }
+                ssh.SendCommand(filled);
+                foreach (var other in BroadcastTargets(ssh)) other.SendInput(filled + "\r");
             };
             menu.Items.Add(item);
         }

@@ -12,6 +12,31 @@ static class ToolTests
     {
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
         await KeepSession(w, server);
+        await Variables(w);
+    }
+
+    static async Task Variables(MainWindow w)
+    {
+        T.Section("指令片段的變數");
+        T.Eq(string.Join(",", VariablesDialog.Names("systemctl {動作} {服務} && journalctl -u {服務} -n {line-count}")), "動作,服務,line-count", "同名的只問一次");
+        foreach (string plain in new[] { "awk '{print}' a", "awk '{print $1}' a", "awk 'NR>1{next}{print}'", "echo ${HOME}", "docker ps --format '{{.Names}}'", "docker ps --format '{{json}}'", "mv a.{txt,md}", "echo {1..5}", "find . -exec ls {} \\;", "f() { ls; }" })
+            T.Eq(VariablesDialog.Names(plain).Count, 0, "不是變數：" + plain);
+        T.Eq(VariablesDialog.Fill("a {x} {y} {x}", new Dictionary<string, string> { ["x"] = "{y}$1", ["y"] = "2" }), "a {y}$1 2 {y}$1", "填的內容照原樣放進去");
+        var d = new VariablesDialog("systemctl status {服務} -n {行數}") { Owner = w, ShowActivated = false };
+        d.Show();
+        var boxes = ((StackPanel)T.Fld(d, "Fields")!).Children.OfType<TextBox>().ToList();
+        var run = (Button)T.Fld(d, "RunButton")!;
+        T.Ok(boxes.Count == 2 && !run.IsEnabled, "還沒填完不能執行");
+        (boxes[0].Text, boxes[1].Text) = ("nginx", "20");
+        await Task.Delay(100);
+        T.Ok(run.IsEnabled && ((TextBlock)T.Fld(d, "Preview")!).Text == "systemctl status nginx -n 20" && d.Result == "systemctl status nginx -n 20", "顯示填好後的完整指令");
+        T.Shot(d, "variables");
+        d.Close();
+        var help = new SnippetsDialog { Owner = w, ShowActivated = false };
+        help.Show();
+        await Task.Delay(100);
+        T.Shot(help, "snippets");
+        help.Close();
     }
 
     static async Task KeepSession(MainWindow w, ServerProfile server)
