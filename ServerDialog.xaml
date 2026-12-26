@@ -130,14 +130,14 @@
                     <TextBox x:Name="SshKeyBox" ToolTip="{local:T 'OpenSSH 格式私鑰，例如 C:\\Users\\你\\.ssh\\id_ed25519'}"/>
                 </DockPanel>
             </StackPanel>
-            <!-- SSH：Port 轉送（同 ssh -L），終端機分頁連線期間有效 -->
+            <!-- SSH：Port 轉送（同 ssh -L、-R、-D），終端機分頁連線期間有效 -->
             <TextBlock x:Name="ForwardLabel" Grid.Row="1" Text="{local:T 'Port 轉送'}" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,7,12,8" Visibility="Collapsed"/>
             <StackPanel Grid.Row="1" Grid.Column="1">
                 <TextBox x:Name="ForwardBox" Margin="0,0,0,4" Visibility="Collapsed"
                          AutomationProperties.Name="{local:T 'Port 轉送'}"
-                         ToolTip="{local:T '選填：「本機 Port:遠端主機:遠端 Port」，多組用逗號分開，例如 8080:localhost:80, 5432:db:5432。&#x0a;終端機分頁連線期間，連到這台電腦的 localhost:本機 Port 就會轉到遠端。'}"/>
+                         ToolTip="{local:T '選填，多組用逗號分開，終端機分頁連線期間有效：&#x0a;8080:localhost:80　連到這台電腦的 localhost:8080 會轉到遠端的 80&#x0a;R9000:localhost:3000　遠端連到它自己的 localhost:9000 會轉到這台電腦的 3000&#x0a;D1080　這台電腦的 SOCKS 代理，瀏覽器設成 localhost:1080 就從遠端上網'}"/>
                 <TextBlock Margin="0,0,0,8" Visibility="{Binding Visibility, ElementName=ForwardBox}"
-                           Text="{local:T '格式：本機 Port:遠端主機:遠端 Port，例如 8080:localhost:80'}" FontSize="12" TextWrapping="Wrap"
+                           Text="{local:T '本機 8080:localhost:80、遠端 R9000:localhost:3000、SOCKS 代理 D1080'}" FontSize="12" TextWrapping="Wrap"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
             <!-- SSH：登入後自動執行的指令 -->

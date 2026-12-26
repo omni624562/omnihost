@@ -99,7 +99,7 @@ public partial class SshView : UserControl, ISessionView
             State = SessionState.Connected;
             LoggedIn?.Invoke();
             if (Profile.AutoLog) Toast(LogPath != null ? L.T("開始記錄終端機輸出：") + LogPath : L.T("無法建立記錄檔（文件資料夾無法寫入）"));
-            StartForwards(ssh);
+            _ = StartForwardsAsync(ssh);
             _ = HostStatusLoopAsync(ssh);
             if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r"); // 登入後自動執行
             UpdateDetail();
@@ -374,32 +374,62 @@ public partial class SshView : UserControl, ISessionView
     readonly List<string> _forwards = []; // 已開始的 Port 轉送（顯示用）
 
     /// <summary>
-    /// 開始這台伺服器設定的 Port 轉送（只聽本機 127.0.0.1）；Port 被占用等失敗的列在提示裡。
-    /// 轉送跟著 SSH 連線，分頁關閉或斷線就停止。
+    /// 開始這台伺服器設定的 Port 轉送。本機轉送與 SOCKS 代理只聽這台電腦的 127.0.0.1，遠端轉送只聽遠端的 127.0.0.1。
+    /// Port 被占用、伺服器不允許等失敗的列在提示裡。轉送跟著 SSH 連線，分頁關閉或斷線就停止。
+    /// 查主機名稱、等伺服器答覆都可能要一會兒，所以在背景開始。
     /// </summary>
-    void StartForwards(SshClient ssh)
+    async Task StartForwardsAsync(SshClient ssh)
     {
         _forwards.Clear();
         var failed = new List<string>();
-        foreach (var (local, host, port) in ServerProfile.ParseForwards(Profile.Forwards) ?? [])
+        foreach (var f in ServerProfile.ParseForwards(Profile.Forwards) ?? [])
         {
-            string label = $"localhost:{local} → {host}:{port}";
+            string label = f.Kind switch
+            {
+                ServerProfile.ForwardKind.Socks => L.F($"SOCKS 代理 localhost:{f.Port}"),
+                ServerProfile.ForwardKind.Remote => L.F($"遠端的 localhost:{f.Port} → {f.Host}:{f.TargetPort}"),
+                _ => $"localhost:{f.Port} → {f.Host}:{f.TargetPort}",
+            };
             try
             {
-                var fwd = new ForwardedPortLocal("127.0.0.1", (uint)local, host, (uint)port);
-                ssh.AddForwardedPort(fwd);
-                fwd.Start();
+                await Task.Run(() =>
+                {
+                    ForwardedPort port = f.Kind switch
+                    {
+                        ServerProfile.ForwardKind.Socks => new ForwardedPortDynamic("127.0.0.1", (uint)f.Port),
+                        ServerProfile.ForwardKind.Remote => new ForwardedPortRemote("127.0.0.1", (uint)f.Port, LocalTarget(f.Host, f.TargetPort), (uint)f.TargetPort),
+                        _ => new ForwardedPortLocal("127.0.0.1", (uint)f.Port, f.Host, (uint)f.TargetPort),
+                    };
+                    ssh.AddForwardedPort(port);
+                    port.Start();
+                });
+                if (_closing || _ssh != ssh) return;
                 _forwards.Add(label);
             }
-            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or SshException or InvalidOperationException)
+            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or SshException or InvalidOperationException or IOException)
             {
+                if (_closing || _ssh != ssh) return;
                 failed.Add(ex is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.AddressAlreadyInUse }
-                    ? L.F($"本機 Port {local} 已被其他程式（或另一個分頁）使用") : L.F($"{label}：{ex.Message}"));
+                    ? L.F($"本機 Port {f.Port} 已被其他程式（或另一個分頁）使用")
+                    : f.Kind == ServerProfile.ForwardKind.Remote && ex is SshException ? L.F($"{label}：伺服器拒絕（Port 已被使用，或伺服器不允許遠端轉送）")
+                    : L.F($"{label}：{ex.Message}"));
             }
         }
         if (_forwards.Count == 0 && failed.Count == 0) return;
+        UpdateDetail();
         Toast((_forwards.Count > 0 ? L.T("Port 轉送：") + string.Join(L.T("、"), _forwards) : "") +
               (failed.Count > 0 ? (_forwards.Count > 0 ? "\n" : "") + L.T("無法轉送：") + string.Join(L.T("、"), failed) : ""));
+    }
+
+    /// <summary>
+    /// 遠端轉送的目的地是 localhost 時要選 IPv4 還是 IPv6：服務只聽 ::1 時（常見於網頁開發伺服器）用 ::1，其他用 127.0.0.1。
+    /// </summary>
+    static string LocalTarget(string host, int port)
+    {
+        if (!host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return host;
+        var on = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Where(e => e.Port == port).Select(e => e.Address).ToList();
+        bool v4 = on.Any(a => a.Equals(System.Net.IPAddress.Any) || a.Equals(System.Net.IPAddress.Loopback));
+        return !v4 && on.Any(a => a.Equals(System.Net.IPAddress.IPv6Any) || a.Equals(System.Net.IPAddress.IPv6Loopback)) ? "::1" : "127.0.0.1";
     }
 
     string _host = "";

@@ -101,7 +101,7 @@ public partial class ServerDialog : Window
         string forwards = SelectedKind == ServerKind.Ssh ? ForwardBox.Text.Trim() : "";
         string mac = MacBox.Text.Trim();
         if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError(L.T("網路卡位址格式：AA-BB-CC-DD-EE-FF")); return; }
-        if (ServerProfile.ParseForwards(forwards) is null) { ShowError(L.T("Port 轉送格式：本機 Port:遠端主機:遠端 Port，多組用逗號分開")); return; }
+        if (ServerProfile.ParseForwards(forwards) is null) { ShowError(L.T("Port 轉送格式：本機 8080:localhost:80、遠端 R9000:localhost:3000、SOCKS 代理 D1080，多組用逗號分開")); return; }
 
         // 主機、Port、經由的 tunnel 改了，或取消記住密碼，舊位址存的密碼就刪掉
         var tunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id;

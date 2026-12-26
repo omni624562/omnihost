@@ -268,10 +268,19 @@ static class UnitTests
     static void Forwards()
     {
         T.Section("Port 轉送格式");
-        T.Ok(ServerProfile.ParseForwards("8080:localhost:80, 5432:db:5432") is [(8080, "localhost", 80), (5432, "db", 5432)], "兩組");
-        T.Ok(ServerProfile.ParseForwards("8080:80") is [(8080, "localhost", 80)], "省略主機 = localhost");
-        T.Ok(ServerProfile.ParseForwards("") is { Count: 0 }, "空白 = 沒有");
-        T.Ok(ServerProfile.ParseForwards("0:a:1") == null && ServerProfile.ParseForwards("x") == null && ServerProfile.ParseForwards("1:a:70000") == null, "格式錯誤會被拒絕");
+        string Show(string text) => ServerProfile.ParseForwards(text) is { } list ? string.Join(" | ", list.Select(f => $"{f.Kind} {f.Port} {f.Host}:{f.TargetPort}")) : "錯誤";
+        T.Eq(Show("8080:localhost:80, 5432:db:5432"), "Local 8080 localhost:80 | Local 5432 db:5432", "兩組");
+        T.Eq(Show("8080:80"), "Local 8080 localhost:80", "省略主機 = localhost");
+        T.Eq(Show(""), "", "空白 = 沒有");
+        T.Eq(Show("D1080，r9000:localhost:3000 R9001:81"), "Socks 1080 :0 | Remote 9000 localhost:3000 | Remote 9001 localhost:81", "SOCKS 與遠端轉送，大小寫都可以");
+        T.Eq(Show("-L 8080:d1:80 -D 1080, -R 9000:r2:3000, D:1081"), "Local 8080 d1:80 | Socks 1080 :0 | Remote 9000 r2:3000 | Socks 1081 :0", "照 ssh 指令的寫法；主機名稱是 d1、r2 也不會弄錯");
+        foreach (string bad in new[] { "0:a:1", "x", "1:a:70000", "D", "D0", "D1080:a:1", "R9000", "R9000::1", "d1:80:90", "8080" }) T.Eq(Show(bad), "錯誤", $"格式錯誤會被拒絕：{bad}");
+        var risky = new ServerProfile { Kind = ServerKind.Ssh, Host = "127.0.0.9", User = "u", Forwards = "R9000:localhost:3000" };
+        string Lines() => string.Join("\n", (List<string>)T.Prop(((System.Collections.IList)T.Static("ImportReview", "Find", new List<ServerProfile> { risky }, new List<TunnelProfile>())!)[0]!, "Lines")!);
+        string warning = T.Tr("其中的遠端轉送（R）會讓遠端主機連到這台電腦或它的區域網路");
+        T.Has(Lines(), warning, "匯入時特別說明遠端轉送");
+        risky.Forwards = "8080:80";
+        T.Lacks(Lines(), warning, "只有本機轉送時不出現那句");
     }
 
     static void HostStatusParsing()

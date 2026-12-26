@@ -1,0 +1,116 @@
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using OmniHost;
+
+/// <summary>SSH 的三種 Port 轉送：真的建立連線、傳一次資料（都在 127.0.0.1，對象是測試用的 SSH 伺服器）。</summary>
+static class ForwardTests
+{
+    static int FreePort() { var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); int port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); return port; }
+
+    static async Task<TcpClient> Connect(int port) { var c = new TcpClient(); await c.ConnectAsync(IPAddress.Loopback, port); return c; }
+
+    static async Task<string> Line(Stream s)
+    {
+        using var timeout = new CancellationTokenSource(5000);
+        var text = new StringBuilder();
+        var b = new byte[1];
+        while (await s.ReadAsync(b, timeout.Token) == 1 && b[0] != '\n') text.Append((char)b[0]);
+        return text.ToString();
+    }
+
+    public static async Task Run(MainWindow w)
+    {
+        var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
+        int local = FreePort(), socks = FreePort();
+        // 遠端轉送的目的地：這台電腦上的服務，收到 PING 回 PONG
+        var service = new TcpListener(IPAddress.Loopback, 0);
+        service.Start();
+        int target = ((IPEndPoint)service.LocalEndpoint).Port;
+        _ = Task.Run(async () =>
+        {
+            using var c = await service.AcceptTcpClientAsync();
+            if (await Line(c.GetStream()) == "PING") await c.GetStream().WriteAsync("PONG"u8.ToArray());
+            await Task.Delay(3000);
+        });
+        var taken = new TcpListener(IPAddress.Loopback, 0); // 已經被占用的 Port
+        taken.Start();
+        int busy = ((IPEndPoint)taken.LocalEndpoint).Port;
+        MiniSsh.RefusePort = 9001;
+        server.Forwards = $"{local}:db:5432, D{socks}, R9000:localhost:{target}, R9001:localhost:{target}, {busy}:80";
+        var view = await UiTests.ConnectSsh(w);
+        if (view == null) return;
+
+        T.Section("Port 轉送");
+        var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(view, "Web")!;
+        string toast = "";
+        for (int i = 0; i < 50 && toast.Length == 0; i++)
+        {
+            await Task.Delay(100);
+            toast = System.Text.Json.JsonSerializer.Deserialize<string>(await web.CoreWebView2.ExecuteScriptAsync("document.getElementById('toast').textContent"))!;
+        }
+        T.Log("  提示：" + T.OneLine(toast));
+        T.Eq(((List<string>)T.Fld(view, "_forwards")!).Count, 3, "可以的三組都開始了");
+        T.Ok(toast.Contains($"localhost:{local} → db:5432") && toast.Contains($"localhost:{socks}") && toast.Contains($"localhost:9000 → localhost:{target}"), "提示列出開始的轉送");
+        T.Has(toast, T.Tr("{0}：伺服器拒絕（Port 已被使用，或伺服器不允許遠端轉送）").Split("{0}")[1], "伺服器不允許的遠端轉送有說明");
+        T.Has(toast, busy.ToString(), "被占用的本機 Port 有說明");
+        T.Has((string)T.Prop(view, "Detail")!, "SOCKS", "分頁提示也列出轉送");
+        T.Shot(w, "forwards");
+
+        using (var c = await Connect(local))
+        {
+            T.Eq(await Line(c.GetStream()), "db:5432", "本機轉送：經由 SSH 連到 db:5432");
+            await c.GetStream().WriteAsync("hi\n"u8.ToArray());
+            T.Eq(await Line(c.GetStream()), "hi", "資料來回正常");
+        }
+        using (var c = await Connect(socks))
+        {
+            var s = c.GetStream();
+            await s.WriteAsync(new byte[] { 5, 1, 0 });
+            var reply = new byte[2];
+            await s.ReadExactlyAsync(reply);
+            T.Ok(reply is [5, 0], "SOCKS5 握手，不需要帳密");
+            var host = "intra.example"u8.ToArray();
+            await s.WriteAsync((byte[])[5, 1, 0, 3, (byte)host.Length, .. host, 0, 80]);
+            reply = new byte[10];
+            await s.ReadExactlyAsync(reply);
+            T.Ok(reply[1] == 0, "SOCKS 代理接受連線");
+            T.Eq(await Line(s), "intra.example:80", "主機名稱交給遠端去查，不在這台電腦查");
+        }
+        MiniSsh.OpenRemote(9000);
+        T.Ok(await T.Until(() => MiniSsh.RemoteGot.Length > 0, 5) && MiniSsh.RemoteGot == "PONG", "遠端轉送：從遠端連進來，到得了這台電腦的服務，也收得到回應：" + MiniSsh.RemoteGot);
+        T.Eq(MiniSsh.RemoteForwards[9000].Address, "127.0.0.1", "遠端只聽它自己的 127.0.0.1，不對外開放");
+        foreach (int port in new[] { local, socks })
+            T.Ok(System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Where(e => e.Port == port).All(e => e.Address.Equals(IPAddress.Loopback)), $"這台電腦的 Port {port} 也只聽 127.0.0.1");
+
+        var six = new TcpListener(IPAddress.IPv6Loopback, 0);
+        six.Start();
+        T.Eq((string)T.Static("SshView", "LocalTarget", "localhost", ((IPEndPoint)six.LocalEndpoint).Port)!, "::1", "服務只聽 ::1 時，localhost 用 IPv6");
+        T.Eq((string)T.Static("SshView", "LocalTarget", "localhost", target)!, "127.0.0.1", "其他情況用 IPv4");
+        T.Eq((string)T.Static("SshView", "LocalTarget", "nas", target)!, "nas", "不是 localhost 的不動");
+        six.Stop();
+
+        T.Inv(w, "CloseTab", T.Tabs(w).First(t => ReferenceEquals(T.Fld(t, "View"), view)));
+        T.Ok(await T.Until(() => !System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == local || e.Port == socks), 5), "關閉分頁後不再聽這些 Port");
+        taken.Stop();
+        service.Stop();
+
+        T.Section("編輯視窗");
+        var dialog = new ServerDialog(server, [], []) { Owner = w, ShowActivated = false };
+        dialog.Loaded += async (_, _) =>
+        {
+            await Task.Delay(300);
+            ((TextBox)T.Fld(dialog, "ForwardBox")!).Text = "R9000";
+            T.Inv(dialog, "Save_Click", dialog, new RoutedEventArgs());
+            T.Has(((TextBlock)T.Fld(dialog, "ErrorText")!).Text, "R9000:localhost:3000", "格式不對時舉例說明");
+            ((TextBox)T.Fld(dialog, "ForwardBox")!).Text = "D1080, R9000:localhost:3000";
+            await Task.Delay(200);
+            T.Shot(dialog, "server-forwards");
+            T.Inv(dialog, "Save_Click", dialog, new RoutedEventArgs());
+        };
+        T.Ok(dialog.ShowDialog() == true && server.Forwards == "D1080, R9000:localhost:3000", "正確的格式可以存檔");
+    }
+}

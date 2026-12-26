@@ -17,7 +17,7 @@ public abstract class CardItem : System.ComponentModel.INotifyPropertyChanged
 public enum ServerKind { Vnc, Rdp, Ssh }
 
 /// <summary>一台已儲存的伺服器。密碼不在這裡，存在 Windows 認證管理員（以主機:Port 為鍵）。</summary>
-public sealed class ServerProfile : CardItem
+public sealed partial class ServerProfile : CardItem
 {
     /// <summary>固定識別碼（工作列跳躍清單用）；舊設定檔沒有時載入後補上並存檔。</summary>
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -86,7 +86,10 @@ public sealed class ServerProfile : CardItem
 
     [JsonIgnore] public bool WakeCanBoot => CanWake && Online == false;
 
-    /// <summary>SSH 的 Port 轉送（同 ssh -L）：「本機 Port:遠端主機:遠端 Port」，多組用逗號分開；終端機分頁連線期間有效。</summary>
+    /// <summary>
+    /// SSH 的 Port 轉送，多組用逗號分開，終端機分頁連線期間有效：
+    /// 「8080:localhost:80」本機轉送（同 ssh -L）、「R9000:localhost:3000」遠端轉送（同 ssh -R）、「D1080」SOCKS 代理（同 ssh -D）。
+    /// </summary>
     public string Forwards { get; set; } = "";
 
     /// <summary>SSH 終端機分頁登入後自動執行的指令（空白則不執行）。</summary>
@@ -162,21 +165,39 @@ public sealed class ServerProfile : CardItem
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { return false; } // 壞掉或讀不到的字型
     }
 
-    /// <summary>解析 Port 轉送設定；「8080:80」等同 8080:localhost:80。格式錯誤回傳 null。</summary>
-    public static List<(int Local, string Host, int Port)>? ParseForwards(string text)
+    public enum ForwardKind { Local, Remote, Socks }
+    /// <summary>一組轉送：Port 是開始聽的 Port（Remote 在遠端，其他在這台電腦），Host:TargetPort 是轉到哪裡（SOCKS 沒有）。</summary>
+    public readonly record struct Forward(ForwardKind Kind, int Port, string Host = "", int TargetPort = 0);
+
+    /// <summary>
+    /// 解析 Port 轉送設定；「8080:80」等同 8080:localhost:80。照 ssh 指令寫成「-D 1080」「-R 9000:…」「-L 8080:…」也可以。
+    /// 格式錯誤回傳 null。
+    /// </summary>
+    public static List<Forward>? ParseForwards(string text)
     {
-        var list = new List<(int, string, int)>();
+        var list = new List<Forward>();
+        text = ForwardPrefix().Replace(text, "$1"); // 「-D 1080」「D:1080」→「D1080」
         foreach (var entry in text.Split([',', '，', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var f = entry.Split(':');
+            var kind = char.ToUpperInvariant(entry[0]) switch { 'D' => ForwardKind.Socks, 'R' => ForwardKind.Remote, _ => ForwardKind.Local };
+            var f = (char.IsAsciiLetter(entry[0]) && char.ToUpperInvariant(entry[0]) is 'D' or 'R' or 'L' ? entry[1..] : entry).Split(':');
+            if (!int.TryParse(f[0], out int listen) || listen is < 1 or > 65535) return null;
+            if (kind == ForwardKind.Socks)
+            {
+                if (f.Length != 1) return null;
+                list.Add(new(kind, listen));
+                continue;
+            }
             if (f.Length == 2) f = [f[0], "localhost", f[1]];
-            if (f.Length != 3 || f[1].Length == 0 ||
-                !int.TryParse(f[0], out int local) || local is < 1 or > 65535 ||
-                !int.TryParse(f[2], out int port) || port is < 1 or > 65535) return null;
-            list.Add((local, f[1], port));
+            if (f.Length != 3 || f[1].Length == 0 || !int.TryParse(f[2], out int port) || port is < 1 or > 65535) return null;
+            list.Add(new(kind, listen, f[1], port));
         }
         return list;
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=^|[,，\s])-?([LRD])[\s:]*(?=\d)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex ForwardPrefix();
+
     /// <summary>剛啟動虛擬機、等它開機完成後自動連線。</summary>
     [JsonIgnore] public bool Booting { get; set; }
 

@@ -48,6 +48,8 @@ static class ImportReview
             var lines = new List<string>();
             if (s.StartupCommand.Trim().Length > 0) lines.Add(L.T("登入後執行：") + Short(s.StartupCommand, 200));
             if (s.Forwards.Trim().Length > 0) lines.Add(L.T("Port 轉送：") + Short(s.Forwards, 120));
+            if (ServerProfile.ParseForwards(s.Forwards)?.Any(f => f.Kind == ServerProfile.ForwardKind.Remote) == true)
+                lines.Add(L.T("其中的遠端轉送（R）會讓遠端主機連到這台電腦或它的區域網路"));
             if (s.RdpDrives) lines.Add(L.T("分享本機磁碟"));
             if (IsRemotePath(s.SshKeyFile)) lines.Add(L.T("金鑰檔不在這台電腦上：") + Short(s.SshKeyFile, 120));
             list.Add(new Entry(Short(L.F($"{s.DisplayName}（{s.Address}）"), 80), lines, () => Clear(s)));
