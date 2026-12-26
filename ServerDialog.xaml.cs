@@ -61,6 +61,8 @@ public partial class ServerDialog : Window
         AutoLogBox.IsChecked = Profile.AutoLog;
         ThemeBox.ItemsSource = ServerProfile.TerminalThemes.Select(t => t.Name).ToList();
         ThemeBox.SelectedIndex = Math.Max(0, Array.FindIndex(ServerProfile.TerminalThemes, t => t.Key == Profile.TerminalTheme));
+        ShowFonts([]);
+        Loaded += async (_, _) => ShowFonts(await ServerProfile.MonospaceFonts);
         Loaded += async (_, _) => // 列出這台電腦的 Hyper-V 虛擬機（查不到就維持可直接打字）
         {
             var vms = await MainWindow.GetVmStatesAsync([]);
@@ -71,6 +73,17 @@ public partial class ServerDialog : Window
         DeleteButton.Visibility = existing == null ? Visibility.Collapsed : Visibility.Visible;
         Loaded += (_, _) => (existing == null ? HostBox : NameBox).Focus();
     }
+
+    /// <summary>終端機字型的選項：第一個是預設，其餘是等寬字型。目前選的不在清單裡（還沒查完、這台電腦沒安裝）也列出來，存檔才不會弄丟。</summary>
+    void ShowFonts(List<string> installed)
+    {
+        string selected = FontBox.ItemsSource == null ? Profile.TerminalFont : SelectedFont;
+        var fonts = installed.Where(f => f != "Cascadia Mono").ToList();
+        if (selected.Length > 0 && !fonts.Contains(selected)) fonts.Insert(0, selected);
+        FontBox.ItemsSource = fonts.Prepend(L.T("Cascadia Mono（預設）")).ToList();
+        FontBox.SelectedIndex = selected.Length > 0 ? fonts.IndexOf(selected) + 1 : 0;
+    }
+    string SelectedFont => FontBox.SelectedIndex > 0 ? (string)FontBox.SelectedItem : "";
 
     void Save_Click(object sender, RoutedEventArgs e)
     {
@@ -117,6 +130,7 @@ public partial class ServerDialog : Window
         Profile.StartupCommand = SelectedKind == ServerKind.Ssh ? StartupBox.Text.Trim() : "";
         Profile.AutoLog = SelectedKind == ServerKind.Ssh && AutoLogBox.IsChecked == true;
         Profile.TerminalTheme = ServerProfile.TerminalThemes[Math.Max(0, ThemeBox.SelectedIndex)].Key;
+        Profile.TerminalFont = SelectedFont;
         DialogResult = true;
     }
 
@@ -143,7 +157,7 @@ public partial class ServerDialog : Window
         SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
-        ThemeLabel.Visibility = ThemeBox.Visibility = AutoLogBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
+        FontLabel.Visibility = FontBox.Visibility = ThemeLabel.Visibility = ThemeBox.Visibility = AutoLogBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? L.T("Windows 帳號，網域帳號可填「網域\\帳號」") : null;
         ApplySshAuth();
     }

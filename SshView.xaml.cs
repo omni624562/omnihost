@@ -414,10 +414,10 @@ public partial class SshView : UserControl, ISessionView
     public System.Windows.Media.Color TerminalColor =>
         ServerProfile.TerminalThemes.FirstOrDefault(t => t.Key == Profile.TerminalTheme, ServerProfile.TerminalThemes[0]).Back;
 
-    /// <summary>把這台伺服器的字型大小與配色套到終端機（連線時、編輯伺服器後）。</summary>
+    /// <summary>把這台伺服器的字型、大小與配色套到終端機（連線時、編輯伺服器後）。</summary>
     public void ApplyAppearance()
     {
-        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize, theme = Profile.TerminalTheme }));
+        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize, theme = Profile.TerminalTheme, font = Profile.TerminalFont }));
         Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(TerminalColor.R, TerminalColor.G, TerminalColor.B);
     }
 

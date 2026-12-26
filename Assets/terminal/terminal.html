@@ -67,8 +67,9 @@
   document.getElementById('down').title = T('往下找（Shift+Enter）');
   document.getElementById('close').title = T('關閉（Esc）');
 
+  const DefaultFont = "'Cascadia Mono', Consolas, 'Microsoft JhengHei UI', monospace";
   const term = new Terminal({
-    fontFamily: "'Cascadia Mono', Consolas, 'Microsoft JhengHei UI', monospace",
+    fontFamily: DefaultFont,
     fontSize: 14,
     cursorBlink: true,
     scrollback: 5000,
@@ -246,8 +247,11 @@
       black: '#21222c', red: '#ff5555', green: '#50fa7b', yellow: '#f1fa8c', blue: '#bd93f9', magenta: '#ff79c6', cyan: '#8be9fd', white: '#f8f8f2',
       brightBlack: '#6272a4', brightRed: '#ff6e6e', brightGreen: '#69ff94', brightYellow: '#ffffa5', brightBlue: '#d6acff', brightMagenta: '#ff92df', brightCyan: '#a4ffff', brightWhite: '#ffffff' }
   };
-  function applyAppearance(size, theme) {
+  function applyAppearance(size, theme, font) {
     if (size >= 8 && size <= 32) term.options.fontSize = size;
+    // 選的字型放最前面，沒有的字（中文等）或沒安裝時往後找
+    font = (font || '').replace(/["'\\]/g, '');
+    term.options.fontFamily = (font ? "'" + font + "', " : '') + DefaultFont;
     const t = themes[theme] || themes.campbell;
     term.options.theme = t;
     document.body.style.background = t.background;
@@ -342,7 +346,7 @@
       const b = document.getElementById('broadcast');
       b.textContent = m.text; b.style.display = m.text ? 'block' : 'none';
     }
-    else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme);
+    else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme, m.font);
     else if (m.type === 'status') showStatus(m.items);
     else if (m.type === 'statusDetail') { detailMore[m.kind] = { rows: m.rows, note: m.note }; if (m.kind === detailKind) drawDetail(); }
   });

@@ -99,6 +99,9 @@ public sealed class ServerProfile : CardItem
     /// <summary>SSH 終端機配色（空白 = Campbell）。</summary>
     public string TerminalTheme { get; set; } = "";
 
+    /// <summary>SSH 終端機字型（空白 = Cascadia Mono）；這台電腦沒有這個字型時用預設的。</summary>
+    public string TerminalFont { get; set; } = "";
+
     /// <summary>全螢幕時浮動圓鈕在遠端畫面上的相對位置（0～1）；沒拖過 = null，用共用位置。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleX { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleY { get; set; }
@@ -137,6 +140,25 @@ public sealed class ServerProfile : CardItem
         ("tango-dark", "Tango Dark", System.Windows.Media.Color.FromRgb(0x00, 0x00, 0x00)),
         ("dracula", "Dracula", System.Windows.Media.Color.FromRgb(0x28, 0x2A, 0x36)),
     ];
+
+    /// <summary>
+    /// 這台電腦的等寬字型名稱（終端機字型的選項）。要逐一讀字型檔比較字寬，第一次比較久，所以在背景執行、只查一次。
+    /// </summary>
+    public static Task<List<string>> MonospaceFonts => _monospaceFonts ??= Task.Run(() =>
+        System.Windows.Media.Fonts.SystemFontFamilies.Where(IsMonospace).Select(f => f.Source).Order(StringComparer.OrdinalIgnoreCase).ToList());
+    static Task<List<string>>? _monospaceFonts;
+
+    static bool IsMonospace(System.Windows.Media.FontFamily family)
+    {
+        try
+        {
+            var face = new System.Windows.Media.Typeface(family, System.Windows.FontStyles.Normal, System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal);
+            if (!face.TryGetGlyphTypeface(out var glyphs) || glyphs.Symbol) return false;
+            double? Width(char c) => glyphs.CharacterToGlyphMap.TryGetValue(c, out ushort g) ? glyphs.AdvanceWidths[g] : null;
+            return Width('i') is { } w && "WMl.0".All(c => Width(c) is { } other && Math.Abs(other - w) < 0.001);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { return false; } // 壞掉或讀不到的字型
+    }
 
     /// <summary>解析 Port 轉送設定；「8080:80」等同 8080:localhost:80。格式錯誤回傳 null。</summary>
     public static List<(int Local, string Host, int Port)>? ParseForwards(string text)

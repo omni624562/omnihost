@@ -101,6 +101,22 @@ static class MoreTests
         var pair = (Button)T.Fld(w, "PairButton")!;
         T.Ok(pair.IsVisible && (string)pair.ToolTip == T.Tr("開啟這台的檔案（SFTP）"), "SSH 終端機分頁的標題列有「開啟這台的檔案」");
 
+        T.Section("終端機字型");
+        var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(view, "Web")!;
+        async Task<string> FontOf(string font)
+        {
+            ((SshView)view).Profile.TerminalFont = font;
+            ((SshView)view).ApplyAppearance();
+            await Task.Delay(300);
+            return System.Text.Json.JsonSerializer.Deserialize<string>(await web.CoreWebView2.ExecuteScriptAsync("term.options.fontFamily + '|' + term.cols"))!;
+        }
+        string standard = await FontOf(""), courier = await FontOf("Courier New");
+        T.Ok(standard.StartsWith("'Cascadia Mono', Consolas"), "預設字型：" + standard);
+        T.Ok(courier.StartsWith("'Courier New', 'Cascadia Mono'"), "選了字型就排在最前面，其他當備用：" + courier);
+        T.Shot(w, "terminal-courier");
+        T.Ok((await FontOf("x', serif; \"\\")).StartsWith("'x, serif; ', "), "名稱裡的引號與反斜線會去掉");
+        T.Eq(await FontOf(""), standard, "改回預設");
+
         T.Section("快速連線面板");
         var box = (TextBox)T.Fld(w, "QuickBox")!;
         var listBox = (ListBox)T.Fld(w, "QuickList")!;
