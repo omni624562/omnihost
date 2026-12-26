@@ -160,6 +160,27 @@ static class AiTests
         T.Eq(AiSettings.LoadKey(AiSettings.LocalKeyName("http://127.0.0.1:11434/v1")), "local-key", "地端的金鑰跟著伺服器存");
         T.Ok(AiSettings.LoadKey(AiSettings.LocalKeyName("http://other:11434/v1")) == null, "換到別台伺服器不會帶過去");
 
+        T.Section("回答語言");
+        async Task<string> PromptWith(string tag)
+        {
+            await Settings(d =>
+            {
+                var box = (ComboBox)T.Fld(d, "AnswerLanguage")!;
+                box.SelectedItem = box.Items.Cast<ComboBoxItem>().First(i => (string)i.Tag == tag);
+                Save(d);
+                return Task.CompletedTask;
+            });
+            Fake.Reply = Sse(Start(), Text("ok"), End("end_turn", 0), Stop);
+            await Ask(false);
+            return JsonDocument.Parse(Fake.Sent[^1].Body).RootElement.GetProperty("system").GetString()!;
+        }
+        T.Eq(s.AnswerLanguage, "", "預設跟著提問的語言");
+        T.Ok(await PromptWith("zh-TW") is var zh && zh.Contains("一律用中文回答") && zh.Contains("台灣的繁體中文") && !zh.Contains("最新問題的語言"), "固定繁體中文（台灣）");
+        T.Has(File.ReadAllText(Path.Combine(T.Data, "ai.json")), "\"AnswerLanguage\":\"zh-TW\"", "記在設定檔，之後都有效");
+        T.Has(await PromptWith("en"), "一律用英文回答", "固定英文");
+        T.Has(await PromptWith(""), "用使用者最新問題的語言回答", "改回跟著提問的語言");
+        s.UsageUsd = 0;
+
         T.Section("雲端：要求與回應");
         Fake.Reply = Sse(Start(), Text("你"), Text("好"), End("end_turn", 500), Stop);
         var a = await Ask(false);

@@ -29,6 +29,14 @@
                            Text="{local:T '在 SSH 終端機旁解釋選取的文字、寫出指令。只送出你選取的文字、附上的檔案、問題和遠端的系統版本，指令不會自動執行。'}"/>
                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"
                            Text="{local:T '用法：連上 SSH 後，按標題列右側的「AI」或 Ctrl+Shift+A。先選取文字再按，可以請 AI 解釋那一段。'}"/>
+                <DockPanel Margin="0,0,0,16">
+                    <TextBlock Text="{local:T '回答語言'}" Width="120" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="AnswerLanguage" AutomationProperties.Name="{local:T '回答語言'}">
+                        <ComboBoxItem Content="{local:T '跟著提問的語言'}" Tag=""/>
+                        <ComboBoxItem Content="繁體中文（台灣）" Tag="zh-TW"/>
+                        <ComboBoxItem Content="English" Tag="en"/>
+                    </ComboBox>
+                </DockPanel>
 
                 <CheckBox x:Name="ClaudeOn" Content="{local:T '雲端：Claude'}" FontWeight="SemiBold"/>
                 <Grid Margin="28,8,0,0" IsEnabled="{Binding IsChecked, ElementName=ClaudeOn}">

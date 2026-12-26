@@ -28,6 +28,7 @@ public partial class AiSettingsDialog : Window
             ClaudeModel.Items.Add(new ComboBoxItem { Content = L.F($"{m.Name}（US${input}／US${output}）"), Tag = m.Id });
         }
         ClaudeModel.SelectedIndex = Math.Max(0, Array.FindIndex(AiClient.Models, m => m.Id == s.ClaudeModel));
+        AnswerLanguage.SelectedItem = AnswerLanguage.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == s.AnswerLanguage) ?? AnswerLanguage.Items[0];
         ClaudeOn.IsChecked = s.ClaudeOn;
         LimitBox.Text = s.MonthlyLimit.ToString("0.##", CultureInfo.CurrentCulture);
         LocalOn.IsChecked = s.LocalOn;
@@ -105,6 +106,7 @@ public partial class AiSettingsDialog : Window
         if (limitOk) s.MonthlyLimit = limit;
         if (url != null) s.LocalUrl = url;
         s.LocalModel = model;
+        s.AnswerLanguage = (string)((ComboBoxItem)AnswerLanguage.SelectedItem).Tag;
         s.Save();
         DialogResult = true;
     }
