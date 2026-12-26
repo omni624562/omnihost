@@ -124,6 +124,7 @@ static class VncTests
             var dialog = new ServerDialog(s, [], []) { Owner = w, ShowActivated = false };
             dialog.Loaded += async (_, _) =>
             {
+                ((ListBox)T.Fld(dialog, "Sections")!).SelectedIndex = 1; // 「畫面」或「終端機」
                 await Task.Delay(400);
                 change(dialog);
                 T.Shot(dialog, shot);
@@ -140,6 +141,8 @@ static class VncTests
             Box(d).IsChecked = true;
         });
         T.Ok(p.ViewOnly, "勾選唯讀後存下來");
+        Edit(new ServerProfile { Kind = ServerKind.Rdp, Host = "127.0.0.1", Port = 3389, User = "u" }, "server-rdp",
+             d => T.Ok(((StackPanel)T.Fld(d, "RdpOptions")!).IsVisible && !Box(d).IsVisible, "RDP：「畫面」是剪貼簿、音效等選項"));
         var ssh = new ServerProfile { Kind = ServerKind.Ssh, Name = "s", Host = "127.0.0.1", Port = 22, User = "u" };
         Edit(ssh, "server-ssh", d =>
         {

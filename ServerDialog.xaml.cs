@@ -93,15 +93,15 @@ public partial class ServerDialog : Window
         if (hostUser != null && UserBox.Text.Trim().Length == 0) UserBox.Text = hostUser;
         if (hostPort != null) PortBox.Text = hostPort;
         HostBox.Text = host;
-        if (host.Length == 0) { ShowError(L.T("請輸入主機位址")); return; }
-        if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError(L.T("Port 必須是 1～65535")); return; }
+        if (host.Length == 0) { ShowError(L.T("請輸入主機位址"), Basic, HostBox); return; }
+        if (!int.TryParse(PortBox.Text.Trim(), out int port) || port is < 1 or > 65535) { ShowError(L.T("Port 必須是 1～65535"), Basic, PortBox); return; }
         bool useKey = SelectedKind == ServerKind.Ssh && SshKeyRadio.IsChecked == true;
-        if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError(L.T("找不到金鑰檔")); return; }
-        if (UserBox.Text.Trim().Length == 0) { ShowError(L.T("請輸入帳號")); return; }
+        if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError(L.T("找不到金鑰檔"), Basic, SshKeyBox); return; }
+        if (UserBox.Text.Trim().Length == 0) { ShowError(L.T("請輸入帳號"), Basic, UserBox); return; }
         string forwards = SelectedKind == ServerKind.Ssh ? ForwardBox.Text.Trim() : "";
         string mac = MacBox.Text.Trim();
-        if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError(L.T("網路卡位址格式：AA-BB-CC-DD-EE-FF")); return; }
-        if (ServerProfile.ParseForwards(forwards) is null) { ShowError(L.T("Port 轉送格式：本機 8080:localhost:80、遠端 R9000:localhost:3000、SOCKS 代理 D1080，多組用逗號分開")); return; }
+        if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError(L.T("網路卡位址格式：AA-BB-CC-DD-EE-FF"), Network, MacBox); return; }
+        if (ServerProfile.ParseForwards(forwards) is null) { ShowError(L.T("Port 轉送格式：本機 8080:localhost:80、遠端 R9000:localhost:3000、SOCKS 代理 D1080，多組用逗號分開"), Network, ForwardBox); return; }
 
         // 主機、Port、經由的 tunnel 改了，或取消記住密碼，舊位址存的密碼就刪掉
         var tunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id;
@@ -155,13 +155,26 @@ public partial class ServerDialog : Window
         bool rdp = _shownKind == ServerKind.Rdp, ssh = _shownKind == ServerKind.Ssh, vnc = !rdp && !ssh;
         EncodingLabel.Visibility = EncodingBox.Visibility = ViewOnlyBox.Visibility = vnc ? Visibility.Visible : Visibility.Collapsed;
         RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
-        KindHeader.Text = rdp ? L.T("遠端桌面") : ssh ? "SSH" : "VNC";
+        KindHeader.Text = KindNav.Text = ssh ? L.T("終端機") : L.T("畫面");
+        KindIcon.Text = ssh ? "\uE756" : "\uE7F4";
+        System.Windows.Automation.AutomationProperties.SetName(KindItem, KindNav.Text);
         SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         FontLabel.Visibility = FontBox.Visibility = ThemeLabel.Visibility = ThemeBox.Visibility = AutoLogBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? L.T("Windows 帳號，網域帳號可填「網域\\帳號」") : null;
         ApplySshAuth();
+    }
+
+    const int Basic = 0, Network = 2; // 分區在左邊清單的順序
+
+    /// <summary>左邊選了哪一區，右邊就只顯示那一區。</summary>
+    void Sections_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (OrganizePage == null) return; // InitializeComponent 期間
+        FrameworkElement[] pages = [BasicPage, KindPage, NetworkPage, OrganizePage];
+        for (int i = 0; i < pages.Length; i++) pages[i].Visibility = i == Sections.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
+        PageScroll.ScrollToTop();
     }
 
     void TunnelBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => ApplyAdvanced();
@@ -211,8 +224,11 @@ public partial class ServerDialog : Window
         DialogResult = true;
     }
 
-    void ShowError(string text)
+    /// <summary>顯示錯誤，並切到有問題的那一區、把游標放進欄位。</summary>
+    void ShowError(string text, int section, System.Windows.Controls.Control field)
     {
+        Sections.SelectedIndex = section;
+        Dispatcher.BeginInvoke(field.Focus, System.Windows.Threading.DispatcherPriority.Input); // 等那一區顯示出來
         ErrorText.Text = text;
         ErrorText.Visibility = Visibility.Visible;
     }

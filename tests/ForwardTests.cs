@@ -106,6 +106,19 @@ static class ForwardTests
             ((TextBox)T.Fld(dialog, "ForwardBox")!).Text = "R9000";
             T.Inv(dialog, "Save_Click", dialog, new RoutedEventArgs());
             T.Has(((TextBlock)T.Fld(dialog, "ErrorText")!).Text, "R9000:localhost:3000", "格式不對時舉例說明");
+            T.Ok(((TextBox)T.Fld(dialog, "ForwardBox")!).IsVisible, "自動切到有問題的「網路」分區");
+            var sections = (ListBox)T.Fld(dialog, "Sections")!;
+            double height = 0;
+            ((TextBlock)T.Fld(dialog, "ErrorText")!).Visibility = Visibility.Collapsed;
+            for (int i = 3; i >= 0; i--)
+            {
+                sections.SelectedIndex = i;
+                await Task.Delay(200);
+                if (i == 3) height = dialog.ActualHeight;
+                T.Ok(Math.Abs(dialog.ActualHeight - height) < 1, $"切換分區時視窗高度不變（{dialog.ActualHeight:0}）");
+                T.Shot(dialog, "server-section-" + i);
+            }
+            sections.SelectedIndex = 2;
             ((TextBox)T.Fld(dialog, "ForwardBox")!).Text = "D1080, R9000:localhost:3000";
             await Task.Delay(200);
             T.Shot(dialog, "server-forwards");
