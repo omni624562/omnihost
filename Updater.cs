@@ -211,8 +211,14 @@ static class Updater
 
     // ── 連線 ──
 
-    /// <summary>測試時換成假的（不連網路）。</summary>
-    internal static Func<HttpMessageHandler> MakeHandler = () => new HttpClientHandler { AllowAutoRedirect = true };
+    /// <summary>公司的 Proxy（系統設定的）要求驗證時，用登入 Windows 的帳號，和瀏覽器一樣；不會送給其他網站。測試時換成假的（不連網路）。</summary>
+    internal static Func<HttpMessageHandler> MakeHandler = () =>
+        new HttpClientHandler { AllowAutoRedirect = true, DefaultProxyCredentials = System.Net.CredentialCache.DefaultCredentials };
+
+    /// <summary>連線失敗的說明；Proxy 不接受 Windows 帳號時，告訴使用者改用瀏覽器下載。</summary>
+    public static string Describe(Exception e) =>
+        e is HttpRequestException { HttpRequestError: HttpRequestError.ProxyTunnelError } && e.Message.Contains("407")
+            ? L.T("公司的 Proxy 不接受這台電腦的 Windows 帳號（407）。請用瀏覽器到 GitHub 下載新版。") : e.Message;
 
     static HttpClient Client()
     {

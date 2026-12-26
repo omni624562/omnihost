@@ -71,7 +71,7 @@ public partial class AboutDialog : Window
         try { ShowResult(await Updater.CheckAsync()); }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidDataException)
         {
-            UpdateStatus.Text = L.F($"檢查不到：{ex.Message}");
+            UpdateStatus.Text = L.F($"檢查不到：{Updater.Describe(ex)}");
         }
         UpdateButton.IsEnabled = true;
     }

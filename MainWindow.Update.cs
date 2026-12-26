@@ -82,7 +82,7 @@ public partial class MainWindow
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
             Say(L.T("更新沒有完成"), DotError);
-            if (ConfirmDialog.Ask(owner, L.T("更新 OmniHost"), L.F($"更新沒有完成：{e.Message}\n\n要開啟下載頁面，自己下載新版嗎？"),
+            if (ConfirmDialog.Ask(owner, L.T("更新 OmniHost"), L.F($"更新沒有完成：{Updater.Describe(e)}\n\n要開啟下載頁面，自己下載新版嗎？"),
                                   L.T("開啟下載頁面"), defaultYes: true) == MessageBoxResult.Yes) Updater.OpenPage(release.PageUrl);
             return;
         }

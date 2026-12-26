@@ -105,6 +105,77 @@ static class UnitTests
         T.Ok(!(bool)T.Static("Updater", "get_CanSelfUpdate")! && !(bool)T.Static("Updater", "Due", DateTime.UtcNow.AddYears(1))!, "測試與開發用的建置不會自動檢查，也不會換掉自己");
     }
 
+    /// <summary>公司網路的 Proxy：要求 Windows 帳號驗證（407），通過後回 502（測試不連到外面）。回傳有沒有通過驗證。</summary>
+    static bool ThroughProxy(string scheme, out string message, bool ai = false)
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        bool passed = false;
+        var server = Task.Run(async () =>
+        {
+            while (true)
+            {
+                using var client = await listener.AcceptTcpClientAsync();
+                try
+                {
+                    using var auth = new System.Net.Security.NegotiateAuthentication(new System.Net.Security.NegotiateAuthenticationServerOptions { Package = scheme });
+                    var stream = client.GetStream();
+                    var reader = new StreamReader(stream);
+                    while (await reader.ReadLineAsync() is { Length: > 0 })
+                    {
+                        string? token = null;
+                        while (await reader.ReadLineAsync() is { Length: > 0 } line)
+                            if (line.StartsWith("Proxy-Authorization: " + scheme + " ", StringComparison.OrdinalIgnoreCase)) token = line[(22 + scheme.Length)..];
+                        string challenge = scheme;
+                        if (token != null && scheme != "Basic")
+                        {
+                            string? next = auth.GetOutgoingBlob(token, out _);
+                            if (auth.IsAuthenticated) passed = true;
+                            else if (next != null) challenge += " " + next;
+                        }
+                        string reply = passed ? "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                              : $"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: {challenge}\r\nContent-Length: 0\r\n\r\n";
+                        await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(reply));
+                        if (passed) break;
+                    }
+                }
+                catch (IOException) { }
+            }
+        });
+        var make = Updater.MakeHandler;
+        Updater.MakeHandler = () =>
+        {
+            var h = (System.Net.Http.HttpClientHandler)make();
+            h.Proxy = new System.Net.WebProxy("127.0.0.1", ((System.Net.IPEndPoint)listener.LocalEndpoint).Port);
+            return h;
+        };
+        try
+        {
+            Task.Run(async () =>
+            {
+                if (!ai) { await Updater.CheckAsync(); return; }
+                var h = (System.Net.Http.HttpClientHandler)AiClient.MakeHandler(false);
+                h.Proxy = new System.Net.WebProxy("127.0.0.1", ((System.Net.IPEndPoint)listener.LocalEndpoint).Port);
+                using var client = new System.Net.Http.HttpClient(h);
+                await client.GetStringAsync("https://api.anthropic.com/");
+            }).GetAwaiter().GetResult();
+            message = "";
+        }
+        catch (System.Net.Http.HttpRequestException e) { message = Updater.Describe(e); }
+        finally { Updater.MakeHandler = make; listener.Stop(); }
+        return passed;
+    }
+
+    static void ProxyLogin()
+    {
+        T.Section("更新：公司的 Proxy 要求驗證");
+        T.Ok(ThroughProxy("NTLM", out string m) && !m.Contains("407"), "NTLM：自動用登入 Windows 的帳號通過（" + m + "）");
+        T.Ok(ThroughProxy("Negotiate", out m) && !m.Contains("407"), "Negotiate：自動用登入 Windows 的帳號通過（" + m + "）");
+        T.Ok(ThroughProxy("NTLM", out m, ai: true) && !m.Contains("407"), "AI 助理連線到 Claude 也一樣（" + m + "）");
+        T.Ok(!((System.Net.Http.HttpClientHandler)AiClient.MakeHandler(true)).UseProxy, "地端模型仍然不經過 Proxy");
+        T.Ok(!ThroughProxy("Basic", out m) && m == T.Tr("公司的 Proxy 不接受這台電腦的 Windows 帳號（407）。請用瀏覽器到 GitHub 下載新版。"), "要另外輸入帳號密碼的 Proxy：說明怎麼辦（" + m + "）");
+    }
+
     static void ExportFiles()
     {
         T.Section("加密匯出檔");
@@ -133,6 +204,7 @@ static class UnitTests
     {
         Defaults();
         ExportFiles();
+        ProxyLogin();
         Updates();
         RdpFiles();
         ImportReview();

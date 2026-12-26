@@ -117,8 +117,12 @@ static partial class AiClient
 
     const string ClaudeUrl = "https://api.anthropic.com/v1/messages";
 
-    /// <summary>不跟著轉址走：內容與金鑰只送到指定的位址。地端模型在內部網路，不經過 Proxy。測試可以換成假的伺服器。</summary>
-    internal static Func<bool, HttpMessageHandler> MakeHandler = local => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = !local };
+    /// <summary>
+    /// 不跟著轉址走：內容與金鑰只送到指定的位址。地端模型在內部網路，不經過 Proxy。
+    /// 公司的 Proxy 要求驗證時用登入 Windows 的帳號（同 Updater）。測試可以換成假的伺服器。
+    /// </summary>
+    internal static Func<bool, HttpMessageHandler> MakeHandler = local =>
+        new HttpClientHandler { AllowAutoRedirect = false, UseProxy = !local, DefaultProxyCredentials = System.Net.CredentialCache.DefaultCredentials };
 
     public sealed record Message(bool FromUser, string Text);
 

@@ -216,6 +216,7 @@
   "全部連線": "Connect all",
   "全部連線 {0}": "Connect all {0}",
   "兩次輸入的密碼不一樣": "The passwords do not match",
+  "公司的 Proxy 不接受這台電腦的 Windows 帳號（407）。請用瀏覽器到 GitHub 下載新版。": "Your company’s proxy did not accept this computer’s Windows account (407). Use a browser to download the new version from GitHub.",
   "公鑰格式不正確": "Invalid public key format",
   "公鑰檔 {0} 的格式無法辨識": "Unrecognized format in public key file {0}",
   "共用本機磁碟": "Share local drives",
