@@ -1,0 +1,487 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace OmniHost;
+
+/// <summary>分頁：新增、切換、關閉、拖曳、右鍵選單與工具列狀態。</summary>
+public partial class MainWindow
+{
+    // ── 分頁 ─────────────────────────────────────────────
+
+    IEnumerable<ISessionView> Views => _tabs.Where(t => t.View != null).Select(t => t.View!);
+
+    /// <summary>頁籤色條跟著伺服器的顏色標籤（編輯伺服器改了顏色時也呼叫）。</summary>
+    static void UpdateTabColor(Tab tab)
+    {
+        if (tab.ColorStrip == null) return;
+        var brush = tab.View?.Profile.ColorBrush;
+        tab.ColorStrip.Background = brush;
+        tab.ColorStrip.Visibility = brush != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <param name="iconOnly">只顯示圖示（首頁），名稱放在提示裡。</param>
+    /// <param name="kind">連線分頁的類型圖示與顏色（同首頁磚），右下角小點顯示連線狀態。</param>
+    Tab AddTab(string title, FrameworkElement content, bool closable, string? icon = null, bool iconOnly = false,
+               (string glyph, string brushKey)? kind = null)
+    {
+        var titleText = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 180,
+                                        TextTrimming = TextTrimming.CharacterEllipsis };
+        var row = new DockPanel(); // 圖示在左，名稱用剩下的寬度（分頁縮短時名稱顯示「…」）
+        Ellipse? dot = null;
+        if (icon != null)
+            row.Children.Add(new TextBlock { Text = icon, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                                             FontSize = 14, VerticalAlignment = VerticalAlignment.Center,
+                                             Margin = new Thickness(0, 0, iconOnly ? 0 : 8, 0) });
+        else
+        {
+            var badge = new Grid { Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            if (kind is { } k)
+                badge.Children.Add(new TextBlock { Text = k.glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                                                   FontSize = 15, Foreground = (Brush)FindResource(k.brushKey),
+                                                   Margin = new Thickness(0, 0, 3, 2) });
+            dot = kind == null
+                ? new Ellipse { Width = 8, Height = 8 }
+                : new Ellipse { Width = 7, Height = 7, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+            badge.Children.Add(dot);
+            row.Children.Add(badge);
+        }
+        if (!iconOnly) row.Children.Add(titleText);
+
+        // 標題用透明按鈕，滑鼠、鍵盤與協助工具都能選取分頁；在標題列裡要設 IsHitTestVisibleInChrome 才點得到
+        var select = new Button
+        {
+            Content = row, Style = (Style)FindResource("TitleButton"),
+            Padding = new Thickness(iconOnly ? 10 : 12, 0, closable ? 4 : (iconOnly ? 10 : 12), 0),
+            ToolTip = title,
+        };
+        AutomationProperties.SetName(select, L.T("分頁 ") + title);
+        // 左欄至少留圖示的寬度：分頁很窄時先蓋掉關閉鈕，免得想切換分頁卻按到關閉
+        var headerRow = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = closable ? 42 : 0 });
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerRow.Children.Add(select);
+        // 連線分頁的頁籤上緣有顏色標籤色條（伺服器沒設定顏色時隱藏）
+        var headerGrid = new Grid();
+        headerGrid.Children.Add(headerRow);
+        Border? strip = null;
+        if (closable)
+        {
+            strip = new Border { Height = 3, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, 0, 8, 0),
+                                 CornerRadius = new CornerRadius(0, 0, 2, 2), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            headerGrid.Children.Add(strip);
+        }
+        // 頁籤貼齊標題列底部、上方圓角；作用中的頁籤與下方內容同色，看起來連成一塊
+        var header = new Border
+        {
+            Margin = new Thickness(0, 0, 2, 0),
+            CornerRadius = new CornerRadius(8, 8, 0, 0),
+            Height = 34,
+            Child = headerGrid,
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+
+        var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView,
+                            Select = select, ColorStrip = strip };
+        UpdateTabColor(tab);
+        select.Click += (_, _) => SelectTab(tab);
+        if (closable)
+        {
+            var close = new Button
+            {
+                Content = "", Style = (Style)FindResource("TitleButton"),
+                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 9,
+                Padding = new Thickness(6, 0, 6, 0), Height = 22, Margin = new Thickness(0, 0, 4, 0), ToolTip = L.T("關閉分頁"),
+            };
+            close.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush"); // 深色標題列時跟著變
+            AutomationProperties.SetName(close, L.T("關閉 ") + title);
+            close.Click += (_, _) => UserCloseTab(tab);
+            Grid.SetColumn(close, 1);
+            headerRow.Children.Add(close);
+            EnableTabDrag(tab);
+            EnableTabMenu(tab);
+            EnableTabPreview(tab);
+        }
+
+        _tabs.Add(tab);
+        TabStrip.Children.Add(header);
+        if (content.Parent == null) ContentHost.Children.Add(content);
+        return tab;
+    }
+
+    /// <summary>
+    /// 拖曳頁籤調整順序（首頁固定在最前面）。拖曳中的頁籤抓著滑鼠，不能把它移出再放回（會失去滑鼠），
+    /// 所以改成把旁邊的頁籤一格一格換到另一邊。
+    /// </summary>
+    void EnableTabDrag(Tab tab)
+    {
+        Point? start = null;
+        bool dragging = false, off = false; // off = 已拖離標題列，放開就移到獨立視窗
+        var header = tab.Header;
+        void End()
+        {
+            dragging = off = false;
+            ShowDetachHint(false);
+            start = null;
+            header.Opacity = 1;
+        }
+        header.PreviewMouseLeftButtonDown += (_, e) => { start = e.GetPosition(TabStrip); dragging = false; };
+        header.PreviewMouseMove += (_, e) =>
+        {
+            if (start is not { } s || e.LeftButton != MouseButtonState.Pressed) { start = null; return; }
+            var p = e.GetPosition(TabStrip);
+            if (!dragging)
+            {
+                if (Math.Abs(p.X - s.X) < 8 && Math.Abs(p.Y - s.Y) < 16) return;
+                dragging = true;
+                if (_active != tab) SelectTab(tab);
+                header.CaptureMouse(); // 頁籤上的按鈕失去滑鼠，放開時不會觸發點擊
+                header.Opacity = 0.8;
+            }
+            off = IsOffTitleBar(e.GetPosition(TitleBar));
+            ShowDetachHint(off);
+            if (off) return;
+            // 目標位置：滑鼠左邊有幾個其他頁籤（中線為準；在獨立視窗裡的不算）
+            int target = _tabs.Skip(1).Count(t => t != tab && t.Window == null &&
+                t.Header.TranslatePoint(new Point(t.Header.ActualWidth / 2, 0), TabStrip).X < p.X);
+            int cur = _tabs.IndexOf(tab);
+            int Left() => _tabs.Take(cur).Skip(1).Count(t => t.Window == null);
+            while (Left() != target)
+            {
+                int other = Left() > target ? cur - 1 : cur + 1;
+                var o = _tabs[other];
+                _tabs.RemoveAt(other);
+                _tabs.Insert(cur, o);
+                TabStrip.Children.Remove(o.Header);
+                TabStrip.Children.Insert(cur, o.Header);
+                cur = other;
+            }
+        };
+        header.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (dragging)
+            {
+                e.Handled = true;
+                bool detach = off;
+                var at = System.Windows.Forms.Cursor.Position;
+                header.ReleaseMouseCapture();
+                if (detach) Dispatcher.BeginInvoke(() => DetachTab(tab, new Point(at.X, at.Y))); // 等滑鼠事件處理完再搬
+            }
+            End();
+        };
+        // 只看頁籤自己失去滑鼠：開始拖曳時裡面的按鈕也會失去滑鼠，那個事件會傳上來，不能當成拖曳結束
+        header.LostMouseCapture += (_, e) => { if (dragging && e.OriginalSource == header) End(); };
+    }
+
+    /// <summary>
+    /// 分頁右鍵選單：重新連線、再開一個分頁（只有 SSH，VNC 與 RDP 一台只開一個）、關閉這個／其他／右邊的分頁。
+    /// 選項依當下的分頁決定，所以每次打開前重建。
+    /// </summary>
+    void EnableTabMenu(Tab tab)
+    {
+        var menu = new ContextMenu { FontFamily = SystemFonts.MessageFontFamily, FontSize = 14 }; // 字型與圓鈕選單相同
+        TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
+        UseOpaqueMenuWindow(menu);
+        void Item(string glyph, string header, Action click, bool enabled = true, bool check = false)
+        {
+            var item = new MenuItem
+            {
+                Header = header, IsEnabled = enabled, IsChecked = check,
+                Icon = glyph.Length > 0 ? new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 } : null,
+            };
+            item.Click += (_, _) => Dispatcher.BeginInvoke(click); // 等選單關好再動分頁
+            menu.Items.Add(item);
+        }
+        tab.Header.ContextMenu = menu;
+        tab.Header.ContextMenuOpening += (_, _) =>
+        {
+            menu.Items.Clear();
+            if (tab.View is not { } view) return;
+            Item("\uE72C", L.T("重新連線"), () => { if (ConfirmClose([tab])) ReconnectTab(tab); });
+            if (view.Profile.IsSsh)
+                Item(view is SftpView ? "\uE756" : "\uE8B7", view is SftpView ? L.T("開啟這台的終端機") : L.T("開啟這台的檔案（SFTP）"), () => OpenCounterpart(tab));
+            if (view.Profile.IsSsh)
+                Item("\uE710", L.T("再開一個分頁"), () => OpenAnother(tab));
+            Item("\uE8A7", L.T("移到獨立視窗"), () => DetachTab(tab));
+            if (view is VncView) Item("", L.T("唯讀（只看畫面，不操作）"), () => ToggleViewOnly(view.Profile), check: view.Profile.ViewOnly);
+            if (view.Profile.Temporary) Item("\uE74E", L.T("儲存到伺服器清單…"), () => SaveTemporary(view.Profile));
+            menu.Items.Add(new Separator());
+            var others = _tabs.Where(t => t != _home && t != tab && t.Window == null).ToList();
+            var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).Where(t => t.Window == null).ToList();
+            Item("\uE711", L.T("關閉分頁"), () => UserCloseTab(tab));
+            Item("", L.T("關閉其他分頁"), () => { if (ConfirmClose(others)) CloseTabs(others, tab); }, others.Count > 0);
+            Item("", L.T("關閉右邊的分頁"), () => { if (ConfirmClose(right)) CloseTabs(right, tab); }, right.Count > 0);
+        };
+    }
+
+    /// <summary>同一台 SSH 再開一個分頁（終端機或檔案，和這個分頁相同），放在旁邊；連線中的話沿用密碼。</summary>
+    void OpenAnother(Tab tab)
+    {
+        if (tab.View is { Profile.IsSsh: true } view)
+            _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1);
+    }
+
+    /// <summary>這台開著的終端機分頁（優先用連線成功的，可以沿用密碼）。</summary>
+    Tab? OpenTerminal(ServerProfile p) => _tabs.Where(t => t.View is SshView { State: not SessionState.Ended } v && v.Profile == p)
+        .OrderByDescending(t => t.View!.State == SessionState.Connected).FirstOrDefault();
+
+    /// <summary>磚的選單「再開一個分頁」：這台已經有開著的終端機時才出現（點磚是切過去）。</summary>
+    void ServerOpenAnother_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is ServerProfile p && OpenTerminal(p) is { } tab) OpenAnother(tab);
+    }
+
+    /// <summary>「＋」旁邊的箭頭：同一台再開一個分頁，或連到別台。</summary>
+    void NewTabMenuButton_Click(object sender, RoutedEventArgs e)
+    {
+        var tab = _active;
+        if (tab.View is not { Profile.IsSsh: true } view) return;
+        var menu = new ContextMenu { PlacementTarget = NewTabMenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        UseOpaqueMenuWindow(menu);
+        string name = view.Profile.DisplayName;
+        var again = new MenuItem { Header = L.F($"再開一個：{name}").Replace("_", "__") };
+        again.Click += (_, _) => Dispatcher.BeginInvoke(() => OpenAnother(tab)); // 等選單關好再動分頁
+        var other = new MenuItem { Header = L.T("新連線") };
+        other.Click += (_, _) => Dispatcher.BeginInvoke(OpenQuickConnect);
+        menu.Items.Add(again);
+        menu.Items.Add(other);
+        menu.IsOpen = true;
+    }
+
+    /// <summary>目前連線成功的分頁才沿用密碼；沒連上的可能是密碼打錯，要重新詢問。</summary>
+    static string? KnownPass(Tab tab) => tab.View?.State == SessionState.Connected ? tab.Pass : null;
+
+    /// <summary>中斷後在原本的位置重新連線。</summary>
+    void ReconnectTab(Tab tab)
+    {
+        if (tab.View is not { } view || !_tabs.Contains(tab)) return;
+        string? pass = KnownPass(tab);
+        int index = _tabs.IndexOf(tab);
+        CloseTab(tab);
+        _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: pass, at: index);
+    }
+
+    /// <summary>一次關閉多個分頁；目前的分頁也在裡面時，先切到 keep。</summary>
+    void CloseTabs(List<Tab> tabs, Tab keep)
+    {
+        if (tabs.Contains(_active)) SelectTab(keep);
+        RememberClosed(tabs.Where(_tabs.Contains));
+        foreach (var t in tabs.Where(_tabs.Contains)) CloseTab(t);
+    }
+
+    void SelectTab(Tab tab)
+    {
+        if (_locked && tab != _home) return; // 鎖定中只能停在首頁（快速鍵、新分頁都不能切過去）
+        if (tab.Window is { } win) { win.BringUp(); return; } // 在獨立視窗裡：把那個視窗叫到前面
+        if (_active != tab) SavePreview(_active);
+        _active = tab;
+        TabStrip.Keep = tab.Header; // 分頁放不下時，目前的分頁一定看得到
+        TabStrip.InvalidateMeasure();
+        Title = tab == _home ? "OmniHost" : tab.Title.Text + " - OmniHost"; // 工作列與 Alt+Tab 看得出現在是哪一台
+        foreach (var t in _tabs.Where(t => t.Window == null))
+        {
+            bool on = t == tab;
+            t.Content.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            // 作用中頁籤與下方內容同色：遠端畫面是黑底（SSH 終端機 #0C0C0C），首頁與檔案是視窗底色
+            if (!on) t.Header.Background = Brushes.Transparent;
+            else if (t.View is SshView ssh) t.Header.Background = new SolidColorBrush(ssh.TerminalColor);
+            else if (t.View is VncView or RdpView) t.Header.Background = Brushes.Black;
+            else t.Header.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+            t.Title.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+        // 遠端畫面分頁用深色標題列，跟畫面融為一體；首頁與檔案維持系統主題
+        bool dark = tab.View is VncView or RdpView or SshView;
+        if (dark) TitleBar.Background = DarkTitleBack;
+        else TitleBar.SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseAltBrush");
+        var merged = TitleBar.Resources.MergedDictionaries;
+        if (dark && merged.Count == 0) merged.Add(DarkTitleBrushes);
+        else if (!dark) merged.Clear();
+        UpdateTitleAutoHide();
+        if (_titleHidden && HandlePopup.IsOpen) PlaceHandle(); // 遠端分頁之間切換：圓鈕移到這台伺服器記住的位置
+        UpdateResizeEdge();
+        UpdateToolbar();
+        tab.View?.FocusScreen();
+    }
+
+    internal static readonly Brush DarkTitleBack = new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20));
+
+    /// <summary>深色標題列上的文字與滑過底色（蓋過系統主題的同名資源）。</summary>
+    internal static readonly ResourceDictionary DarkTitleBrushes = new()
+    {
+        ["TextFillColorPrimaryBrush"] = new SolidColorBrush(Colors.White),
+        ["TextFillColorSecondaryBrush"] = new SolidColorBrush(Color.FromArgb(0xC5, 0xFF, 0xFF, 0xFF)),
+        ["SubtleFillColorSecondaryBrush"] = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+        ["SubtleFillColorTertiaryBrush"] = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
+    };
+
+    /// <summary>
+    /// 使用者要關閉分頁（或重新連線）前確認。會問的情況：一次中斷好幾個連線、
+    /// 關掉連線中的 SSH 終端機（裡面還在執行的程式會停掉）、關掉傳輸中的檔案分頁。
+    /// </summary>
+    bool ConfirmClose(IEnumerable<Tab> tabs)
+    {
+        var live = tabs.Where(t => t.View?.State == SessionState.Connected).ToList();
+        if (live.Count == 0) return true;
+        string text;
+        if (live.Count > 1)
+            text = L.F($"要中斷這 {live.Count} 個連線嗎？") + "\n\n" + string.Join("\n", live.Take(8).Select(t => "・" + t.Title.Text)) + (live.Count > 8 ? "\n…" : "");
+        else if (live[0].View is SshView)
+            text = L.F($"要中斷「{live[0].Title.Text}」的連線嗎？\n\n終端機裡還在執行的程式會停止。");
+        else if (live[0].View is SftpView { Transferring: true })
+            text = L.F($"「{live[0].Title.Text}」還在傳輸檔案，要中斷嗎？");
+        else return true;
+        return ConfirmDialog.Ask(live.Count == 1 && live[0].Window is Window w ? w : this, L.T("中斷連線"), text, L.T("中斷連線")) == MessageBoxResult.Yes;
+    }
+
+    /// <summary>使用者按了關閉分頁：需要時先確認。</summary>
+    void UserCloseTab(Tab tab) { if (ConfirmClose([tab])) { RememberClosed([tab]); CloseTab(tab); } }
+
+    void CloseTab(Tab tab)
+    {
+        if (tab == _home) return;
+        tab.View?.Close();
+        tab.Split?.Close();
+        int index = _tabs.IndexOf(tab);
+        _tabs.Remove(tab);
+        TabStrip.Children.Remove(tab.Header);
+        ContentHost.Children.Remove(tab.Content);
+        TakeWindow(tab)?.Dismiss();
+        if (_active == tab) SelectTab(NextTab(index));
+        RefreshServers(); // 更新 tunnel 使用狀態
+        UpdateHomeStatus();
+        if (_fullscreen) _ = LeaveFullscreenIfEmptyAsync();
+    }
+
+    static readonly Brush DotOk = new SolidColorBrush(Color.FromRgb(0x1D, 0x9E, 0x75));
+
+    static Brush StateBrush(ISessionView v) => v.State switch
+    {
+        SessionState.Connected => DotOk,
+        SessionState.Connecting => DotBusy,
+        _ => DotError,
+    };
+
+    /// <summary>依目前分頁切換標題列右側：首頁顯示狀態；連線分頁顯示精簡細節、中斷、截圖。</summary>
+    void UpdateToolbar()
+    {
+        var v = _active.View;
+        IdleStatus.Visibility = v == null || Environment.TickCount64 < _statusShownUntil ? Visibility.Visible : Visibility.Collapsed;
+        DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
+        ScreenshotButton.Visibility = v is VncView or RdpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        CadButton.Visibility = v != null && IsViewOnly(v.Profile) ? Visibility.Collapsed : ScreenshotButton.Visibility;
+        SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
+        BroadcastButton.Visibility = SnippetButton.Visibility;
+        AiButton.Visibility = AiSettings.Current.Enabled ? SnippetButton.Visibility : Visibility.Collapsed;
+        // SSH 終端機顯示「檔案」、檔案分頁顯示「終端機」
+        bool files = v is SftpView;
+        PairButton.Visibility = v is SshView or SftpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        PairButton.Content = files ? "\uE756" : "\uE8B7";
+        string pairTip = files ? L.T("開啟這台的終端機") : L.T("開啟這台的檔案（SFTP）");
+        PairButton.ToolTip = pairTip;
+        AutomationProperties.SetName(PairButton, pairTip);
+        LogButton.Visibility = v is SshView { State: SessionState.Connected } or SshView { LogPath: not null } ? Visibility.Visible : Visibility.Collapsed;
+        UpdateLogButton();
+        FullscreenButton.Visibility = v is VncView or RdpView or SshView ? Visibility.Visible : Visibility.Collapsed;
+        NewTabMenuButton.Visibility = v is { Profile.IsSsh: true } ? Visibility.Visible : Visibility.Collapsed;
+        SplitButton.Visibility = v is SshView { State: SessionState.Connected } || _active.Split != null ? Visibility.Visible : Visibility.Collapsed;
+        string splitTip = _active.Split != null ? L.T("關閉右邊窗格") : L.T("分割窗格（右邊再開一個終端機）");
+        SplitButton.ToolTip = splitTip;
+        AutomationProperties.SetName(SplitButton, splitTip);
+        if (v == null) return;
+        string action = v.State switch
+        {
+            SessionState.Connecting => L.T("取消連線"),
+            SessionState.Ended => L.T("關閉分頁"),
+            _ => L.T("中斷連線並關閉分頁"),
+        };
+        DisconnectButton.ToolTip = action;
+        AutomationProperties.SetName(DisconnectButton, action);
+    }
+
+    void UpdateHomeStatus()
+    {
+        int n = Views.Count(v => v.State == SessionState.Connected);
+        SetStatus(n > 0 ? L.F($"已連線 {n} 個") : "", n > 0 ? DotOk : DotIdle, message: false); // 沒有連線時不顯示，免得看起來像程式離線
+    }
+
+    void DisconnectButton_Click(object sender, RoutedEventArgs e) => UserCloseTab(_active);
+
+    void PairButton_Click(object sender, RoutedEventArgs e) => OpenCounterpart(_active);
+
+    /// <summary>
+    /// SSH 終端機 ↔ 檔案（SFTP）：開同一台的另一種分頁，放在這個分頁旁邊，沿用這個分頁的密碼（不必再輸入）；
+    /// 那種分頁已經開著就切過去。
+    /// </summary>
+    void OpenCounterpart(Tab tab)
+    {
+        if (tab.View is not { Profile.IsSsh: true } view) return;
+        bool files = view is not SftpView;
+        if (_tabs.FirstOrDefault(t => t.View?.Profile == view.Profile && (t.View is SftpView) == files && t.View.State != SessionState.Ended) is { } open) SelectTab(open);
+        else _ = ConnectToAsync(view.Profile, files, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1);
+    }
+
+    void CadButton_Click(object sender, RoutedEventArgs e) => SendCtrlAltDel();
+
+    void SendCtrlAltDel() => SendCtrlAltDel(_active.View);
+
+    static void SendCtrlAltDel(ISessionView? view)
+    {
+        if (view is RdpView rdp) rdp.SendCtrlAltDel();
+        else if (view is VncView vnc) vnc.SendCtrlAltDel();
+    }
+
+    /// <summary>切到上一個或下一個分頁（Ctrl+Alt+←／→；含首頁，不含移到獨立視窗的分頁）。</summary>
+    /// <summary>「所有分頁」清單（分頁放不下時才有按鈕）：每個分頁一列，前面是連線狀態，目前的分頁打勾。</summary>
+    void TabListButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = TabListButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        UseOpaqueMenuWindow(menu);
+        foreach (var tab in _tabs.Where(t => t != _home))
+        {
+            var item = new MenuItem
+            {
+                Header = tab.Title.Text.Replace("_", "__"), FontWeight = tab == _active ? FontWeights.SemiBold : FontWeights.Normal,
+                Icon = tab.View is { } view ? new Ellipse { Width = 8, Height = 8, Fill = StateBrush(view) } : null,
+            };
+            item.Click += (_, _) => Dispatcher.BeginInvoke(() => SelectTab(tab));
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    void StepTab(int step)
+    {
+        var shown = _tabs.Where(t => t.Window == null).ToList();
+        if (shown.Count > 1) SelectTab(shown[(shown.IndexOf(_active) + step + shown.Count) % shown.Count]);
+    }
+
+    /// <summary>分頁的類型圖示與顏色：與首頁磚相同；SFTP 檔案分頁用資料夾圖示。</summary>
+    static (string glyph, string brushKey) TabKind(ServerProfile p, bool files) => p.Kind switch
+    {
+        ServerKind.Ssh => (files ? "" : "", "SshBrush"),
+        ServerKind.Rdp => ("", "RdpBrush"),
+        _ => ("", "VncBrush"),
+    };
+
+    internal static bool IsViewOnly(ServerProfile p) => p.Kind == ServerKind.Vnc && p.ViewOnly;
+
+    /// <summary>切換 VNC 唯讀，記在這台伺服器上；開著的分頁立刻生效。</summary>
+    void ToggleViewOnly(ServerProfile p)
+    {
+        p.ViewOnly = !p.ViewOnly;
+        ServerStore.Save(_servers);
+        foreach (var t in _tabs.Where(t => t.View?.Profile == p))
+        {
+            t.Title.Text = TabTitle(p, false, t.Number);
+            t.Window?.Refresh(t.Title.Text, StateBrush(t.View!));
+            (t.View as VncView)?.ApplyViewOnly();
+        }
+        if (_active.View?.Profile == p) SelectTab(_active); // 視窗標題與工具列
+    }
+
+    static string TabTitle(ServerProfile p, bool files, int number = 1) =>
+        (files ? L.F($"{p.DisplayName}（檔案）") : IsViewOnly(p) ? L.F($"{p.DisplayName}（唯讀）") : p.DisplayName) + (number > 1 ? $" ({number})" : "");
+}
