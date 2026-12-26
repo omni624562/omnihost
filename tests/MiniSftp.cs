@@ -8,6 +8,8 @@ sealed class MiniSftp(Action<byte[]> send)
     /// <summary>再讀寫這麼多位元組就斷線（負數 = 不斷）。</summary>
     public static long DropAfter = -1;
     public static long Written, ReadBytes;
+    /// <summary>每次寫入都慢一點，讓測試來得及在傳到一半時取消。</summary>
+    public static volatile bool Slow;
 
     readonly Dictionary<string, string> _handles = [];
     readonly HashSet<string> _listed = [];
@@ -91,6 +93,7 @@ sealed class MiniSftp(Action<byte[]> send)
             case 6:
                 r.U(); int at = (int)r.U(); var data = r.S();
                 Count(data.Length); Written += data.Length;
+                if (Slow) Thread.Sleep(10);
                 if (node.Data.Length < at + data.Length) Array.Resize(ref node.Data, at + data.Length);
                 data.CopyTo(node.Data, at);
                 Status(id, 0);

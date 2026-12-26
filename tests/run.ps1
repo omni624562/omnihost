@@ -28,17 +28,21 @@ $log = dotnet build (Join-Path $PSScriptRoot 'OmniHost.Tests.csproj') -c Debug -
 if ($LASTEXITCODE -ne 0) { $log | Select-String ' error ' | ForEach-Object { "$_" } | Sort-Object -Unique | Select-Object -First 20 | Out-Host; Write-Host '建置失敗' -ForegroundColor Red; exit 1 }
 $exe = Join-Path $build 'bin\OmniHost.Tests\debug\OmniHost.Tests.exe'
 
-# 每一組、每種語言各用一個程式與一個全新的設定資料夾，同時執行
+# 每一組、每種語言各用一個程式與一個全新的設定資料夾，同時執行；一次最多 16 個，太擠時靠計時判斷的檢查會誤判
+$started = @()
 $jobs = foreach ($group in $Only) {
     foreach ($l in $Lang) {
         $dir = Join-Path $run "$group-$l"
         New-Item -ItemType Directory -Force (Join-Path $dir 'out') | Out-Null
+        while (@($started | Where-Object { -not $_.HasExited }).Count -ge 16) { Start-Sleep -Milliseconds 200 }
         $env:OMNIHOST_DATA = Join-Path $dir 'data'
-        [pscustomobject]@{
+        $job = [pscustomobject]@{
             Name = "$group（$l）"; Dir = $dir
             Process = Start-Process $exe -ArgumentList $group, "`"$dir\out`"", "`"$repo`"", $l, "`"$Published`"" -PassThru -NoNewWindow `
                 -RedirectStandardOutput (Join-Path $dir 'stdout.txt') -RedirectStandardError (Join-Path $dir 'stderr.txt')
         }
+        $started += $job.Process
+        $job
     }
 }
 Remove-Item Env:OMNIHOST_DATA

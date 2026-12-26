@@ -6,7 +6,7 @@ namespace OmniHost;
 public partial class MainWindow
 {
     TrayIcon? _notice; // 只為了跳通知而暫時出現的通知區圖示（沒開「縮到通知區」時）
-    Action<string, string, Action>? _showNotice; // 測試用：代替真的 Windows 通知
+    Action<string, string, Action>? _showNotice = null; // 測試用：代替真的 Windows 通知
 
     /// <summary>使用者正看著這個分頁：在前景的視窗裡，而且是目前的分頁。</summary>
     bool IsWatched(Tab tab) => !_locked && (tab.Window is { } win ? win.IsActive : _active == tab && IsActive);

@@ -83,10 +83,12 @@ static class SftpTests
         string iso = Path.Combine(folder, "b.iso");
         MiniSftp.Files.Remove("/home/b.iso");
         MiniSftp.DropAfter = -1;
+        MiniSftp.Slow = true;
         var upload = Transfer("UploadAsync", new List<string> { iso });
         await T.Until(() => MiniSftp.Files.TryGetValue("/home/b.iso", out var n) && n.Data.Length > 5 * MB, 20);
         T.Inv(view, "CancelTransfer_Click", null, null);
         await upload;
+        MiniSftp.Slow = false;
         await Idle();
         T.Ok(Resume().Visibility == Visibility.Visible, "取消後也可以接續");
         MiniSftp.Files["/home/b.iso"].Data = new byte[6 * MB];
