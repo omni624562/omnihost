@@ -43,6 +43,22 @@
   #detail .bad { color: #f85149; }
   #broadcast { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: none; max-width: 70%; padding: 5px 14px; border-radius: 14px; background: #8a5a00; color: #fff; font: 13px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 6; pointer-events: none; }
   #toast { position: absolute; top: 12px; right: 16px; display: none; max-width: 60%; padding: 8px 12px; border-radius: 6px; background: #2b2b2b; border: 1px solid #3d3d3d; color: #e8e8e8; font: 13px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; white-space: pre-line; z-index: 11; }
+  /* 終端機跟隨程式的配色（app），而且是淺色時（light） */
+  html.app .xterm .xterm-viewport { scrollbar-color: #7a7a7a transparent; }
+  html.light { color-scheme: light; }
+  html.light #drop { background: #ffffffe0; color: #2c2e33; border-color: #8d9199; }
+  html.light #status { background: #0000000a; border-top-color: #0000001a; color: #55595f; }
+  html.light #status > span.open { background: #0000001a; }
+  html.light #detail, html.light #toast, html.light #search { background: #ffffff; border-color: #c6c8cd; color: #2c2e33; }
+  html.light #search input { background: #ffffff; border-color: #8d9199; color: #2c2e33; }
+  html.light #search button { color: #55595f; }
+  html.light #search button:hover { background: #0000000f; }
+  html.light #detail .head { border-top-color: #0000001f; }
+  html.light #detail .head, html.light #detail .note, html.light #detail .row .sub, html.light #count { color: #666a71; }
+  html.light #detail .row .name { color: #55595f; }
+  html.light .ok { color: #1a7032 !important; }
+  html.light .warn { color: #855800 !important; }
+  html.light .bad { color: #c21f2b !important; }
 </style>
 </head>
 <body>
@@ -297,17 +313,26 @@
   term.onRender(() => { if (!marksPending) { marksPending = true; requestAnimationFrame(updateMarks); } });
   term.buffer.onBufferChange(clearMarks);
 
-  function applyAppearance(size, theme, font, highlight, scrollback) {
+  // 終端機以外的部分（底色、狀態列、搜尋框）跟著配色；淺色時程式輸出的字太淡的，自動加深到看得清楚
+  function paintPage(t) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(t.background.slice(i, i + 2), 16)), light = r + g + b >= 384;
+    document.documentElement.classList.toggle('light', light);
+    document.documentElement.classList.toggle('app', !Object.values(themes).includes(t));
+    document.documentElement.style.background = document.body.style.background = t.background;
+    term.options.minimumContrastRatio = light ? 4.5 : 1;
+  }
+  if (window.COLORS) { term.options.theme = window.COLORS; paintPage(window.COLORS); }
+
+  function applyAppearance(size, theme, font, highlight, scrollback, colors) {
     marksOn = highlight;
     if (scrollback !== term.options.scrollback) term.options.scrollback = scrollback;
     if (size >= 8 && size <= 32) term.options.fontSize = size;
     // 選的字型放最前面，沒有的字（中文等）或沒安裝時往後找
     font = (font || '').replace(/["'\\]/g, '');
     term.options.fontFamily = (font ? "'" + font + "', " : '') + DefaultFont;
-    const t = themes[theme] || themes.campbell;
+    const t = colors || themes[theme] || themes.campbell;
     term.options.theme = t;
-    document.body.style.background = t.background;
-    document.documentElement.style.background = t.background;
+    paintPage(t);
     fit.fit();
     updateMarks();
   }
@@ -412,7 +437,7 @@
       const b = document.getElementById('broadcast');
       b.textContent = m.text; b.style.display = m.text ? 'block' : 'none';
     }
-    else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme, m.font, m.highlight, m.scrollback);
+    else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme, m.font, m.highlight, m.scrollback, m.colors);
     else if (m.type === 'status') showStatus(m.items);
     else if (m.type === 'statusDetail') { detailMore[m.kind] = { rows: m.rows, note: m.note }; if (m.kind === detailKind) drawDetail(); }
   });

@@ -122,6 +122,7 @@ static class T
                 case "tools": Start(MiniSsh.Start(Log)); RunUi(ToolTests.Run); break;
                 case "sftp": Start(MiniSsh.Start(Log)); RunUi(SftpTests.Run); break;
                 case "accounts": Start(MiniSsh.Start(Log)); RunUi(AccountTests.Run); break;
+                case "palette": Start(MiniSsh.Start(Log), hostStatus: true); RunUi(PaletteTests.Run); break;
                 case "vnc": Start(null); RunUi(VncTests.Run); break;
                 case "published": Published.Run(a.ElementAtOrDefault(4) ?? ""); break;
                 default: Console.Error.WriteLine("沒有這個組別：" + group); return 2;

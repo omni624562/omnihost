@@ -2,15 +2,18 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace OmniHost;
 
 /// <summary>程式外觀（淺色／深色）與標題列顏色，存在設定資料夾的 appearance.json。改了立刻套用。</summary>
 static class Appearance
 {
-    /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"。Title："dark"（固定深色）、"light"（固定淺色）、"tab"（跟著分頁）、"custom"（自選，用 Custom）。</summary>
-    public sealed record Settings(string Theme = "", string Title = "dark", string Custom = "#1F3A5F");
+    /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"。Title："dark"（固定深色）、"light"（固定淺色）、"tab"（跟著分頁）、"custom"（自選，用 Custom）。
+    /// Palette：配色風格，""＝Windows 原本的顏色。</summary>
+    public sealed record Settings(string Theme = "", string Title = "dark", string Custom = "#1F3A5F", string Palette = "");
 
     static readonly string FilePath = AppPaths.File("appearance.json");
     public static Settings Current { get; private set; } = Load();
@@ -42,10 +45,80 @@ static class Appearance
         Changed?.Invoke();
     }
 
-    public static void ApplyTheme()
+    /// <summary>程式啟動時呼叫一次。</summary>
+    public static void Start()
+    {
+        ApplyTheme();
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((w, _) => PaintWindow((Window)w)));
+        // Windows 換了深淺或輔色：系統樣式會整份換掉，等它換完再套一次
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            ApplyTheme();
+            Changed?.Invoke();
+        });
+    }
+
+    static ResourceDictionary? _overrides;
+
+    static ResourceDictionary? Fluent => Application.Current.Resources.MergedDictionaries.FirstOrDefault(d => d.Source?.OriginalString.Contains("Themes/Fluent") == true);
+    /// <summary>目前實際是深色（跟隨 Windows 時看 Windows 的設定）。</summary>
+    public static bool IsDark => Fluent?.Source.OriginalString.Contains("Dark") == true;
+    /// <summary>選用的配色風格；Windows 的高對比模式優先，那時不套用。</summary>
+    static Palettes.Palette? Palette => SystemParameters.HighContrast ? null : Palettes.All.FirstOrDefault(p => p.Key == Current.Palette);
+
+    /// <summary>Windows 原本的顏色（選配色的縮圖用）。</summary>
+    public static object Windows(string key) => Fluent?[key] ?? Application.Current.FindResource(key);
+
+    /// <summary>用選用的配色蓋過系統樣式（null = 用 Windows 原本的顏色）。</summary>
+    public static ResourceDictionary? Overrides(ResourceDictionary fluent, bool dark) =>
+        Palette is { } p ? Palettes.Overrides(fluent, p.For(dark), dark) : null;
+
+    /// <summary>「跟隨程式」的終端機底色（和首頁同一個底色）與整組配色。</summary>
+    public static Color TerminalBack => ((SolidColorBrush)Application.Current.FindResource("SolidBackgroundFillColorBaseBrush")).Color;
+    public static Dictionary<string, string> TerminalColors
+    {
+        get
+        {
+            Color text = IsDark ? Color.FromRgb(0xE6, 0xE6, 0xE6) : Color.FromRgb(0x2C, 0x2E, 0x33);
+            return Palettes.Terminal(TerminalBack, Palette?.For(IsDark).Text ?? text, Palette?.For(IsDark).Accent ?? text, IsDark);
+        }
+    }
+
+    /// <summary>視窗的底色、系統畫的標題列與外框（對話框會用到）跟著配色，不用 Windows 的輔色。</summary>
+    static void PaintWindow(Window w)
+    {
+        var p = Palette?.For(IsDark);
+        if (p != null) w.SetResourceReference(Control.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+        else if (w.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue) w.ClearValue(Control.BackgroundProperty);
+        nint handle = new WindowInteropHelper(w).Handle;
+        if (handle == 0) return;
+        // Windows 11 才有，舊版會傳回錯誤，不影響使用
+        void Set(int attribute, Color? c)
+        {
+            int value = c is { } x ? x.R | x.G << 8 | x.B << 16 : -1; // -1 = 用系統的顏色
+            DwmSetWindowAttribute(handle, attribute, ref value, sizeof(int));
+        }
+        Set(34, p?.BorderStrong);
+        Set(35, p?.Surface);
+        Set(36, p?.Text);
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+
+    static void ApplyTheme()
     {
         var mode = Current.Theme switch { "light" => ThemeMode.Light, "dark" => ThemeMode.Dark, _ => ThemeMode.System };
         if (Application.Current.ThemeMode != mode) Application.Current.ThemeMode = mode;
+        var merged = Application.Current.Resources.MergedDictionaries;
+        var overrides = Fluent is { } fluent ? Overrides(fluent, IsDark) : null;
+        if (overrides != null) merged.Add(overrides); // 放在最後面才蓋得過；先加新的再拿掉舊的，中間不會閃回原本的顏色
+        if (_overrides != null) merged.Remove(_overrides);
+        _overrides = overrides;
+        // 檔案的選取列：強調色的淡色底（淺色、深色都看得清楚）
+        var accent = Application.Current.TryFindResource("SystemAccentColor") is Color c ? c : Color.FromRgb(0x00, 0x78, 0xD4);
+        Application.Current.Resources["SelectedRowBrush"] = new SolidColorBrush(accent) { Opacity = 0.28 };
+        foreach (Window w in Application.Current.Windows) PaintWindow(w);
     }
 
     static Color? Parse(string? text)
@@ -58,7 +131,7 @@ static class Appearance
     static readonly Color Dark = Color.FromRgb(0x32, 0x32, 0x32), DarkRemote = Color.FromRgb(0x20, 0x20, 0x20), Light = Color.FromRgb(0xDA, 0xDA, 0xDA);
 
     /// <summary>設定標題列的底色，傳回上面的文字要用的顏色（null = 跟著程式外觀）。</summary>
-    /// <param name="remote">目前是遠端畫面（VNC、RDP、終端機），不是首頁或檔案。</param>
+    /// <param name="remote">目前是深色的遠端畫面（VNC、RDP、終端機），不是首頁、檔案或跟隨程式配色的終端機。</param>
     public static ResourceDictionary? Paint(Panel bar, bool remote)
     {
         if (Current.Title == "tab" && !remote)
@@ -66,7 +139,8 @@ static class Appearance
             bar.SetResourceReference(Panel.BackgroundProperty, "SolidBackgroundFillColorBaseAltBrush");
             return null;
         }
-        var back = Current.Title switch { "custom" => Parse(Current.Custom) ?? Dark, "tab" => DarkRemote, "light" => Light, _ => Dark };
+        var back = Current.Title switch { "custom" => Parse(Current.Custom) ?? Dark, "tab" => Palette?.Dark.Surface ?? DarkRemote,
+                                               "light" => Palette?.Light.Surface ?? Light, _ => Palette?.Dark.Surface ?? Dark };
         bar.Background = new SolidColorBrush(back);
         return InkOn(back);
     }
@@ -77,6 +151,14 @@ static class Appearance
         static double Linear(byte v) => v / 255.0 is var c && c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
         double light = 0.2126 * Linear(back.R) + 0.7152 * Linear(back.G) + 0.0722 * Linear(back.B);
         return 1.05 / (light + 0.05) >= (light + 0.05) / 0.05 ? WhiteInk : BlackInk;
+    }
+
+    /// <summary>目前分頁上緣的強調色線：標題列和內容顏色接近的配色也看得出是哪一個（有顏色標籤的分頁已經有色條，不畫）。</summary>
+    public static void Mark(Border header, bool on)
+    {
+        header.BorderThickness = new Thickness(0, Palette != null ? 2 : 0, 0, 0);
+        if (on) header.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
+        else header.BorderBrush = Brushes.Transparent;
     }
 
     /// <summary>讓元件（連同裡面的內容）改用這組文字顏色；null = 還原成跟著程式外觀。</summary>

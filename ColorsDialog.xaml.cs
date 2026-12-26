@@ -14,9 +14,42 @@ public partial class ColorsDialog : Window
     public ColorsDialog()
     {
         InitializeComponent();
+        AddPalette("", L.T("Windows 原色"));
+        foreach (var p in Palettes.All) AddPalette(p.Key, p.Name);
         foreach (var (hex, name) in Presets) AddSwatch(hex, name);
         AddSwatch("", ""); // 從「其他顏色…」選的，有選過才出現
         Refresh();
+    }
+
+    void AddPalette(string key, string name)
+    {
+        var card = new RadioButton { Style = (Style)FindResource("PaletteCard"), GroupName = "Palette", Tag = key };
+        AutomationProperties.SetName(card, name);
+        card.Click += (_, _) => Change(Appearance.Current with { Palette = key });
+        PaletteCards.Children.Add(card);
+    }
+
+    /// <summary>卡片的小縮圖：依目前的深淺畫出標題列、底色與強調色。</summary>
+    static StackPanel Thumbnail(string key, string name)
+    {
+        bool dark = Appearance.IsDark;
+        var p = Palettes.All.FirstOrDefault(x => x.Key == key)?.For(dark);
+        Brush Of(Color? c, string windows) => c is { } x ? new SolidColorBrush(x) : (Brush)Appearance.Windows(windows);
+        var accent = Of(p?.Accent, "AccentFillColorDefaultBrush");
+        var picture = new Border
+        {
+            Height = 34, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), ClipToBounds = true,
+            BorderBrush = Of(p?.BorderStrong, "ControlStrokeColorSecondaryBrush"), Background = Of(p?.Back, "SolidBackgroundFillColorBaseBrush"),
+            Child = new DockPanel { Children = {
+                Docked(new Border { Height = 10, Background = Of(p?.Surface, "SolidBackgroundFillColorBaseAltBrush") }),
+                new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Children = {
+                    new Border { Width = 22, Height = 8, CornerRadius = new CornerRadius(3), Background = accent },
+                    new Border { Width = 34, Height = 3, Margin = new Thickness(6, 0, 0, 0), Background = Of(p?.Muted, "TextFillColorSecondaryBrush") } } } } },
+        };
+        static Border Docked(Border b) { DockPanel.SetDock(b, Dock.Top); return b; }
+        var text = new TextBlock { Text = name, FontSize = 12, Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+        return new StackPanel { Children = { picture, text } };
     }
 
     void AddSwatch(string hex, string name)
@@ -32,6 +65,11 @@ public partial class ColorsDialog : Window
     {
         var now = Appearance.Current;
         foreach (RadioButton r in Themes.Children) r.IsChecked = (string)r.Tag == now.Theme;
+        foreach (RadioButton r in PaletteCards.Children)
+        {
+            r.IsChecked = (string)r.Tag == now.Palette;
+            r.Content = Thumbnail((string)r.Tag, AutomationProperties.GetName(r));
+        }
         foreach (RadioButton r in Titles.Children) r.IsChecked = (string)r.Tag == now.Title;
         Picker.Visibility = now.Title == "custom" ? Visibility.Visible : Visibility.Hidden;
         var own = (RadioButton)Swatches.Children[^1];

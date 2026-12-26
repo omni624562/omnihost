@@ -61,7 +61,7 @@ public partial class MainWindow : Window
         _servers = ServerStore.Load();
         AccountStore.Servers = () => _servers;
         AccountStore.Changed += RefreshServers;
-        Appearance.Changed += PaintTitle;
+        Appearance.Changed += OnAppearanceChanged;
         _tunnels = TunnelStore.Load();
         _tunnelManager = new TunnelManager
         {

@@ -41,7 +41,6 @@ public interface ISessionView
 static class OverlayLook
 {
     static readonly System.Windows.Media.Brush Warn = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEF, 0x9F, 0x27));
-    static readonly System.Windows.Media.Brush Gray = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD0, 0xD0, 0xD0));
     /// <summary>常見的網路錯誤改用中文說明（系統給的是英文）；其他錯誤照原文。</summary>
     public static string Friendly(Exception ex) => ex switch
     {
@@ -65,6 +64,7 @@ static class OverlayLook
     {
         bool broken = title == L.T("連線中斷");
         icon.Text = broken ? "\uE7BA" : title == L.T("連線已結束") ? "\uE7E8" : "\uE895"; // 警告、電源、同步（連線中）
-        icon.Foreground = broken ? Warn : Gray;
+        if (broken) icon.Foreground = Warn;
+        else icon.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "OverlayGlyph");
     }
 }

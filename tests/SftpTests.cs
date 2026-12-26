@@ -8,7 +8,7 @@ static class SftpTests
 {
     const int MB = 1024 * 1024;
 
-    static async Task<SftpView> Open(MainWindow w, ServerProfile server)
+    internal static async Task<SftpView> Open(MainWindow w, ServerProfile server)
     {
         var before = T.Tabs(w).Select(t => T.Fld(t, "View")).ToList();
         _ = T.Inv(w, "ConnectToAsync", server, true, null, "x", 0, -1, true, null, null, 0);

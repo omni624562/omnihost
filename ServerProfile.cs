@@ -111,7 +111,7 @@ public sealed partial class ServerProfile : CardItem
     /// <summary>SSH 終端機字型大小（0 = 預設 14）；在終端機按 Ctrl＋滾輪等調整時記下來。</summary>
     public int TerminalFontSize { get; set; }
 
-    /// <summary>SSH 終端機配色（空白 = Campbell）。</summary>
+    /// <summary>SSH 終端機配色（空白 = Campbell，FollowApp = 跟隨程式的配色）。</summary>
     public string TerminalTheme { get; set; } = "";
 
     /// <summary>SSH 終端機字型（空白 = Cascadia Mono）；這台電腦沒有這個字型時用預設的。</summary>
@@ -153,10 +153,13 @@ public sealed partial class ServerProfile : CardItem
             ? new System.Windows.Media.SolidColorBrush(ColorTags[i].Color) : null;
     [JsonIgnore] public bool HasColor => ColorBrush != null;
 
-    /// <summary>終端機配色的名稱、鍵與底色（底色給分頁標題等跟終端機同色的地方用）。</summary>
+    public const string FollowApp = "app";
+
+    /// <summary>終端機配色的名稱、鍵與底色（底色給分頁標題等跟終端機同色的地方用；跟隨程式的看 Appearance）。</summary>
     public static readonly (string Key, string Name, System.Windows.Media.Color Back)[] TerminalThemes =
     [
         ("", L.T("Campbell（預設）"), System.Windows.Media.Color.FromRgb(0x0C, 0x0C, 0x0C)),
+        (FollowApp, L.T("跟隨程式"), default),
         ("one-half-dark", "One Half Dark", System.Windows.Media.Color.FromRgb(0x28, 0x2C, 0x34)),
         ("solarized-dark", "Solarized Dark", System.Windows.Media.Color.FromRgb(0x00, 0x2B, 0x36)),
         ("tango-dark", "Tango Dark", System.Windows.Media.Color.FromRgb(0x00, 0x00, 0x00)),

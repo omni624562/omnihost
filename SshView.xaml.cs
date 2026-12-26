@@ -54,6 +54,7 @@ public partial class SshView : UserControl, ISessionView
         Profile = profile;
         Tunnel = tunnel;
         ShortDetail = tunnel == null ? L.T("連線中…") : L.F($"經由 {tunnel.DisplayName} 連線中…");
+        PaintFrame();
     }
 
     public async Task RunAsync(string? password, TunnelManager tunnels)
@@ -210,6 +211,7 @@ public partial class SshView : UserControl, ISessionView
         await core.AddScriptToExecuteOnDocumentCreatedAsync("window.L10N = " + L.Json); // 終端機網頁的文字也跟著介面語言
         _statusReserved = HostStatusEnabled;
         if (_statusReserved) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.HOST_STATUS = true"); // 頁面先留狀態列的位置
+        if (FollowsApp) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.COLORS = " + JsonSerializer.Serialize(Appearance.TerminalColors)); // 一開始就是這個顏色，不會先閃一下黑底
         core.Navigate("https://omnihost.terminal/terminal.html");
         return await _ready.Task;
     }
@@ -589,16 +591,38 @@ public partial class SshView : UserControl, ISessionView
     public event Action? ProfileChanged;
 
     /// <summary>終端機底色（分頁標題等跟終端機同色的地方用）。</summary>
-    public System.Windows.Media.Color TerminalColor =>
+    public System.Windows.Media.Color TerminalColor => FollowsApp ? Appearance.TerminalBack :
         ServerProfile.TerminalThemes.FirstOrDefault(t => t.Key == Profile.TerminalTheme, ServerProfile.TerminalThemes[0]).Back;
+
+    /// <summary>終端機配色選「跟隨程式」。</summary>
+    public bool FollowsApp => Profile.TerminalTheme == ServerProfile.FollowApp;
+
+    /// <summary>終端機以外的部分（連線中與結束畫面、網頁載入前的底色、AI 面板）跟終端機同色。</summary>
+    void PaintFrame()
+    {
+        var back = TerminalColor;
+        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(back.R, back.G, back.B);
+        _ai?.SetTerminalColor(back);
+        Root.Background = Overlay.Background = new System.Windows.Media.SolidColorBrush(FollowsApp ? back : System.Windows.Media.Color.FromRgb(0x0C, 0x0C, 0x0C));
+        Overlay.Resources.Clear();
+        if (!FollowsApp) return;
+        foreach (var (key, from) in new[]
+        {
+            ("OverlayText", "TextFillColorPrimaryBrush"), ("OverlayBody", "TextFillColorSecondaryBrush"), ("OverlayGlyph", "TextFillColorSecondaryBrush"),
+            ("OverlayButtonBack", "ControlFillColorDefaultBrush"), ("OverlayButtonBorder", "ControlStrokeColorSecondaryBrush"),
+            ("OverlayButtonHover", "SubtleFillColorSecondaryBrush"), ("OverlayButtonPressed", "SubtleFillColorSecondaryBrush"),
+            ("OverlayPrimaryText", "TextOnAccentFillColorPrimaryBrush"), ("OverlayPrimaryBack", "AccentFillColorDefaultBrush"),
+            ("OverlayPrimaryHover", "AccentFillColorSecondaryBrush"), ("OverlayPrimaryPressed", "AccentFillColorTertiaryBrush"),
+        }) Overlay.Resources[key] = Application.Current.FindResource(from);
+    }
 
     /// <summary>把這台伺服器的字型、大小與配色套到終端機（連線時、編輯伺服器後）。</summary>
     public void ApplyAppearance()
     {
-        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize, theme = Profile.TerminalTheme, font = Profile.TerminalFont,
+        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize, theme = Profile.TerminalTheme, colors = FollowsApp ? Appearance.TerminalColors : null,
+            font = Profile.TerminalFont,
             highlight = Profile.TerminalHighlight, scrollback = Profile.TerminalScrollback }));
-        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(TerminalColor.R, TerminalColor.G, TerminalColor.B);
-        _ai?.SetTerminalColor(TerminalColor);
+        PaintFrame();
     }
 
     void Toast(string text, bool sticky = false) =>

@@ -51,13 +51,19 @@ public partial class AiPanel : UserControl
 
     // ── 配色 ─────────────
 
-    /// <summary>依終端機的底色調配面板：同一個色調，稍微亮一點看得出分界。</summary>
+    /// <summary>依終端機的底色調配面板：同一個色調，稍微亮一點（淺色時暗一點）看得出分界。</summary>
     public void SetTerminalColor(Color back)
     {
-        void Set(string key, double white)
+        bool dark = back.R + back.G + back.B < 384;
+        var source = new Uri($"pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.{(dark ? "Dark" : "Light")}.xaml");
+        var merged = Resources.MergedDictionaries;
+        if (merged[0].Source != source) merged[0] = new ResourceDictionary { Source = source };
+        while (merged.Count > 1) merged.RemoveAt(1);
+        if (Appearance.Overrides(merged[0], dark) is { } palette) merged.Add(palette);
+
+        void Set(string key, double amount)
         {
-            byte Mix(byte c) => (byte)Math.Round(c + (255 - c) * white);
-            var brush = new SolidColorBrush(Color.FromRgb(Mix(back.R), Mix(back.G), Mix(back.B)));
+            var brush = new SolidColorBrush(Palettes.Mix(dark ? Colors.White : Colors.Black, back, amount));
             brush.Freeze();
             Resources[key] = brush;
         }

@@ -5,10 +5,22 @@
              ThemeMode="System">
     <Application.Resources>
         <!-- 遠端畫面分頁（VNC、RDP、SSH）的連線中／結束畫面：深色底，跟深色標題列連成一塊 -->
+        <!-- 終端機跟隨程式的配色時，由 SshView 換掉 -->
+        <SolidColorBrush x:Key="OverlayText" Color="White"/>
+        <SolidColorBrush x:Key="OverlayBody" Color="#B4B4B4"/>
+        <SolidColorBrush x:Key="OverlayGlyph" Color="#D0D0D0"/>
+        <SolidColorBrush x:Key="OverlayButtonBack" Color="#2B2B2B"/>
+        <SolidColorBrush x:Key="OverlayButtonBorder" Color="#3D3D3D"/>
+        <SolidColorBrush x:Key="OverlayButtonHover" Color="#363636"/>
+        <SolidColorBrush x:Key="OverlayButtonPressed" Color="#242424"/>
+        <SolidColorBrush x:Key="OverlayPrimaryText" Color="#0B0B0B"/>
+        <SolidColorBrush x:Key="OverlayPrimaryBack" Color="#F2F2F2"/>
+        <SolidColorBrush x:Key="OverlayPrimaryHover" Color="White"/>
+        <SolidColorBrush x:Key="OverlayPrimaryPressed" Color="#D9D9D9"/>
         <Style x:Key="OverlayButton" TargetType="Button">
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="Background" Value="#2B2B2B"/>
-            <Setter Property="BorderBrush" Value="#3D3D3D"/>
+            <Setter Property="Foreground" Value="{DynamicResource OverlayText}"/>
+            <Setter Property="Background" Value="{DynamicResource OverlayButtonBack}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OverlayButtonBorder}"/>
             <Setter Property="Padding" Value="16,7"/>
             <Setter Property="MinWidth" Value="96"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -21,10 +33,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#363636"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource OverlayButtonHover}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#242424"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource OverlayButtonPressed}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -32,9 +44,9 @@
             </Setter>
         </Style>
         <Style x:Key="OverlayPrimaryButton" TargetType="Button" BasedOn="{StaticResource OverlayButton}">
-            <Setter Property="Foreground" Value="#0B0B0B"/>
-            <Setter Property="Background" Value="#F2F2F2"/>
-            <Setter Property="BorderBrush" Value="#F2F2F2"/>
+            <Setter Property="Foreground" Value="{DynamicResource OverlayPrimaryText}"/>
+            <Setter Property="Background" Value="{DynamicResource OverlayPrimaryBack}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OverlayPrimaryBack}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -44,10 +56,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="White"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource OverlayPrimaryHover}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#D9D9D9"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource OverlayPrimaryPressed}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -59,25 +71,25 @@
             <Setter Property="Width" Value="56"/>
             <Setter Property="Height" Value="56"/>
             <Setter Property="CornerRadius" Value="28"/>
-            <Setter Property="Background" Value="#242424"/>
+            <Setter Property="Background" Value="{DynamicResource OverlayButtonPressed}"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="OverlayIcon" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
             <Setter Property="FontSize" Value="24"/>
-            <Setter Property="Foreground" Value="#D0D0D0"/>
+            <Setter Property="Foreground" Value="{DynamicResource OverlayGlyph}"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="OverlayTitleText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="20"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Foreground" Value="{DynamicResource OverlayText}"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,18,0,0"/>
         </Style>
         <Style x:Key="OverlayBodyText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#B4B4B4"/>
+            <Setter Property="Foreground" Value="{DynamicResource OverlayBody}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="TextAlignment" Value="Center"/>
             <Setter Property="LineHeight" Value="22"/>

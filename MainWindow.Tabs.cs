@@ -299,11 +299,6 @@ public partial class MainWindow
         {
             bool on = t == tab;
             t.Content.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            // 作用中頁籤與下方內容同色：遠端畫面是黑底（SSH 終端機 #0C0C0C），首頁與檔案是視窗底色
-            if (!on) t.Header.Background = Brushes.Transparent;
-            else if (t.View is SshView ssh) t.Header.Background = new SolidColorBrush(ssh.TerminalColor);
-            else if (t.View is VncView or RdpView) t.Header.Background = Brushes.Black;
-            else t.Header.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
             t.Title.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
         }
         PaintTitle();
@@ -314,17 +309,34 @@ public partial class MainWindow
         tab.View?.FocusScreen();
     }
 
+    /// <summary>「顏色」的設定或 Windows 的深淺改了：跟隨程式的終端機一起換。</summary>
+    void OnAppearanceChanged()
+    {
+        foreach (var ssh in _tabs.Select(t => t.View).OfType<SshView>()) ssh.ApplyAppearance();
+        PaintTitle();
+        UpdateResizeEdge();
+    }
+
     /// <summary>
     /// 標題列依「顏色」的設定上色。文字顏色設在標題列的每一塊，不設在整條上：
     /// 作用中的頁籤和下方內容同色，首頁與檔案的頁籤要維持程式外觀的文字顏色。
     /// </summary>
     void PaintTitle()
     {
-        bool remote = _active.View is VncView or RdpView or SshView;
+        bool remote = _active.View is VncView or RdpView or SshView { FollowsApp: false };
         var ink = Appearance.Paint(TitleBar, remote);
         Appearance.Ink(TabButtons, ink);
         foreach (var part in TitleBar.Children.OfType<StackPanel>()) Appearance.Ink(part, ink);
-        foreach (var t in _tabs) Appearance.Ink(t.Header, t != _active ? ink : remote ? Appearance.WhiteInk : null);
+        foreach (var t in _tabs)
+        {
+            Appearance.Ink(t.Header, t != _active ? ink : remote ? Appearance.WhiteInk : null);
+            Appearance.Mark(t.Header, t == _active && t.View?.Profile.HasColor != true);
+            // 作用中頁籤與下方內容同色：遠端畫面是黑底（SSH 終端機是它的底色），首頁與檔案是視窗底色
+            if (t != _active) t.Header.Background = Brushes.Transparent;
+            else if (t.View is SshView ssh) t.Header.Background = new SolidColorBrush(ssh.TerminalColor);
+            else if (remote) t.Header.Background = Brushes.Black;
+            else t.Header.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+        }
     }
 
     /// <summary>

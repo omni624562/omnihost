@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:OmniHost"
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf">
-    <Grid Background="#0C0C0C">
+    <Grid x:Name="Root" Background="#0C0C0C">
         <!-- WebView2 也是 Win32 視窗，WPF 元素蓋不上去，結束畫面出現時要把它藏起來 -->
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>

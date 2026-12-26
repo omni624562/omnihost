@@ -22,6 +22,23 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- 配色風格的卡片：小縮圖是實際的顏色（標題列、底色、強調色） -->
+        <Style x:Key="PaletteCard" TargetType="RadioButton">
+            <Setter Property="Margin" Value="0,0,8,8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Width="104" CornerRadius="8" BorderThickness="2" Padding="6" Background="Transparent" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="PreviewTab" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
@@ -30,15 +47,17 @@
     <StackPanel Margin="20">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition/></Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
             <TextBlock Text="{local:T '程式外觀'}" VerticalAlignment="Center"/>
             <WrapPanel x:Name="Themes" Grid.Column="1" Margin="0,0,0,4">
                 <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '跟隨 Windows'}" Tag="" Margin="0,0,20,0" Click="Theme_Click"/>
                 <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '淺色'}" Tag="light" Margin="0,0,20,0" Click="Theme_Click"/>
                 <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '深色'}" Tag="dark" Click="Theme_Click"/>
             </WrapPanel>
-            <TextBlock Grid.Row="1" Text="{local:T '標題列'}" VerticalAlignment="Center"/>
-            <WrapPanel x:Name="Titles" Grid.Row="1" Grid.Column="1" Margin="0,0,0,4">
+            <TextBlock Grid.Row="1" Text="{local:T '配色@@風格'}" Margin="0,12,0,0"/>
+            <WrapPanel x:Name="PaletteCards" Grid.Row="1" Grid.Column="1" Margin="0,4,-8,4"/>
+            <TextBlock Grid.Row="2" Text="{local:T '標題列'}" VerticalAlignment="Center"/>
+            <WrapPanel x:Name="Titles" Grid.Row="2" Grid.Column="1" Margin="0,0,0,4">
                 <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '跟著分頁'}" Tag="tab" Margin="0,0,20,0" Click="Title_Click"
                              ToolTip="{local:T '遠端畫面用深色，首頁與檔案跟著程式外觀'}"/>
                 <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '固定淺色'}" Tag="light" Margin="0,0,20,0" Click="Title_Click"/>
@@ -46,7 +65,7 @@
                 <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '自選顏色'}" Tag="custom" Click="Title_Click"/>
             </WrapPanel>
             <!-- 沒選「自選顏色」時留著位置，視窗大小才不會變 -->
-            <StackPanel x:Name="Picker" Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+            <StackPanel x:Name="Picker" Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
                 <StackPanel x:Name="Swatches" Orientation="Horizontal"/>
                 <Button Content="{local:T '其他顏色…'}" Margin="6,0,0,0" Click="Other_Click"/>
             </StackPanel>
@@ -66,6 +85,7 @@
                     <Border Height="96" Padding="12" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
                         <StackPanel>
                             <TextBlock Text="{local:T '伺服器'}" Style="{StaticResource PreviewTab}" Margin="0,0,0,8"/>
+                            <Button Content="{local:T '連線'}" FontSize="12" Padding="10,3" DockPanel.Dock="Right" HorizontalAlignment="Right" Margin="0,-28,0,6" Focusable="False" IsHitTestVisible="False" Style="{DynamicResource AccentButtonStyle}"/>
                             <Border CornerRadius="4" Padding="12,10" HorizontalAlignment="Left" BorderThickness="1"
                                     Background="{DynamicResource ControlFillColorDefaultBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
                                 <TextBlock Text="web-1" Style="{StaticResource PreviewTab}"/>
@@ -90,6 +110,8 @@
                 </DockPanel>
             </Border>
         </UniformGrid>
+        <TextBlock Text="{local:T '終端機要一起換色：編輯伺服器 →「終端機」→ 配色選「跟隨程式」。'}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
         <DockPanel Margin="0,18,0,0" LastChildFill="False">
             <Button Content="{local:T '還原預設'}" Click="Reset_Click"/>
             <Button Content="{local:T '關閉'}" DockPanel.Dock="Right" MinWidth="72" IsCancel="True" IsDefault="True"/>

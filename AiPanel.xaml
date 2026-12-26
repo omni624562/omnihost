@@ -6,7 +6,7 @@
              PreviewKeyDown="Panel_PreviewKeyDown">
     <UserControl.Resources>
         <ResourceDictionary>
-            <!-- 終端機的配色都是深色，面板跟著用深色的控制項，不看 Windows 的主題；底色由 SetTerminalColor 依終端機底色算出 -->
+            <!-- 終端機的配色都是深色，面板跟著用深色的控制項，不看 Windows 的主題（終端機跟隨程式而且是淺色時換成淺色）；底色由 SetTerminalColor 依終端機底色算出 -->
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml"/>
             </ResourceDictionary.MergedDictionaries>

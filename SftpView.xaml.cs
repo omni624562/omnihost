@@ -94,9 +94,6 @@ public partial class SftpView : UserControl, ISessionView
         Profile = profile;
         Tunnel = tunnel;
         ServerKey = $"{profile.User}@{profile.KeyHost}:{profile.Port}";
-        // 選取列：系統強調色的淡色底（淺色、深色主題都看得清楚）
-        var accent = TryFindResource("SystemAccentColor") is Color c ? c : Color.FromRgb(0x00, 0x78, 0xD4);
-        Resources["SelectedRowBrush"] = new SolidColorBrush(accent) { Opacity = 0.28 };
         UpdateTransferButtons();
         ShortDetail = tunnel == null ? L.T("連線中…") : L.F($"經由 {tunnel.DisplayName} 連線中…");
         ShowOverlay(ShortDetail, profile.Address, buttons: false);

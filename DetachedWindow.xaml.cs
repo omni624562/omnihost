@@ -23,19 +23,18 @@ public partial class DetachedWindow : Window
     {
         Resources.MergedDictionaries.Add(mainWindowStyles);
         InitializeComponent();
-        Appearance.Changed += PaintTitle;
-        Closed += (_, _) => Appearance.Changed -= PaintTitle;
+        Appearance.Changed += UpdateEdge;
+        Closed += (_, _) => Appearance.Changed -= UpdateEdge;
     }
 
     /// <summary>標題列依「顏色」的設定上色（與主視窗相同）。</summary>
-    void PaintTitle() => Appearance.Ink(TitleBar, Appearance.Paint(TitleBar, _view is not SftpView));
+    void PaintTitle() => Appearance.Ink(TitleBar, Appearance.Paint(TitleBar, _view is not (SftpView or SshView { FollowsApp: true })));
 
     public void SetContent(FrameworkElement content, ISessionView view, string glyph, Brush glyphBrush)
     {
         _view = view;
         KindIcon.Text = glyph;
         KindIcon.Foreground = glyphBrush;
-        PaintTitle();
         Host.Children.Add(content);
         UpdateEdge();
     }
@@ -121,6 +120,7 @@ public partial class DetachedWindow : Window
     /// <summary>RDP、SSH 的畫面是 Win32 子視窗，會擋住調整大小的邊框，一般大小時左、右、下留出邊框寬度（與主視窗相同）。</summary>
     void UpdateEdge()
     {
+        PaintTitle();
         bool edge = WindowState != WindowState.Maximized && _view is RdpView or SshView;
         foreach (FrameworkElement c in Host.Children) c.Margin = edge ? new Thickness(6, 0, 6, 6) : new Thickness(0);
         Host.Background = _view is SshView ssh ? new SolidColorBrush(ssh.TerminalColor) : _view is SftpView ? null : Brushes.Black;
