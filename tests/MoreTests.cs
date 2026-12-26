@@ -101,6 +101,23 @@ static class MoreTests
         var pair = (Button)T.Fld(w, "PairButton")!;
         T.Ok(pair.IsVisible && (string)pair.ToolTip == T.Tr("開啟這台的檔案（SFTP）"), "SSH 終端機分頁的標題列有「開啟這台的檔案」");
 
+        T.Section("同一台再開一個分頁");
+        var profile = ((SshView)view).Profile;
+        T.Ok(((Button)T.Fld(w, "NewTabMenuButton")!).IsVisible, "SSH 分頁的「＋」旁邊有箭頭");
+        T.Ok(profile.HasTerminal, "磚的選單有「再開一個分頁」");
+        int Terminals() => T.Tabs(w).Count(t => T.Fld(t, "View") is SshView { State: SessionState.Connected } v && v.Profile == profile);
+        object first = Tab();
+        T.Inv(w, "ServerOpenAnother_Click", new FrameworkElement { DataContext = profile }, new RoutedEventArgs());
+        T.Ok(await T.Until(() => Terminals() == 2), "從磚的選單再開一個，沿用密碼，不再詢問");
+        T.Shot(w, "ssh-two-tabs");
+        T.Inv(w, "OpenAnother", first);
+        T.Ok(await T.Until(() => Terminals() == 3), "可以一直開");
+        foreach (object t in T.Tabs(w).Where(t => t != first && T.Fld(t, "View") is SshView).ToList()) T.Inv(w, "CloseTab", t);
+        T.Inv(w, "SelectTab", home);
+        T.Ok(!((Button)T.Fld(w, "NewTabMenuButton")!).IsVisible, "在首頁沒有箭頭");
+        T.Inv(w, "SelectTab", first);
+        await Task.Delay(300);
+
         T.Section("終端機字型");
         var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(view, "Web")!;
         async Task<string> FontOf(string font)

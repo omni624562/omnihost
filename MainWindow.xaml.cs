@@ -720,7 +720,7 @@ public partial class MainWindow : Window
             if (view.Profile.IsSsh)
                 Item(view is SftpView ? "\uE756" : "\uE8B7", view is SftpView ? L.T("開啟這台的終端機") : L.T("開啟這台的檔案（SFTP）"), () => OpenCounterpart(tab));
             if (view.Profile.IsSsh)
-                Item("\uE710", L.T("再開一個分頁"), () => _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1));
+                Item("\uE710", L.T("再開一個分頁"), () => OpenAnother(tab));
             Item("\uE8A7", L.T("移到獨立視窗"), () => DetachTab(tab));
             if (view is VncView) Item("", L.T("唯讀（只看畫面，不操作）"), () => ToggleViewOnly(view.Profile), check: view.Profile.ViewOnly);
             if (view.Profile.Temporary) Item("\uE74E", L.T("儲存到伺服器清單…"), () => SaveTemporary(view.Profile));
@@ -731,6 +731,40 @@ public partial class MainWindow : Window
             Item("", L.T("關閉其他分頁"), () => { if (ConfirmClose(others)) CloseTabs(others, tab); }, others.Count > 0);
             Item("", L.T("關閉右邊的分頁"), () => { if (ConfirmClose(right)) CloseTabs(right, tab); }, right.Count > 0);
         };
+    }
+
+    /// <summary>同一台 SSH 再開一個分頁（終端機或檔案，和這個分頁相同），放在旁邊；連線中的話沿用密碼。</summary>
+    void OpenAnother(Tab tab)
+    {
+        if (tab.View is { Profile.IsSsh: true } view)
+            _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1);
+    }
+
+    /// <summary>這台開著的終端機分頁（優先用連線成功的，可以沿用密碼）。</summary>
+    Tab? OpenTerminal(ServerProfile p) => _tabs.Where(t => t.View is SshView { State: not SessionState.Ended } v && v.Profile == p)
+        .OrderByDescending(t => t.View!.State == SessionState.Connected).FirstOrDefault();
+
+    /// <summary>磚的選單「再開一個分頁」：這台已經有開著的終端機時才出現（點磚是切過去）。</summary>
+    void ServerOpenAnother_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is ServerProfile p && OpenTerminal(p) is { } tab) OpenAnother(tab);
+    }
+
+    /// <summary>「＋」旁邊的箭頭：同一台再開一個分頁，或連到別台。</summary>
+    void NewTabMenuButton_Click(object sender, RoutedEventArgs e)
+    {
+        var tab = _active;
+        if (tab.View is not { Profile.IsSsh: true } view) return;
+        var menu = new ContextMenu { PlacementTarget = NewTabMenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        UseOpaqueMenuWindow(menu);
+        string name = view.Profile.DisplayName;
+        var again = new MenuItem { Header = L.F($"再開一個：{name}").Replace("_", "__") };
+        again.Click += (_, _) => Dispatcher.BeginInvoke(() => OpenAnother(tab)); // 等選單關好再動分頁
+        var other = new MenuItem { Header = L.T("新連線") };
+        other.Click += (_, _) => Dispatcher.BeginInvoke(OpenQuickConnect);
+        menu.Items.Add(again);
+        menu.Items.Add(other);
+        menu.IsOpen = true;
     }
 
     /// <summary>目前連線成功的分頁才沿用密碼；沒連上的可能是密碼打錯，要重新詢問。</summary>
@@ -867,6 +901,7 @@ public partial class MainWindow : Window
         LogButton.Visibility = v is SshView { State: SessionState.Connected } or SshView { LogPath: not null } ? Visibility.Visible : Visibility.Collapsed;
         UpdateLogButton();
         FullscreenButton.Visibility = v is VncView or RdpView or SshView ? Visibility.Visible : Visibility.Collapsed;
+        NewTabMenuButton.Visibility = v is { Profile.IsSsh: true } ? Visibility.Visible : Visibility.Collapsed;
         SplitButton.Visibility = v is SshView { State: SessionState.Connected } || _active.Split != null ? Visibility.Visible : Visibility.Collapsed;
         string splitTip = _active.Split != null ? L.T("關閉右邊窗格") : L.T("分割窗格（右邊再開一個終端機）");
         SplitButton.ToolTip = splitTip;
@@ -1969,12 +2004,13 @@ public partial class MainWindow : Window
     {
         var views = _tabs.Select(t => t.View).Where(v => v?.Profile == s).Select(v => v!).ToList();
         var live = views.Where(v => v.State == SessionState.Connected).ToList();
+        s.HasTerminal = OpenTerminal(s) != null;
         if (live.Count > 0)
         {
             s.TileStatus = "Connected";
             if (s.IsSsh)
             {
-                // SSH 可開多個分頁，列出各有幾個；點磚會切到開著的終端機（要再開一個用分頁右鍵選單）
+                // SSH 可開多個分頁，列出各有幾個；點磚會切到開著的終端機（要再開一個用磚或分頁的選單）
                 static string Part(string name, int n) => n == 0 ? "" : n == 1 ? name : $"{name} ×{n}";
                 var parts = new[] { Part(L.T("終端機"), live.Count(v => v is not SftpView)), Part(L.T("檔案"), live.Count(v => v is SftpView)) }
                             .Where(x => x.Length > 0);

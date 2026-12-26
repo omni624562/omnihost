@@ -208,6 +208,8 @@ public sealed partial class ServerProfile : CardItem
     [JsonIgnore] public string TileStatus { get; set; } = "";
     /// <summary>有分頁時磚上顯示的狀態文字（取代「經由」那一行）。</summary>
     [JsonIgnore] public string TileText { get; set; } = "";
+    /// <summary>有開著的 SSH 終端機分頁：磚的選單才顯示「再開一個分頁」。</summary>
+    [JsonIgnore] public bool HasTerminal { get; set; }
     /// <summary>主機是否在線上（null = 還沒檢查或經由 tunnel 不檢查），由主視窗定期填入。</summary>
     [JsonIgnore] public bool? Online { get; set; }
     /// <summary>磚上的線上狀態小點：""（不顯示）、Online、Offline；有連線狀態文字時不顯示。</summary>
