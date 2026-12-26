@@ -37,14 +37,58 @@ public partial class AiPanel : UserControl
         Loaded += (_, _) => { AiSettings.Changed -= ShowProviders; AiSettings.Changed += ShowProviders; ShowProviders(); };
         Unloaded += (_, _) => AiSettings.Changed -= ShowProviders;
         ShowProviders();
-        ShowEmpty();
+        AddSuggestion("\uEDA2", L.T("磁碟空間夠不夠？什麼東西最占空間？"));
+        AddSuggestion("\uE7BA", L.T("有沒有服務啟動失敗？"));
+        AddSuggestion("\uE9D9", L.T("最近的系統記錄有沒有錯誤？"));
     }
 
     async Task ShowSystemAsync()
     {
         string system = await _system;
-        SystemText.Text = L.T("遠端系統：") + system;
+        SystemText.Text = system;
         SystemText.Visibility = system.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ── 配色 ─────────────
+
+    /// <summary>依終端機的底色調配面板：同一個色調，稍微亮一點看得出分界。</summary>
+    public void SetTerminalColor(Color back)
+    {
+        void Set(string key, double white)
+        {
+            byte Mix(byte c) => (byte)Math.Round(c + (255 - c) * white);
+            var brush = new SolidColorBrush(Color.FromRgb(Mix(back.R), Mix(back.G), Mix(back.B)));
+            brush.Freeze();
+            Resources[key] = brush;
+        }
+        Set("AiTerminalBrush", 0);
+        Set("AiPanelBrush", 0.05);
+        Set("AiCardBrush", 0.09);
+        Set("AiLineBrush", 0.15);
+        Set("AiHoverBrush", 0.17);
+        Set("AiStrongLineBrush", 0.3);
+    }
+
+    /// <summary>常用的問題：按了填進輸入框，可以先修改，不會直接送出。</summary>
+    void AddSuggestion(string glyph, string question)
+    {
+        var icon = new TextBlock { Text = glyph, FontFamily = Icons, FontSize = 14, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        icon.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+        DockPanel.SetDock(icon, Dock.Left);
+        var text = new TextBlock { Text = question, TextWrapping = TextWrapping.Wrap, FontSize = 14 };
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+        var b = FlatButton(new DockPanel { Children = { icon, text } }, () =>
+        {
+            InputBox.Text = question;
+            InputBox.CaretIndex = question.Length;
+            FocusInput();
+        });
+        b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        b.Padding = new Thickness(12, 9, 12, 9);
+        b.Margin = new Thickness(0, 0, 0, 8);
+        System.Windows.Automation.AutomationProperties.SetName(b, question);
+        b.SetResourceReference(BackgroundProperty, "AiCardBrush");
+        Suggestions.Children.Add(b);
     }
 
     // ── 寬度 ─────────────
@@ -80,7 +124,7 @@ public partial class AiPanel : UserControl
         bool? before = ProviderBox.SelectedItem is ComboBoxItem { Tag: bool b } ? b : null;
         _filling = true;
         ProviderBox.Items.Clear();
-        if (s.ClaudeOn) ProviderBox.Items.Add(new ComboBoxItem { Content = L.T("雲端：") + (AiClient.Models.FirstOrDefault(m => m.Id == s.ClaudeModel) ?? AiClient.Models[0]).Name, Tag = false });
+        if (s.ClaudeOn) ProviderBox.Items.Add(new ComboBoxItem { Content = (AiClient.Models.FirstOrDefault(m => m.Id == s.ClaudeModel) ?? AiClient.Models[0]).Name, Tag = false });
         if (s.LocalOn) ProviderBox.Items.Add(new ComboBoxItem { Content = L.T("地端：") + s.LocalModel, Tag = true });
         ProviderBox.SelectedItem = ProviderBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (bool)i.Tag == s.UseLocal) ?? ProviderBox.Items.OfType<ComboBoxItem>().FirstOrDefault();
         _filling = false;
@@ -102,9 +146,13 @@ public partial class AiPanel : UserControl
         var s = AiSettings.Current;
         string server = Uri.TryCreate(s.LocalUrl, UriKind.Absolute, out var u) ? u.Authority : s.LocalUrl;
         string used = s.UsedThisMonth.ToString("0.00"), limit = s.MonthlyLimit.ToString("0.##");
-        UsageText.Text = ProviderBox.Items.Count == 0 ? L.T("還沒有開啟任何 AI，請按上面的齒輪設定。")
-            : Local ? L.F($"只送到 {server}，不計費")
-            : L.F($"本月約 US${used}／上限 US${limit}");
+        bool none = ProviderBox.Items.Count == 0;
+        UsageText.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
+        UsageText.Text = Local ? L.F($"只送到 {server}，不計費") : $"US${used} / {limit}";
+        UsageText.ToolTip = Local ? UsageText.Text : L.F($"本月約 US${used}／上限 US${limit}");
+        SafetyText.Text = none ? L.T("還沒有開啟任何 AI，請按上面的齒輪設定。")
+            : QueryBox.IsChecked == true ? L.T("查詢會自動執行，其他指令要自己按 Enter；AI 可能會答錯，請先看過")
+            : L.T("指令要自己按 Enter 才會執行；AI 可能會答錯，請先看過");
     }
 
     /// <summary>附上終端機選取的文字，等使用者按送出。</summary>
@@ -193,6 +241,7 @@ public partial class AiPanel : UserControl
     {
         AiSettings.Current.AllowQueries = QueryBox.IsChecked == true;
         AiSettings.Current.Save();
+        ShowUsage();
     }
 
     /// <summary>執行 AI 要求的查詢，一個一個列在對話裡（按一下看輸出），回傳要交給 AI 的結果。</summary>
@@ -202,7 +251,7 @@ public partial class AiPanel : UserControl
         foreach (string line in lines.Take(AiQuery.MaxPerRound))
         {
             string shown = local ? line : AiClient.Mask(line), output;
-            var step = new StackPanel { Margin = new Thickness(0, 4, 0, 4) };
+            var step = new StackPanel { Margin = new Thickness(0, 1, 0, 1) };
             box.Children.Add(step);
             Scroll.ScrollToEnd();
             if (AiQuery.Parse(line) is not { } query)
@@ -222,15 +271,12 @@ public partial class AiPanel : UserControl
                 if (!local) output = AiClient.Mask(output);
                 step.Children.Clear();
                 var text = Selectable(output);
-                text.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft JhengHei UI");
+                text.FontFamily = Mono;
                 text.FontSize = 12;
-                text.Margin = new Thickness(8, 6, 0, 0);
-                text.Visibility = Visibility.Collapsed;
-                var header = SmallButton("✓ " + shown.Replace("_", "__"), () => text.Visibility = text.IsVisible ? Visibility.Collapsed : Visibility.Visible);
-                header.HorizontalAlignment = HorizontalAlignment.Left;
-                header.ToolTip = L.T("按一下顯示或收起輸出");
-                step.Children.Add(header);
-                step.Children.Add(text);
+                var outputCard = Card(text);
+                outputCard.Visibility = Visibility.Collapsed;
+                step.Children.Add(QueryHeader(shown, outputCard));
+                step.Children.Add(outputCard);
             }
             results.Append($"<query_result command=\"{shown.Replace('"', '\'')}\">\n{Data(output)}\n</query_result>\n\n");
         }
@@ -238,21 +284,39 @@ public partial class AiPanel : UserControl
         return results.ToString().TrimEnd();
     }
 
+    /// <summary>一個查詢一行：打勾、指令、箭頭，按一下顯示或收起輸出。</summary>
+    Button QueryHeader(string command, Border output)
+    {
+        var check = new TextBlock { Text = "\uE73E", FontFamily = Icons, FontSize = 11, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
+        check.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+        var arrow = new TextBlock { Text = "\uE70D", FontFamily = Icons, FontSize = 10, Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(check, Dock.Left);
+        DockPanel.SetDock(arrow, Dock.Right);
+        var text = new TextBlock { Text = command, FontFamily = Mono, TextTrimming = TextTrimming.CharacterEllipsis };
+        var b = FlatButton(new DockPanel { Children = { check, arrow, text } }, () =>
+        {
+            bool open = output.Visibility != Visibility.Visible;
+            output.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            arrow.Text = open ? "\uE70E" : "\uE70D";
+        });
+        b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        b.Margin = new Thickness(-8, 0, -8, 0); // 文字跟回答對齊，底色往外多一點
+        b.ToolTip = command + "\n" + L.T("按一下顯示或收起輸出");
+        System.Windows.Automation.AutomationProperties.SetName(b, command);
+        return b;
+    }
+
     /// <summary>查詢會讀到檔案內容時，先問使用者。</summary>
     async Task<bool> AllowReadAsync(StackPanel step, string command, CancellationToken ct)
     {
         var answer = new TaskCompletionSource<bool>();
         var text = Selectable(command);
-        text.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft JhengHei UI");
-        text.Margin = new Thickness(0, 4, 0, 8);
+        text.FontFamily = Mono;
+        text.Margin = new Thickness(-2, 2, -2, 8);
         var buttons = new WrapPanel();
         buttons.Children.Add(SmallButton(L.T("允許"), () => answer.TrySetResult(true)));
         buttons.Children.Add(SmallButton(L.T("不允許"), () => answer.TrySetResult(false)));
-        step.Children.Add(new Border
-        {
-            Child = new StackPanel { Children = { Note(L.T("AI 想讀取檔案內容：")), text, buttons } }, BorderBrush = Brush("ControlStrokeColorDefaultBrush"),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(8),
-        });
+        step.Children.Add(Card(new StackPanel { Children = { Note(L.T("AI 想讀取檔案內容：")), text, buttons } }));
         Scroll.ScrollToEnd();
         try
         {
@@ -275,6 +339,7 @@ public partial class AiPanel : UserControl
     }
 
     void InputBox_TextChanged(object sender, TextChangedEventArgs e) => ShowHint();
+    void InputCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => FocusInput(); // 輸入框周圍的空白也能點
     void Detach_Click(object sender, RoutedEventArgs e) => Attach("");
     void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
     void New_Click(object sender, RoutedEventArgs e) { NewChat(); FocusInput(); }
@@ -302,17 +367,17 @@ public partial class AiPanel : UserControl
         _asking = null;
         _history.Clear();
         Messages.Children.Clear();
-        ShowEmpty();
+        EmptyView.Visibility = Visibility.Visible;
         UpdateSendButton();
     }
 
-    void ShowEmpty() => Messages.Children.Add(new TextBlock
+    void UpdateSendButton()
     {
-        Text = L.T("用滑鼠在終端機選取文字，就會附到這裡，按送出請 AI 解釋；也可以直接描述想做的事，讓它寫出指令。\n\n勾選「讓 AI 自己查詢這台主機」後，它會自己執行查詢指令來找答案。會更改東西的指令只會放進輸入列，要自己按 Enter 才會執行。AI 可能會答錯，執行前請先看過。"),
-        TextWrapping = TextWrapping.Wrap, Foreground = Brush("TextFillColorSecondaryBrush"),
-    });
-
-    void UpdateSendButton() => SendButton.Content = _asking != null ? L.T("停止") : L.T("送出@@AI");
+        string name = _asking != null ? L.T("停止") : L.T("送出@@AI");
+        SendButton.Content = _asking != null ? "\uE71A" : "\uE74A";
+        SendButton.ToolTip = name;
+        System.Windows.Automation.AutomationProperties.SetName(SendButton, name);
+    }
 
     async Task SendAsync()
     {
@@ -342,7 +407,7 @@ public partial class AiPanel : UserControl
                 var skip = new ConfirmDialog.Choice(L.T("這個分頁不再詢問"), false);
                 if (ConfirmDialog.Ask(Window.GetWindow(this), L.T("送到 Claude"),
                         (secret.Length > 0 ? L.F($"注意：「{secret}」通常放著密碼或金鑰，建議不要送出。") + "\n\n" : "") + L.T("這段文字會送到 Anthropic 的 Claude。看起來像密碼或金鑰的部分已經遮住，但不一定能全部認出來，請先看過："),
-                        L.T("送出@@AI"), mono: all, after: L.T("問題：") + question + (SystemText.IsVisible ? "\n" + SystemText.Text : ""), defaultYes: true, choices: [skip]) != MessageBoxResult.Yes) return;
+                        L.T("送出@@AI"), mono: all, after: L.T("問題：") + question + (SystemText.Text.Length > 0 ? "\n" + L.T("遠端系統：") + SystemText.Text : ""), defaultYes: true, choices: [skip]) != MessageBoxResult.Yes) return;
                 _dontAsk = skip.On;
             }
         }
@@ -350,6 +415,7 @@ public partial class AiPanel : UserControl
             + string.Concat(contents.Select(f => $"<file name=\"{string.Concat(f.Name.Where(c => c is not ('<' or '>' or '"')))}\"{(f.Cut ? " truncated=\"true\"" : "")}>\n{Data(f.Text)}\n</file>\n\n")) + question;
 
         if (_history.Count == 0) Messages.Children.Clear();
+        EmptyView.Visibility = Visibility.Collapsed;
         AddQuestion(question, attached, contents.Select(f => f.Name));
         InputBox.Clear();
         _files = [];
@@ -426,18 +492,21 @@ public partial class AiPanel : UserControl
         {
             int lines = attached.Split('\n').Length;
             text.Inlines.Add(new System.Windows.Documents.LineBreak());
-            text.Inlines.Add(new System.Windows.Documents.Run(L.F($"（附上選取的 {lines} 行）")) { Foreground = Brush("TextFillColorSecondaryBrush"), FontSize = 12 });
+            text.Inlines.Add(new System.Windows.Documents.Run(L.F($"（附上選取的 {lines} 行）")) { FontSize = 12 });
         }
         if (string.Join(L.T("、"), files) is { Length: > 0 } names)
         {
             text.Inlines.Add(new System.Windows.Documents.LineBreak());
-            text.Inlines.Add(new System.Windows.Documents.Run(L.F($"（附上檔案 {names}）")) { Foreground = Brush("TextFillColorSecondaryBrush"), FontSize = 12 });
+            text.Inlines.Add(new System.Windows.Documents.Run(L.F($"（附上檔案 {names}）")) { FontSize = 12 });
         }
-        Messages.Children.Add(new Border
+        // 自己的問題靠右，跟 AI 的回答分得出來
+        var bubble = new Border
         {
-            Child = text, Background = Brush("SubtleFillColorSecondaryBrush"), CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 0, 0, 8),
-        });
+            Child = text, CornerRadius = new CornerRadius(12, 12, 3, 12), HorizontalAlignment = HorizontalAlignment.Right,
+            Padding = new Thickness(13, 8, 13, 8), Margin = new Thickness(48, 0, 0, 12),
+        };
+        bubble.SetResourceReference(Border.BackgroundProperty, "AiCardBrush");
+        Messages.Children.Add(bubble);
     }
 
     /// <summary>畫出回答：說明文字，以及每個程式碼區塊下面的按鈕（回答完才出現，避免放進只寫到一半的指令）。</summary>
@@ -449,32 +518,64 @@ public partial class AiPanel : UserControl
         foreach (var part in parts)
         {
             if (part.Query) continue; // 查詢另外一個一個列出來
-            if (!part.Code) { box.Children.Add(Selectable(part.Text)); continue; }
+            if (!part.Code)
+            {
+                var plain = Selectable(part.Text);
+                plain.Margin = new Thickness(-2, 4, -2, 4); // 文字框內側有 2 的空隙，往外移才會跟其他行對齊
+                box.Children.Add(plain);
+                continue;
+            }
             var code = Selectable(part.Text);
-            code.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft JhengHei UI");
+            code.FontFamily = Mono;
             var content = new StackPanel();
+            code.Margin = new Thickness(-2, 0, -2, 0);
             content.Children.Add(code);
             if (done)
             {
-                var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-                if (part.Command) buttons.Children.Add(SmallButton(L.T("放進輸入列"), () => InsertRequested?.Invoke(AiClient.CleanCommand(part.Text))));
-                buttons.Children.Add(SmallButton(L.T("複製"), () => { try { Clipboard.SetText(part.Text); } catch (ExternalException) { } }));
-                content.Children.Add(buttons);
+                var buttons = new WrapPanel();
+                if (part.Command)
+                {
+                    var insert = FlatButton(L.T("放進輸入列"), () => InsertRequested?.Invoke(AiClient.CleanCommand(part.Text)));
+                    insert.FontWeight = FontWeights.SemiBold;
+                    insert.SetResourceReference(ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+                    buttons.Children.Add(insert);
+                }
+                buttons.Children.Add(FlatButton(L.T("複製"), () => { try { Clipboard.SetText(part.Text); } catch (ExternalException) { } }));
+                var line = new Border { Child = buttons, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(-12, 10, -12, -10), Padding = new Thickness(4) };
+                line.SetResourceReference(Border.BorderBrushProperty, "AiLineBrush");
+                content.Children.Add(line);
             }
-            box.Children.Add(new Border
-            {
-                Child = content, BorderBrush = Brush("ControlStrokeColorDefaultBrush"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4), Padding = new Thickness(8), Margin = new Thickness(0, 6, 0, 6),
-            });
+            box.Children.Add(Card(content));
         }
         if (note?.Length > 0) box.Children.Add(Note(note));
         else if (note == null && parts.All(x => x.Query)) box.Children.Add(Note(done ? L.T("沒有回答內容") : L.T("思考中…")));
         if (atEnd) Scroll.ScrollToEnd();
     }
 
-    Brush Brush(string key) => TryFindResource(key) as Brush ?? Brushes.Gray;
+    static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Microsoft JhengHei UI"), Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
-    TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 0), Foreground = Brush("TextFillColorSecondaryBrush") };
+    static TextBlock Note(string text)
+    {
+        var note = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 4) };
+        note.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        return note;
+    }
+
+    /// <summary>跟終端機同底色的卡片（指令、查詢的輸出）。</summary>
+    static Border Card(UIElement content)
+    {
+        var card = new Border { Child = content, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 6, 0, 6) };
+        card.SetResourceReference(Border.BackgroundProperty, "AiTerminalBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, "AiLineBrush");
+        return card;
+    }
+
+    Button FlatButton(object content, Action click)
+    {
+        var b = new Button { Content = content, Style = (Style)FindResource("FlatButton") };
+        b.Click += (_, _) => click();
+        return b;
+    }
 
     /// <summary>可以選取複製的文字。</summary>
     static TextBox Selectable(string text)

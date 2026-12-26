@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using OmniHost;
 
 /// <summary>AI 助理：雲端與地端都用假的伺服器（不連網路、不需要金鑰、不產生費用），金鑰只在記憶體。</summary>
@@ -287,7 +288,7 @@ static class AiTests
         T.Ok(await T.Until(() => T.Fld(view, "_ai") != null, 5), "按 AI 鈕打開面板");
         var ai = (AiPanel)T.Fld(view, "_ai")!;
         await Task.Delay(300);
-        T.Eq(((TextBlock)T.Fld(ai, "SystemText")!).Text, T.Tr("遠端系統：") + "Debian GNU/Linux 12 (bookworm), Linux 6.6.31 aarch64", "打開時先查好遠端系統，顯示在面板上");
+        T.Eq(((TextBlock)T.Fld(ai, "SystemText")!).Text, "Debian GNU/Linux 12 (bookworm), Linux 6.6.31 aarch64", "打開時先查好遠端系統，顯示在面板上");
         var edge = (System.Windows.Controls.Primitives.Thumb)T.Fld(ai, "Edge")!;
         async Task Drag(double dx)
         {
@@ -308,6 +309,28 @@ static class AiTests
         T.Ok(((Border)T.Fld(ai, "AttachedBar")!).IsVisible && ((string)T.Fld(ai, "_attached")!).Contains("0.0.0.0:80"), "自動附上選取的文字");
         var input = (TextBox)T.Fld(ai, "InputBox")!;
         var send = (Button)T.Fld(ai, "SendButton")!;
+        static string NameOf(DependencyObject o) => System.Windows.Automation.AutomationProperties.GetName(o);
+
+        T.Section("面板的配色與常用問題");
+        Color Back(string key) => ((SolidColorBrush)ai.FindResource(key)).Color;
+        double Light(Color c) => (c.R + c.G + c.B) / 765.0;
+        var ssh = (SshView)view;
+        T.Ok(Back("AiTerminalBrush") == ssh.TerminalColor && Light(Back("AiPanelBrush")) < 0.2 && ((SolidColorBrush)ai.Foreground).Color.R > 200, "面板跟終端機一樣是深底淺字，不看 Windows 的主題");
+        string theme = ssh.Profile.TerminalTheme;
+        ssh.Profile.TerminalTheme = "solarized-dark";
+        ssh.ApplyAppearance();
+        await Task.Delay(300);
+        T.Ok(Back("AiTerminalBrush") == Color.FromRgb(0x00, 0x2B, 0x36) && Back("AiPanelBrush") is { G: > 0x2B } p && p.B > p.R, "換終端機配色時，面板跟著變");
+        T.Shot(w, "ai-solarized");
+        ssh.Profile.TerminalTheme = theme;
+        ssh.ApplyAppearance();
+        var ideas = (StackPanel)T.Fld(ai, "Suggestions")!;
+        sent = Fake.Sent.Count;
+        Click((Button)ideas.Children[1]);
+        T.Ok(input.Text == T.Tr("有沒有服務啟動失敗？") && Fake.Sent.Count == sent, "按常用問題只填進輸入框，不會直接送出");
+        input.Text = "";
+        await Task.Delay(200);
+        T.Shot(w, "ai-empty");
         async Task Done() { await T.Until(() => T.Fld(ai, "_asking") == null, 10); await Task.Delay(200); }
 
         sent = Fake.Sent.Count;
@@ -343,11 +366,11 @@ static class AiTests
         input.Text = "停";
         Click(send);
         await Task.Delay(500);
-        T.Eq((string)send.Content, T.Tr("停止"), "回答時按鈕變成停止");
+        T.Eq(NameOf(send), T.Tr("停止"), "回答時按鈕變成停止");
         Click(send);
         await Done();
         Fake.Stream = null;
-        T.Ok(All<TextBlock>(ai).Any(t => t.Text == T.Tr("已停止")) && (string)send.Content == T.Tr("送出@@AI"), "可以停止");
+        T.Ok(All<TextBlock>(ai).Any(t => t.Text == T.Tr("已停止")) && NameOf(send) == T.Tr("送出@@AI"), "可以停止");
 
         (Fake.Status, Fake.Reply) = (HttpStatusCode.TooManyRequests, "{}");
         input.Text = "再問一次";
@@ -489,7 +512,7 @@ static class AiTests
         T.Ok(SystemOf(Fake.Sent.Count - 1).Contains("絕對不要自己更改"), "告訴 AI 不能更改");
         T.Ok(Find("放進輸入列").IsVisible, "更改的指令只提供「放進輸入列」");
         T.Shot(w, "ai-query-done");
-        var first1 = All<Button>(ai).First(b => b.Content as string == "✓ systemctl status nginx");
+        var first1 = All<Button>(ai).First(b => NameOf(b) == "systemctl status nginx");
         Click(first1);
         await Task.Delay(100);
         T.Ok(All<TextBox>(ai).Any(b => b.IsVisible && b.Text.Contains("Active: failed")), "按一下看得到查詢的輸出");

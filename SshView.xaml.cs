@@ -224,6 +224,7 @@ public partial class SshView : UserControl, ISessionView
         if (_ai == null)
         {
             _ai = new AiPanel(RemoteSystemAsync());
+            _ai.SetTerminalColor(TerminalColor);
             _ai.Fit(ActualWidth);
             SizeChanged += (_, _) => _ai.Fit(ActualWidth);
             _ai.CloseRequested += HideAi;
@@ -527,6 +528,7 @@ public partial class SshView : UserControl, ISessionView
     {
         Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize, theme = Profile.TerminalTheme, font = Profile.TerminalFont }));
         Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(TerminalColor.R, TerminalColor.G, TerminalColor.B);
+        _ai?.SetTerminalColor(TerminalColor);
     }
 
     void Toast(string text, bool sticky = false) =>
