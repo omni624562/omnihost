@@ -23,8 +23,8 @@
             </DockPanel>
             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                        Text="{local:T '每台另開一條背景連線執行，最多等 60 秒；不能執行需要輸入的指令（例如 sudo 要密碼時）。結果只顯示在這裡，不會儲存。'}"/>
-            <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto">
-                <!-- 兩欄並排，方便比較 -->
+            <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" SizeChanged="Scroll_SizeChanged">
+                <!-- 兩欄並排，方便比較；高度填滿視窗，太多台時才捲動（見 Arrange） -->
                 <UniformGrid x:Name="Results" Columns="2" VerticalAlignment="Top"/>
             </ScrollViewer>
         </DockPanel>

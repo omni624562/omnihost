@@ -9,7 +9,7 @@ namespace OmniHost;
 public partial class MultiRunDialog : Window
 {
     sealed record Host(ServerProfile Server, CheckBox Box);
-    sealed record Card(ServerProfile Server, Border Frame, TextBlock Status, TextBox Output);
+    sealed record Card(ServerProfile Server, Border Frame, TextBlock Status, TextBox Output, Button Zoom);
 
     readonly List<Host> _hosts = [];
     readonly List<(ServerProfile Server, string Status, string Output)> _done = [];
@@ -17,6 +17,8 @@ public partial class MultiRunDialog : Window
     readonly TunnelManager _manager;
     readonly Dictionary<string, string> _known;
     CancellationTokenSource? _cts;
+    List<Card> _cards = [];
+    Card? _zoomed; // 單獨放大的那一台
 
     /// <param name="group">只先勾選這個群組（null = 都不勾）。</param>
     public MultiRunDialog(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts, string? group)
@@ -106,8 +108,8 @@ public partial class MultiRunDialog : Window
         var cts = _cts = new CancellationTokenSource();
         _done.Clear();
         Results.Children.Clear();
-        Results.Columns = servers.Count == 1 ? 1 : 2;
-        var cards = servers.Select(NewCard).ToList();
+        var cards = _cards = servers.Select(NewCard).ToList();
+        Zoom(null);
         Summary.Text = L.F($"執行中：{0}/{servers.Count}");
         Refresh();
         using var gate = new SemaphoreSlim(MultiRun.AtOnce);
@@ -149,15 +151,56 @@ public partial class MultiRunDialog : Window
         {
             IsReadOnly = true, FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft JhengHei UI"), FontSize = 12, Visibility = Visibility.Collapsed,
             TextWrapping = TextWrapping.NoWrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            MaxHeight = 260, VerticalContentAlignment = VerticalAlignment.Top,
+            VerticalContentAlignment = VerticalAlignment.Top,
         };
         AutomationProperties.SetName(output, s.DisplayName);
-        var frame = new Border { Child = new StackPanel { Children = { name, status, output } }, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(12, 10, 12, 12),
+        var zoom = new Button { FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 12, Padding = new Thickness(7), VerticalAlignment = VerticalAlignment.Top };
+        DockPanel.SetDock(zoom, Dock.Right);
+        var head = new DockPanel { Children = { zoom, new StackPanel { Children = { name, status } } } };
+        DockPanel.SetDock(head, Dock.Top);
+        var frame = new Border { Child = new DockPanel { Children = { head, output } }, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(12, 10, 12, 12),
                                  CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1) };
         frame.SetResourceReference(Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
         frame.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush");
         Results.Children.Add(frame);
-        return new(s, frame, status, output);
+        var card = new Card(s, frame, status, output, zoom);
+        zoom.Click += (_, _) => Zoom(_zoomed == null ? card : null);
+        return card;
+    }
+
+    /// <summary>只看一台（其他先藏起來）；null = 回到並排。</summary>
+    void Zoom(Card? card)
+    {
+        _zoomed = card;
+        foreach (var c in _cards)
+        {
+            c.Frame.Visibility = card == null || c == card ? Visibility.Visible : Visibility.Collapsed;
+            c.Zoom.Visibility = _cards.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            c.Zoom.Content = card == null ? "\uE740" : "\uE73F";
+            string tip = card == null ? L.T("只看這一台") : L.T("回到並排（Esc）");
+            c.Zoom.ToolTip = tip;
+            AutomationProperties.SetName(c.Zoom, tip);
+        }
+        Arrange();
+    }
+
+    /// <summary>每台平分視窗的高度；太多台時每台至少留 260，改用捲動。</summary>
+    void Arrange()
+    {
+        int shown = _zoomed != null ? 1 : _cards.Count;
+        if (shown == 0) return;
+        Results.Columns = shown == 1 ? 1 : 2;
+        int rows = (shown + 1) / 2;
+        Results.Height = rows * Math.Max(260, Math.Floor(Scroll.ActualHeight / rows));
+    }
+
+    void Scroll_SizeChanged(object sender, SizeChangedEventArgs e) => Arrange();
+
+    /// <summary>放大時 Esc 先回到並排，不關視窗。</summary>
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && _zoomed != null) { Zoom(null); e.Handled = true; }
+        base.OnPreviewKeyDown(e);
     }
 
     static void Show(Card card, MultiRun.Result r)

@@ -107,6 +107,34 @@ static class ToolTests
             T.Shot(d, "multi-run");
             T.Eq(summary.Text, T.Tr("{0} 台成功，{1} 台沒有成功").Replace("{0}", "2").Replace("{1}", "1"), "連不上的算沒有成功");
 
+            // 結果填滿視窗、單獨放大一台
+            MiniSsh.Exec = _ => string.Concat(Enumerable.Range(1, 60).Select(i => $"-rw-r--r-- 1 nan nan {i * 1000,9} Dec 21 08:0{i % 10} a-rather-long-file-name-{i}.tar.gz\n"));
+            boxes["db-down"].IsChecked = false;
+            command.Text = "ls -al";
+            Click(run);
+            await Finish();
+            var scroll = (ScrollViewer)T.Fld(d, "Scroll")!;
+            var grid = (System.Windows.Controls.Primitives.UniformGrid)T.Fld(d, "Results")!;
+            var frames = grid.Children.OfType<Border>().ToList();
+            Button ZoomButton(Border f) => ((DockPanel)((DockPanel)f.Child).Children[0]).Children.OfType<Button>().Single();
+            double Lowest() => ((FrameworkElement)((DockPanel)frames[0].Child).Children[1]).TranslatePoint(new Point(0, ((FrameworkElement)((DockPanel)frames[0].Child).Children[1]).ActualHeight), scroll).Y;
+            T.Ok(scroll.ScrollableHeight == 0 && Lowest() > scroll.ActualHeight - 40, $"兩台：填滿視窗高度（{Lowest():0} / {scroll.ActualHeight:0}）");
+            T.Shot(d, "multi-fill");
+            double half = frames[0].ActualWidth;
+            Click(ZoomButton(frames[1]));
+            await Task.Delay(300);
+            T.Ok(!frames[0].IsVisible && frames[1].ActualWidth > half * 1.8, "放大：只剩那一台，寬度加倍");
+            T.Shot(d, "multi-zoom");
+            var esc = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(d)!, 0, System.Windows.Input.Key.Escape) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+            command.RaiseEvent(esc);
+            await Task.Delay(300);
+            T.Ok(esc.Handled && d.IsVisible && frames.All(f => f.IsVisible), "Esc 回到並排，不關視窗");
+            d.Height = 400;
+            boxes["db-down"].IsChecked = true;
+            Click(run);
+            await Finish();
+            T.Ok(scroll.ScrollableHeight > 0 && grid.Children.OfType<Border>().All(f => f.ActualHeight >= 240), "視窗矮、台數多：每台保持看得清楚的高度，改用捲動");
+
             // 主機金鑰換了：不登入
             var known = (Dictionary<string, string>)T.Fld(d, "_known")!;
             known[$"ssh:{web1.KeyHost}:{web1.Port}"] = "SHA256:other";
