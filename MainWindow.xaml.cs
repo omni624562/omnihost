@@ -396,6 +396,15 @@ public partial class MainWindow : Window
         SaveSettings();
     }
 
+    /// <summary>AI 設定；存好後直接打開目前 SSH 分頁的 AI 面板，不在 SSH 分頁時說明在哪裡使用。</summary>
+    void AiSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (!AiSettingsDialog.Open(this) || !AiSettings.Current.Enabled) return;
+        if (_active.View is SshView { State: SessionState.Connected } ssh) ssh.OpenAi();
+        else SetStatus(L.T("AI 助理已開啟：連上 SSH 後，按標題列的「AI」使用"), Brushes.LimeGreen);
+    }
+    void AiButton_Click(object sender, RoutedEventArgs e) => (_active.View as SshView)?.ToggleAi();
+
     void ShowHostStatus_Click(object sender, RoutedEventArgs e)
     {
         SshView.HostStatusEnabled = ShowHostStatus.IsChecked; // 開著的 SSH 分頁會跟著顯示或收起
@@ -847,6 +856,7 @@ public partial class MainWindow : Window
         CadButton.Visibility = v != null && IsViewOnly(v.Profile) ? Visibility.Collapsed : ScreenshotButton.Visibility;
         SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
         BroadcastButton.Visibility = SnippetButton.Visibility;
+        AiButton.Visibility = AiSettings.Current.Enabled ? SnippetButton.Visibility : Visibility.Collapsed;
         // SSH 終端機顯示「檔案」、檔案分頁顯示「終端機」
         bool files = v is SftpView;
         PairButton.Visibility = v is SshView or SftpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
@@ -2867,6 +2877,8 @@ public partial class MainWindow : Window
             Item("", L.T("複製到剪貼簿"), () => _ = TakeScreenshotAsync(save: false), shot);
             Item("", L.T("存成圖檔…"), () => _ = TakeScreenshotAsync(save: true), shot);
         }
+        if (AiSettings.Current.Enabled && v is SshView { State: SessionState.Connected } terminal)
+            Item("\uE8BD", L.T("AI 助理"), () => Dispatcher.BeginInvoke(terminal.ToggleAi));
         // 設定：照標題列設定選單的項目做成子選單，點了就交給原本的項目處理
         var settings = Item("\uE713", L.T("設定"), null);
         LanguageMenu_Opened(this, new RoutedEventArgs()); // 先更新語言的打勾

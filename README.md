@@ -27,6 +27,7 @@ Windows 上的遠端連線工具：把 VNC、Windows 遠端桌面（RDP）、SSH
 - **快速連線：** 搜尋伺服器、切換分頁、重新開啟剛關掉的分頁，或輸入「帳號@主機」不儲存直接連線。
 - **伺服器清單：** 群組、顏色標籤、備註、搜尋、線上狀態。
 - **SSH：** 金鑰登入、跳板主機、指令片段、同步輸入到多個分頁、工作階段記錄、主機狀態列（CPU、記憶體、磁碟）。
+- **AI 助理（預設關閉）：** 在 SSH 終端機旁解釋選取的文字、寫出指令。可以用雲端的 Claude（自備 API 金鑰），或 Ollama 等地端模型。只送出選取的文字、附上的檔案、問題和遠端的系統版本，指令不會自動執行。
 - **匯入：** `.rdp` 檔、OpenSSH 設定檔（`~/.ssh/config`）、PuTTY 儲存的工作階段，以及本程式匯出的伺服器清單。
 
 ## 快速鍵
@@ -41,7 +42,7 @@ Windows 上的遠端連線工具：把 VNC、Windows 遠端桌面（RDP）、SSH
 ## 資料存在哪裡
 
 - 設定與伺服器清單：`%APPDATA%\OmniHost`
-- 密碼：Windows 認證管理員，不會寫進設定檔。
+- 密碼與 AI 的 API 金鑰：Windows 認證管理員，不會寫進設定檔。
 
 ## 從原始碼建置
 
@@ -77,7 +78,7 @@ pwsh publish.ps1
 OmniHost puts VNC, Windows Remote Desktop (RDP), SSH terminal and SFTP file transfer into one tabbed window. The interface is available in Traditional Chinese and English.
 
 - **Download:** get `OmniHost.exe` from [Releases](https://github.com/omni624562/omnihost/releases/latest) and run it. No installer and no separate .NET runtime needed. Requires 64-bit Windows 10 or 11; the SSH terminal needs the WebView2 Runtime (built into Windows 11). The executable is not code-signed, so SmartScreen may warn on first run.
-- **Features:** tabs that can be detached or shown full screen; a quick-connect panel (Ctrl+Shift+K); server groups, colour tags and notes; SSH keys, jump hosts, snippets, broadcast input, session logs and a host status bar; import from `.rdp` files, OpenSSH config and PuTTY.
-- **Data:** settings live in `%APPDATA%\OmniHost`; passwords are kept in Windows Credential Manager.
+- **Features:** tabs that can be detached or shown full screen; a quick-connect panel (Ctrl+Shift+K); server groups, colour tags and notes; SSH keys, jump hosts, snippets, broadcast input, session logs and a host status bar; an optional AI assistant for the SSH terminal (Claude with your own API key, or a local model such as Ollama; off by default); import from `.rdp` files, OpenSSH config and PuTTY.
+- **Data:** settings live in `%APPDATA%\OmniHost`; passwords and AI API keys are kept in Windows Credential Manager.
 - **Build:** .NET 10 SDK on Windows, then `dotnet build -c Release`.
 - **License:** none chosen yet; all rights reserved until one is added.

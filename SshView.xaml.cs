@@ -179,6 +179,13 @@ public partial class SshView : UserControl, ISessionView
                 Profile.TerminalFontSize = m.GetProperty("size").GetInt32();
                 ProfileChanged?.Invoke();
                 break;
+            case "ai":
+                string selected = m.GetProperty("data").GetString() ?? "";
+                Dispatcher.BeginInvoke(() => ShowAi(selected)); // 可能要開設定視窗，不在 WebView2 的事件裡直接顯示
+                break;
+            case "selected":
+                if (AiHost.Visibility == Visibility.Visible) _ai?.Attach(m.GetProperty("data").GetString() ?? "");
+                break;
             case "openUrl":
                 OpenUrl(m.GetProperty("url").GetString());
                 break;
@@ -190,6 +197,75 @@ public partial class SshView : UserControl, ISessionView
                 _ = UploadAsync(paths);
                 break;
         }
+    }
+
+    // ── AI 助理 ─────────────
+
+    AiPanel? _ai;
+
+    /// <summary>標題列的 AI 鈕：請頁面回報目前選取的文字，再打開面板（同 Ctrl+Shift+A）。</summary>
+    public void ToggleAi() => Web.CoreWebView2?.PostWebMessageAsJson("{\"type\":\"ai\"}");
+
+    /// <summary>打開 AI 面板（已經開著就不動）。</summary>
+    public void OpenAi() { if (AiHost.Visibility != Visibility.Visible) ToggleAi(); }
+
+    /// <summary>打開 AI 面板並附上選取的文字；已經開著又沒有選取時就收起來。還沒開啟 AI 時先開設定視窗。</summary>
+    void ShowAi(string selected)
+    {
+        if (_closing) return;
+        if (!AiSettings.Current.Enabled)
+        {
+            AiSettingsDialog.Open(Window.GetWindow(this));
+            if (!AiSettings.Current.Enabled) { FocusScreen(); return; }
+        }
+        bool open = AiHost.Visibility == Visibility.Visible;
+        if (open && selected.Trim().Length == 0) { HideAi(); return; }
+        if (_ai == null)
+        {
+            _ai = new AiPanel(RemoteSystemAsync());
+            _ai.Fit(ActualWidth);
+            SizeChanged += (_, _) => _ai.Fit(ActualWidth);
+            _ai.CloseRequested += HideAi;
+            _ai.FindFiles = text => _ssh is { IsConnected: true } ssh ? AiFiles.FindAsync(ssh, ShellDirectory, text) : Task.FromResult(new List<RemoteFile>());
+            _ai.ReadFile = file => _ssh is { IsConnected: true } ssh ? AiFiles.ReadAsync(ssh, file) : throw new AiException(L.T("連線已經中斷"));
+            _ai.InsertRequested += command =>
+            {
+                if (State != SessionState.Connected || command.Length == 0) return;
+                PasteText(command); // 多行時一樣先確認
+                FocusScreen();
+            };
+            AiHost.Content = _ai;
+        }
+        AiHost.Visibility = Visibility.Visible;
+        if (selected.Trim().Length > 0) _ai.Attach(selected);
+        _ai.FocusInput();
+    }
+
+    /// <summary>用另一個通道查遠端的作業系統版本（不會出現在終端機裡）；查不到回傳空字串。</summary>
+    async Task<string> RemoteSystemAsync()
+    {
+        if (_ssh is not { IsConnected: true } ssh) return "";
+        foreach (string text in new[] { AiClient.SystemCommand, AiClient.WindowsCommand })
+        {
+            try
+            {
+                string found = AiClient.ParseSystem(await Task.Run(() =>
+                {
+                    using var command = ssh.CreateCommand(text);
+                    command.CommandTimeout = TimeSpan.FromSeconds(8);
+                    return command.Execute();
+                }));
+                if (found.Length > 0) return found;
+            }
+            catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException) { }
+        }
+        return "";
+    }
+
+    void HideAi()
+    {
+        AiHost.Visibility = Visibility.Collapsed;
+        FocusScreen();
     }
 
     void Paste()
@@ -653,6 +729,7 @@ public partial class SshView : UserControl, ISessionView
     public void Close()
     {
         _closing = true;
+        _ai?.Stop();
         _ready?.TrySetCanceled();
         _ended?.TrySetResult(null);
         Cleanup();

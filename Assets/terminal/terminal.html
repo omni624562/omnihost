@@ -100,6 +100,17 @@
   term.onResize(s => post({ type: 'resize', cols: s.cols, rows: s.rows }));
   new ResizeObserver(() => fit.fit()).observe(document.body);
 
+  // 用滑鼠選好一段文字就通知程式：AI 面板開著時直接附進去（不會自動送出）
+  let selectionChanged = false;
+  term.onSelectionChange(() => { selectionChanged = true; });
+  document.addEventListener('mouseup', (e) => {
+    if (e.button !== 0) return;
+    setTimeout(() => { // 等終端機處理完這次放開
+      if (selectionChanged && term.hasSelection()) post({ type: 'selected', data: term.getSelection() });
+      selectionChanged = false;
+    }, 0);
+  }, true);
+
   // Ctrl+Shift+C 複製、Ctrl+Shift+V 貼上（剪貼簿由主程式存取）
   term.attachCustomKeyEventHandler(e => {
     if (e.type !== 'keydown' || !e.ctrlKey) return true;
@@ -113,6 +124,7 @@
     if (e.code === 'KeyC') { const s = term.getSelection(); if (s) post({ type: 'copy', data: s }); return false; }
     if (e.code === 'KeyV') { e.preventDefault(); post({ type: 'paste' }); return false; } // preventDefault：瀏覽器不要再自己貼一次
     if (e.code === 'KeyF') { openSearch(); return false; }
+    if (e.code === 'KeyA') { e.preventDefault(); post({ type: 'ai', data: term.getSelection() }); return false; } // 問 AI 選取的文字
     return true;
   });
   // 瀏覽器自己的貼上（Shift+Insert 等）也交給主程式：由它讀剪貼簿，多行時先確認，不讓終端機元件直接送出。搜尋框照常貼上。
@@ -341,6 +353,7 @@
     const m = e.data;
     if (m.type === 'output') term.write(m.data);
     else if (m.type === 'focus') term.focus();
+    else if (m.type === 'ai') post({ type: 'ai', data: term.getSelection() });
     else if (m.type === 'toast') showToast(m.text, m.sticky);
     else if (m.type === 'broadcast') {
       const b = document.getElementById('broadcast');

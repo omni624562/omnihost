@@ -5,7 +5,13 @@
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf">
     <Grid Background="#0C0C0C">
         <!-- WebView2 也是 Win32 視窗，WPF 元素蓋不上去，結束畫面出現時要把它藏起來 -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
         <wv2:WebView2 x:Name="Web" DefaultBackgroundColor="#0C0C0C"/>
+        <!-- AI 助理（第一次打開時才建立） -->
+        <ContentControl x:Name="AiHost" Grid.Column="1" Focusable="False" Visibility="Collapsed"/>
         <Border x:Name="Overlay" Background="#0C0C0C" Visibility="Collapsed">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
                 <Border Style="{StaticResource OverlayIconCircle}">
