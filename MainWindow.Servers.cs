@@ -92,6 +92,7 @@ public partial class MainWindow
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         int online = _servers.Count(s => s.Online == true);
         // 搜尋中：寫出按 Enter 會連到哪一台（第一台符合的），免得連錯
+        OverviewButton.Visibility = _servers.Any(s => s.Kind == ServerKind.Ssh) ? Visibility.Visible : Visibility.Collapsed;
         ServerSummary.Text = _servers.Count == 0 ? ""
             : q.Length > 0 ? (shown.FirstOrDefault() is ServerProfile first ? L.F($"符合 {shown.Count} 台 · 按 Enter 連線「{first.DisplayName}」") : "")
             : L.F($"{_servers.Count} 台") + (_servers.Any(s => s.Online != null) ? L.F($" · {online} 台線上") : "");

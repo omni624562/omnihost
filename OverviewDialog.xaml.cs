@@ -1,0 +1,152 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+namespace OmniHost;
+
+/// <summary>一次查詢所有 SSH 主機的 CPU、記憶體、磁碟用量，要注意的排在最前面；按一下主機就連線。</summary>
+public partial class OverviewDialog : Window
+{
+    /// <summary>一台的查詢結果。Status 是 null 代表沒有用量，原因在 Problem（空白 = 還在查）；Blocked = 根本不能查。</summary>
+    sealed record Row(ServerProfile Server, bool Blocked, string Problem = "", HostStatus? Status = null, HostStatus? Before = null)
+    {
+        public double Cpu => Status!.CpuBusy >= 0 && Before is { CpuBusy: >= 0 } b && Status.CpuTotal > b.CpuTotal
+            ? Math.Clamp((Status.CpuBusy - b.CpuBusy) * 100.0 / (Status.CpuTotal - b.CpuTotal), 0, 100) : -1;
+        public double Memory => Status!.MemTotalKb > 0 && Status.MemAvailableKb >= 0 ? Math.Max(0, Status.MemTotalKb - Status.MemAvailableKb) * 100.0 / Status.MemTotalKb : -1;
+        double Highest => Math.Round(Math.Max(Math.Max(Cpu, Memory), Status!.DiskPercent), MidpointRounding.AwayFromZero);
+
+        /// <summary>排序用：0 = 90% 以上，1 = 連不上或讀不到，2 = 80% 以上，3 = 正常，4 = 還在查，5 = 不能查。</summary>
+        public int Rank => Blocked ? 5 : Status != null ? Highest >= Bad ? 0 : Highest >= Warn ? 2 : 3 : Problem.Length > 0 ? 1 : 4;
+    }
+
+    const int Warn = 80, Bad = 90;
+
+    /// <summary>CPU 用量要隔一下查兩次相減，所以先取一次，過 1 秒再查全部。內容固定，不含任何使用者或遠端給的文字。</summary>
+    internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command;
+    const string Mark = "omnihost-next";
+
+    readonly List<ServerProfile> _servers;
+    readonly IReadOnlyList<TunnelProfile> _tunnels;
+    readonly TunnelManager _manager;
+    readonly Dictionary<string, string> _known;
+    CancellationTokenSource? _cts;
+    Row[] _rows = [];
+
+    /// <summary>使用者按了哪一台（null = 只是關掉）。</summary>
+    internal ServerProfile? Chosen { get; private set; }
+
+    public OverviewDialog(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts)
+    {
+        InitializeComponent();
+        (_tunnels, _manager, _known) = (tunnels, manager, MultiRun.KnownHosts(knownHosts));
+        _servers = [.. servers.Where(s => s.Kind == ServerKind.Ssh)];
+        Fill(Header, [L.T("主機"), "CPU", L.T("記憶體"), L.T("磁碟（/）"), L.T("開機")]);
+        foreach (TextBlock t in Header.Children) { t.FontSize = 12; Color(t, "TextFillColorSecondaryBrush"); }
+        Loaded += (_, _) => _ = QueryAsync();
+    }
+
+    void Refresh_Click(object sender, RoutedEventArgs e) => _ = QueryAsync();
+
+    async Task QueryAsync()
+    {
+        if (_cts != null) return;
+        var cts = _cts = new CancellationTokenSource();
+        RefreshButton.IsEnabled = false;
+        var rows = _rows = [.. _servers.Select(s => MultiRun.Blocked(s, _known) is { Length: > 0 } why ? new Row(s, true, why) : new Row(s, false))];
+        int total = rows.Count(r => !r.Blocked), finished = 0;
+        Show(total > 0 ? L.F($"查詢中：{0}/{total}") : "");
+        using var gate = new SemaphoreSlim(MultiRun.AtOnce);
+        await Task.WhenAll(Enumerable.Range(0, rows.Length).Where(i => !rows[i].Blocked).Select(async i =>
+        {
+            var s = rows[i].Server;
+            await gate.WaitAsync();
+            try
+            {
+                if (cts.IsCancellationRequested) return;
+                rows[i] = Read(s, await MultiRun.RunAsync(s, _tunnels.FirstOrDefault(t => t.Id == s.TunnelId), _manager, _known, Command, cts.Token));
+            }
+            finally { gate.Release(); }
+            if (!cts.IsCancellationRequested) Show(L.F($"查詢中：{++finished}/{total}"));
+        }));
+        _cts = null;
+        bool closed = cts.IsCancellationRequested;
+        cts.Dispose();
+        if (closed) return;
+        string time = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        int attention = rows.Count(r => r.Rank <= 2);
+        Show(_servers.Count == 0 ? L.T("還沒有 SSH 伺服器")
+            : L.F($"{_servers.Count} 台") + " · " + (total == 0 ? L.T("沒有可以查詢的主機") : (attention > 0 ? L.F($"{attention} 台要注意") : L.T("都正常")) + " · " + L.F($"{time} 查詢")));
+        RefreshButton.IsEnabled = true;
+    }
+
+    static Row Read(ServerProfile s, MultiRun.Result r)
+    {
+        if (r.ExitCode == null) return new(s, false, r.Problem);
+        var parts = r.Output.Split(Mark, 2);
+        return parts.Length == 2 && HostStatus.Parse(parts[1]) is { } now ? new(s, false, "", now, HostStatus.Parse(parts[0])) : new(s, false, L.T("讀不到用量，可能不是 Linux"));
+    }
+
+    void Show(string summary)
+    {
+        Summary.Text = summary;
+        // 重畫會讓鍵盤焦點不見：記住是哪一台，畫完放回去
+        var focused = (System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)?.Tag as ServerProfile;
+        Rows.Children.Clear();
+        foreach (var row in _rows.OrderBy(r => r.Rank).ThenBy(r => r.Server.DisplayName, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var button = NewRow(row);
+            Rows.Children.Add(button);
+            if (focused == row.Server) button.Focus();
+        }
+    }
+
+    Button NewRow(Row row)
+    {
+        var grid = new Grid();
+        string name = row.Server.DisplayName;
+        if (row.Status is { } s)
+        {
+            string Percent(double v) => v < 0 ? "—" : Math.Round(v, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+            Fill(grid, [name, Percent(row.Cpu), Percent(row.Memory), Percent(s.DiskPercent) + (s.DiskPercent >= Bad ? " " + L.T("快滿了") : ""),
+                        s.Items(s).FirstOrDefault(i => i.Kind == "up")?.Value ?? "—"]);
+            foreach (var (i, value) in new[] { (1, row.Cpu), (2, row.Memory), (3, (double)s.DiskPercent) })
+                if (Math.Round(value, MidpointRounding.AwayFromZero) is >= Warn and var v)
+                {
+                    var cell = (TextBlock)grid.Children[i];
+                    cell.FontWeight = FontWeights.SemiBold;
+                    Color(cell, v >= Bad ? "SystemFillColorCriticalBrush" : "SystemFillColorCautionBrush");
+                }
+        }
+        else
+        {
+            string text = row.Blocked ? L.T("沒有查詢：") + row.Problem : row.Problem.Length > 0 ? row.Problem : L.T("查詢中…");
+            Fill(grid, [name, text]);
+            Grid.SetColumnSpan(grid.Children[1], 4);
+            ((TextBlock)grid.Children[1]).TextWrapping = TextWrapping.Wrap;
+            Color((TextBlock)grid.Children[1], row.Rank == 1 ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush");
+        }
+        var button = new Button
+        {
+            Content = grid, Tag = row.Server, ToolTip = row.Server.Address, Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 4),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        AutomationProperties.SetName(button, string.Join("，", grid.Children.OfType<TextBlock>().Select((t, i) => i == 0 || row.Status == null ? t.Text : ((TextBlock)Header.Children[i]).Text + " " + t.Text)));
+        button.Click += (_, _) => { Chosen = row.Server; Close(); };
+        return button;
+    }
+
+    static void Fill(Grid grid, string[] cells)
+    {
+        foreach (double width in new[] { 2.0, 0.8, 0.9, 1.3, 1.4 }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
+        for (int i = 0; i < cells.Length; i++)
+        {
+            var t = new TextBlock { Text = cells[i], TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(t, i);
+            grid.Children.Add(t);
+        }
+    }
+
+    static void Color(TextBlock t, string brush) => t.SetResourceReference(TextBlock.ForegroundProperty, brush);
+
+    void Window_Closed(object? sender, EventArgs e) => _cts?.Cancel();
+}

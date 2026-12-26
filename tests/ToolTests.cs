@@ -17,6 +17,7 @@ static class ToolTests
         await Alerts(w, server);
         await SaveText(w, server);
         await Multi(w, server);
+        await Overview(w, server);
     }
 
     static async Task SaveText(MainWindow w, ServerProfile server)
@@ -117,6 +118,64 @@ static class ToolTests
             r = await MultiRun.RunAsync(web2, null, (TunnelManager)T.Fld(w, "_tunnelManager")!, known, "sleep 9", stop.Token);
             T.Ok(r.ExitCode == null && clock.ElapsedMilliseconds < 2500, $"按停止馬上停（{clock.ElapsedMilliseconds} ms）：{r.Problem}");
             d.Close();
+        }
+        finally
+        {
+            foreach (var s in saved) CredentialStore.Delete(s.KeyHost, s.Port);
+            MiniSsh.Exec = null;
+        }
+    }
+
+    static async Task Overview(MainWindow w, ServerProfile server)
+    {
+        T.Section("主機總覽");
+        ServerProfile Copy(string name, string host) => new() { Kind = ServerKind.Ssh, Name = name, Host = host, Port = server.Port, User = "t" };
+        ServerProfile full = Copy("備份主機", "127.0.0.1"), high = Copy("網站主機", "localhost"), fine = Copy("NAS", "127.1"), other = Copy("router", "127.0.1"), noPassword = Copy("開發機", "127.0.0.4"), down = Copy("測試機", "127.0.0.1");
+        down.Port = 1;
+        ServerProfile[] saved = [full, high, fine, other, down];
+        ServerProfile[] all = [fine, noPassword, down, other, high, full, new() { Kind = ServerKind.Vnc, Name = "vnc", Host = "127.0.0.5" }];
+        string path = Path.Combine(T.Out, "known-overview.txt"), real = File.ReadAllLines(Path.Combine(T.Data, "known_hosts.txt")).First(l => l.StartsWith("ssh:")).Split(' ', 2)[1];
+        File.WriteAllLines(path, saved.Append(noPassword).Select(s => $"ssh:{s.KeyHost}:{s.Port} {real}"));
+        // MiniSsh 不知道是哪一台：一次只查一台，照順序給不同的用量
+        string Usage(int cpu, int mem, int disk) => $"cpu 0 0 0 1000 0 0 0 0\nomnihost-next\n0.10 0.20 0.30 1/100 999\n5443200.00 100.00\nMemTotal: 1000000 kB\nMemAvailable: {1000000 - mem * 10000} kB\ncpu {cpu} 0 0 {1100 - cpu} 0 0 0 0\n4\n" +
+            $"Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000000 {disk * 10000} {1000000 - disk * 10000} {disk}% /\n";
+        try
+        {
+            foreach (var s in saved) CredentialStore.Save(s.KeyHost, s.Port, s.User, "x");
+            async Task<OverviewDialog> Query(ServerProfile[] servers, Func<string, string?> exec)
+            {
+                MiniSsh.Exec = exec;
+                var d = new OverviewDialog(servers, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path) { Owner = w, ShowActivated = false };
+                d.Show();
+                await T.Until(() => ((Button)T.Fld(d, "RefreshButton")!).IsEnabled, 30);
+                return d;
+            }
+            string[] Texts(OverviewDialog d) => [.. ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().Select(b => string.Join("|", ((Grid)b.Content).Children.OfType<TextBlock>().Select(t => t.Text)))];
+            var commands = new List<string>();
+            var one = await Query([full], c => { lock (commands) commands.Add(c); return Usage(12, 41, 94); });
+            T.Eq(Texts(one).Single(), "備份主機|12%|41%|94% " + T.Tr("快滿了") + "|" + T.Tr("已開機 {0} 天").Split("||")[^1].Replace("{0}", "63"), "CPU、記憶體、磁碟與開機時間");
+            T.Eq(string.Join("\n", commands), OverviewDialog.Command, "只執行固定的查詢指令");
+            one.Close();
+
+            // 依連線先後給用量：哪一台拿到哪一份不固定，所以只看排序
+            int n = 0;
+            var usage = new[] { Usage(12, 41, 94), Usage(35, 83, 58), Usage(4, 37, 62), "Not Linux\n" };
+            var d = await Query(all, _ => usage[Interlocked.Increment(ref n) - 1]);
+            var rows = Texts(d);
+            File.WriteAllLines(Path.Combine(T.Out, "overview.txt"), rows);
+            T.Eq(rows.Length, 6, "只列 SSH 主機");
+            T.Has(rows[0], "94%", "快滿的排最前面");
+            T.Ok(rows[1..3].Any(r => r.StartsWith("測試機|")) && rows[1..3].Any(r => r.EndsWith("|" + T.Tr("讀不到用量，可能不是 Linux"))), "接著是連不上和讀不到的");
+            T.Has(rows[3], "83%", "再來是 80% 以上");
+            T.Has(rows[4], "62%", "正常的在後面");
+            T.Eq(rows[5], "開發機|" + T.Tr("沒有查詢：") + T.Tr("沒有記住密碼"), "不能查的在最後，寫明原因");
+            T.Has(((TextBlock)T.Fld(d, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[^1].Replace("{0}", "4"), "統計要注意的台數");
+            T.Shot(d, "overview");
+            var first = ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().First();
+            bool closed = false;
+            d.Closed += (_, _) => closed = true;
+            first.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            T.Ok(closed && d.Chosen == first.Tag, "按一下就關掉總覽，交給主視窗連線");
         }
         finally
         {

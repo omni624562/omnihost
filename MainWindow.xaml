@@ -495,12 +495,22 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{local:T '伺服器'}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <TextBlock x:Name="ServerSummary" Grid.Column="1" Margin="12,3,0,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <Button x:Name="OverviewButton" Grid.Column="2" Margin="0,0,4,0" Padding="10,5" Click="Overview_Click"
+                                Background="Transparent" BorderThickness="0" ToolTip="{local:T '一次查看所有 SSH 主機的 CPU、記憶體與磁碟用量'}"
+                                AutomationProperties.Name="{local:T '主機總覽'}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"
+                                           VerticalAlignment="Center" Margin="0,1,6,0"/>
+                                <TextBlock Text="{local:T '總覽'}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <!-- 磚的排序：自訂（可拖曳磚調整）、名稱、最近連線 -->
-                        <Button x:Name="SortButton" Grid.Column="2" Margin="0,0,8,0" Padding="10,5" Click="SortButton_Click"
+                        <Button x:Name="SortButton" Grid.Column="3" Margin="0,0,8,0" Padding="10,5" Click="SortButton_Click"
                                 Background="Transparent" BorderThickness="0" ToolTip="{local:T '磚的排列方式；自訂順序可直接拖曳磚調整'}"
                                 AutomationProperties.Name="{local:T '排序'}">
                             <StackPanel Orientation="Horizontal">
@@ -516,7 +526,7 @@
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
-                        <Grid Grid.Column="3" Width="220">
+                        <Grid Grid.Column="4" Width="220">
                             <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
                                      Padding="30,5,10,5" ToolTip="{local:T 'Ctrl+F 搜尋，Enter 連線第一台，Esc 清除'}"
                                      AutomationProperties.Name="{local:T '搜尋伺服器'}"/>
