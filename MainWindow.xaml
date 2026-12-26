@@ -225,6 +225,7 @@
                     <ContextMenu>
                         <MenuItem Header="{local:T '全部連線'}" Click="GroupConnectAll_Click"
                                   AutomationProperties.Name="{Binding Name, StringFormat={local:T '全部連線 {0}'}}"/>
+                        <MenuItem Header="{local:T '對這個群組執行指令…'}" Click="GroupMultiRun_Click"/>
                     </ContextMenu>
                 </Button.ContextMenu>
                 <Button.Template>
@@ -453,6 +454,7 @@
                             <MenuItem Header="{local:T '從 OpenSSH 設定檔匯入…'}" Click="ImportOpenSsh_Click"/>
                             <MenuItem Header="{local:T '從 PuTTY 匯入…'}" Click="ImportPutty_Click"/>
                             <Separator/>
+                            <MenuItem Header="{local:T '對多台主機執行指令…'}" Click="MultiRun_Click"/>
                             <MenuItem Header="{local:T '連線記錄…'}" Click="ConnectionLog_Click"/>
                             <MenuItem Header="{local:T '管理已信任的主機金鑰…'}" Click="KnownHosts_Click"/>
                             <Separator/>

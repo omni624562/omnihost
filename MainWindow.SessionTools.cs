@@ -115,6 +115,16 @@ public partial class MainWindow
         menu.IsOpen = true;
     }
 
+    void MultiRun_Click(object sender, RoutedEventArgs e) => OpenMultiRun(null);
+
+    void GroupMultiRun_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is GroupHeader h) OpenMultiRun(h.Name);
+    }
+
+    void OpenMultiRun(string? group) =>
+        new MultiRunDialog(_servers, _tunnels, _tunnelManager, KnownHostsPath, group) { Owner = this }.ShowDialog();
+
     // ── 截圖（VNC、RDP）────────────────────────────────────
 
     void ScreenshotButton_Click(object sender, RoutedEventArgs e)

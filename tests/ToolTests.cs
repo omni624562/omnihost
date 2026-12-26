@@ -15,6 +15,86 @@ static class ToolTests
         await Variables(w);
         await Ending(w, server);
         await Alerts(w, server);
+        await Multi(w, server);
+    }
+
+    static async Task Multi(MainWindow w, ServerProfile server)
+    {
+        T.Section("對多台主機執行指令");
+        foreach (var (cmd, want) in new[] { ("uptime", true), ("df -h", true), ("systemctl status nginx", true), ("systemctl restart nginx", false), ("rm -rf /tmp/x", false), ("df -h | sh", false),
+            ("uptime; reboot", false), ("ls $(reboot)", false), ("cat a > b", false), ("uptime & reboot", false), ("sudo apt update", false), ("uptime\nreboot", false) })
+            T.Eq(MultiRun.IsQuery(cmd), want, $"「{cmd.Replace("\n", "↵")}」{(want ? "是" : "不是")}單純查詢");
+
+        ServerProfile Copy(string name, string host, string group) => new() { Kind = ServerKind.Ssh, Name = name, Host = host, Port = server.Port, User = "t", Group = group };
+        ServerProfile web1 = Copy("web-1", "127.0.0.1", "正式"), web2 = Copy("web-2", "localhost", "正式"), fresh = Copy("new-host", "127.0.0.9", ""), noPassword = Copy("no-password", "127.0.0.8", "");
+        var down = Copy("db-down", "127.0.0.1", "");
+        down.Port = 1;
+        ServerProfile[] all = [web1, web2, fresh, noPassword, down];
+        ServerProfile[] saved = [web1, web2, fresh, down];
+        string path = Path.Combine(T.Out, "known.txt"), real = File.ReadAllLines(Path.Combine(T.Data, "known_hosts.txt")).First(l => l.StartsWith("ssh:")).Split(' ', 2)[1];
+        File.WriteAllLines(path, [$"ssh:{web1.KeyHost}:{web1.Port} {real}", $"ssh:{web2.KeyHost}:{web2.Port} {real}", $"ssh:{noPassword.KeyHost}:{noPassword.Port} {real}", $"ssh:{down.KeyHost}:1 {real}"]);
+        try
+        {
+            foreach (var s in saved) CredentialStore.Save(s.KeyHost, s.Port, s.User, "x");
+            var ran = new List<string>();
+            MiniSsh.Exec = c => { lock (ran) ran.Add(c); return c == "uptime" ? " 10:00 up 3 days, load average: 0.10\n" : null; };
+            var d = new MultiRunDialog(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path, "正式") { Owner = w, ShowActivated = false };
+            d.Show();
+            var boxes = ((StackPanel)T.Fld(d, "Hosts")!).Children.OfType<CheckBox>().ToDictionary(b => System.Windows.Automation.AutomationProperties.GetName(b));
+            var command = (TextBox)T.Fld(d, "CommandBox")!;
+            var run = (Button)T.Fld(d, "RunButton")!;
+            var summary = (TextBlock)T.Fld(d, "Summary")!;
+            void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            async Task Finish() { await T.Until(() => T.Fld(d, "_cts") == null, 30); await Task.Delay(200); }
+            T.Ok(boxes["web-1"].IsChecked == true && boxes["web-2"].IsChecked == true && boxes["db-down"].IsChecked == false, "從群組打開：只勾選那一組");
+            T.Ok(!boxes["new-host"].IsEnabled && !boxes["no-password"].IsEnabled, "沒信任過主機金鑰、沒記住密碼的不能選");
+            T.Ok(!run.IsEnabled, "還沒輸入指令不能執行");
+
+            command.Text = "uptime";
+            Click(run); // 單純查詢：不必確認
+            await Finish();
+            T.Eq(ran.Count(c => c == "uptime"), 2, "兩台都執行了");
+            T.Eq(summary.Text, T.Tr("{0} 台都成功").Split("||")[^1].Replace("{0}", "2"), "都成功");
+
+            boxes["db-down"].IsChecked = true;
+            command.Text = "systemctl restart nginx";
+            var bot = new DialogBot(w, "multi-cancel", T.IdCancel);
+            Click(run);
+            string asked = (await bot.Done(1)).Single();
+            T.Ok(asked.Contains("web-1") && asked.Contains("web-2") && asked.Contains("db-down") && asked.Contains("systemctl restart nginx"), "會更改主機的指令：先列出主機確認");
+            T.Ok(!ran.Contains("systemctl restart nginx"), "取消就不執行");
+            bot = new DialogBot(w, "multi-yes", T.IdYes);
+            Click(run);
+            await bot.Done(1);
+            await Finish();
+            string text = d.AllText();
+            T.Eq(ran.Count(c => c == "systemctl restart nginx"), 2, "確認後才執行");
+            T.Ok(text.Contains("## web-1") && text.Contains("127") && text.Contains("## db-down\n✕ "), "結束代碼與連不上的原因都看得到");
+
+            command.Text = "uptime";
+            Click(run);
+            await Finish();
+            T.Shot(d, "multi-run");
+            T.Eq(summary.Text, T.Tr("{0} 台成功，{1} 台沒有成功").Replace("{0}", "2").Replace("{1}", "1"), "連不上的算沒有成功");
+
+            // 主機金鑰換了：不登入
+            var known = (Dictionary<string, string>)T.Fld(d, "_known")!;
+            known[$"ssh:{web1.KeyHost}:{web1.Port}"] = "SHA256:other";
+            var r = await MultiRun.RunAsync(web1, null, (TunnelManager)T.Fld(w, "_tunnelManager")!, known, "uptime", default);
+            T.Ok(r.ExitCode == null && r.Problem == T.Tr("主機金鑰和上次記錄的不同，沒有登入"), "主機金鑰不同就不登入");
+            // 停止
+            MiniSsh.Exec = _ => { Thread.Sleep(3000); return ""; };
+            var stop = new CancellationTokenSource(500);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            r = await MultiRun.RunAsync(web2, null, (TunnelManager)T.Fld(w, "_tunnelManager")!, known, "sleep 9", stop.Token);
+            T.Ok(r.ExitCode == null && clock.ElapsedMilliseconds < 2500, $"按停止馬上停（{clock.ElapsedMilliseconds} ms）：{r.Problem}");
+            d.Close();
+        }
+        finally
+        {
+            foreach (var s in saved) CredentialStore.Delete(s.KeyHost, s.Port);
+            MiniSsh.Exec = null;
+        }
     }
 
     static async Task Alerts(MainWindow w, ServerProfile server)
