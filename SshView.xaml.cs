@@ -97,6 +97,7 @@ public partial class SshView : UserControl, ISessionView
             }, TaskCreationOptions.LongRunning);
 
             State = SessionState.Connected;
+            _lastInput = DateTime.Now;
             LoggedIn?.Invoke();
             if (Profile.AutoLog) Toast(LogPath != null ? L.T("開始記錄終端機輸出：") + LogPath : L.T("無法建立記錄檔（文件資料夾無法寫入）"));
             _ = StartForwardsAsync(ssh);
@@ -117,10 +118,12 @@ public partial class SshView : UserControl, ISessionView
             Cleanup();
             if (!_closing)
             {
+                var before = State;
                 State = SessionState.Ended;
                 EndedWithError = error != null;
-                EndError = error;
-                _endText = error ?? Profile.Address;
+                string reason = before == SessionState.Connected ? EndReason.Explain(Tail(), DateTime.Now - _lastInput, error != null) : "";
+                EndError = reason.Length > 0 ? (error == null ? "" : error.TrimEnd('。') + "。") + reason : error;
+                _endText = (error ?? Profile.Address) + (reason.Length > 0 ? "\n\n" + reason : "");
                 ShowOverlay(error == null ? L.T("連線已結束") : L.T("連線中斷"), _endText);
                 Changed?.Invoke();
             }
@@ -686,9 +689,15 @@ public partial class SshView : UserControl, ISessionView
         FocusScreen();
     }
 
+    DateTime _lastInput = DateTime.Now; // 最後一次送出輸入的時間
+    readonly StringBuilder _tail = new(); // 最後的一小段輸出，結束時用來看原因（和 _pending 共用鎖）
+
+    string Tail() { lock (_pending) return LogText(_tail.ToString()); }
+
     void Send(string? text)
     {
         if (string.IsNullOrEmpty(text) || _shell == null) return;
+        _lastInput = DateTime.Now;
         try { _shell.Write(text); _shell.Flush(); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or SshException) { _ended?.TrySetResult(OverlayLook.Friendly(ex)); }
     }
@@ -701,6 +710,8 @@ public partial class SshView : UserControl, ISessionView
             var chars = new char[_utf8.GetCharCount(data, 0, data.Length)];
             _utf8.GetChars(data, 0, data.Length, chars, 0);
             _pending.Append(chars);
+            _tail.Append(chars);
+            if (_tail.Length > 4000) _tail.Remove(0, _tail.Length - 2000);
             if (_flushScheduled) return;
             _flushScheduled = true;
         }

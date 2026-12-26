@@ -13,6 +13,46 @@ static class ToolTests
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
         await KeepSession(w, server);
         await Variables(w);
+        await Ending(w, server);
+    }
+
+    static async Task Ending(MainWindow w, ServerProfile server)
+    {
+        T.Section("斷線原因");
+        string Why(string tail, double minutes, bool broken = false, bool resumed = false, bool network = true) => EndReason.Explain(tail, TimeSpan.FromMinutes(minutes), broken, resumed, network);
+        T.Has(Why("t@mini:~$ \r\ntimed out waiting for input: auto-logout\r\n", 15), "TMOUT", "閒置自動登出");
+        T.Eq(Why("The system will reboot now!\n", 0, true), T.Tr("主機正在關機或重新開機。"), "重新開機");
+        T.Eq(Why("Broadcast message from root:\nThe system is going down for poweroff NOW!", 0, true), T.Tr("主機正在關機或重新開機。"), "關機");
+        T.Eq(Why("", 20, true, network: false), T.Tr("這台電腦目前沒有網路連線。"), "沒有網路");
+        T.Eq(Why("", 60, true, resumed: true), T.Tr("這台電腦剛從睡眠恢復，睡眠時連線會中斷。"), "剛從睡眠恢復");
+        T.Has(Why("", 15.4, true), "15", "閒置一段時間後斷線：寫出多久沒有輸入");
+        T.Eq(Why("$ exit\nlogout\n", 0.1), "", "自己登出的不寫");
+        T.Eq(Why("", 1, true), "", "看不出來就不寫");
+
+        ConnectionLog.Clear(null);
+        async Task<SshView> Open()
+        {
+            var before = Terminals(w);
+            _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0);
+            await T.Until(() => Terminals(w).Except(before).Any(v => v.State == SessionState.Connected), 30);
+            await Task.Delay(300);
+            return Terminals(w).Except(before).Single();
+        }
+        var view = await Open();
+        T.Inv(view, "OnOutput", System.Text.Encoding.UTF8.GetBytes("\r\n\u001b[1mtimed out waiting for input: auto-logout\u001b[0m\r\n"));
+        view.SendInput("exit\r");
+        T.Ok(await T.Until(() => view.State == SessionState.Ended, 10) && !view.EndedWithError, "正常結束，不會自動重新連線");
+        await Task.Delay(300);
+        T.Has(((TextBlock)T.Fld(view, "OverlayText")!).Text, "TMOUT", "結束畫面寫出原因");
+        T.Has(ConnectionLog.Load().Entries[^1].Error, "TMOUT", "連線記錄也有");
+        T.Shot(w, "end-reason");
+        T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+        view = await Open();
+        view.SendInput("exit\r");
+        await T.Until(() => view.State == SessionState.Ended, 10);
+        await Task.Delay(200);
+        T.Ok(((TextBlock)T.Fld(view, "OverlayText")!).Text == server.Address && ConnectionLog.Load().Entries[^1].Error == "", "自己登出時跟以前一樣");
+        T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
     }
 
     static async Task Variables(MainWindow w)

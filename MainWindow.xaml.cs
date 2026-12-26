@@ -104,6 +104,7 @@ public partial class MainWindow : Window
         }
         catch (IOException) { }
 
+        EndReason.Watch();
         _edgeTimer.Tick += EdgeTimer_Tick;
         // 標題列收起時的小按鈕是獨立的 Popup 視窗，切到其他程式時要藏起來，才不會浮在別的程式上面
         Activated += (_, _) => { if (_titleHidden && !TitleBarPopup.IsOpen) ShowHandle(true); };
