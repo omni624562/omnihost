@@ -642,7 +642,7 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Text="{local:T '↑↓ 選擇　Enter 連線或切換　Esc 關閉　輸入「帳號@主機」直接連線'}" FontSize="12" Margin="8,6,0,0"
+                        <TextBlock Text="{local:T '↑↓ 選擇　Enter 連線或切換　Esc 關閉　輸入「帳號@主機」直接連線'}" FontSize="12" Margin="8,6,8,0" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
                 </Border>
