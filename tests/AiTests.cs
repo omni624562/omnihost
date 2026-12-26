@@ -517,6 +517,16 @@ static class AiTests
         await Task.Delay(100);
         T.Ok(All<TextBox>(ai).Any(b => b.IsVisible && b.Text.Contains("Active: failed")), "按一下看得到查詢的輸出");
 
+        T.Section("匯出對話");
+        var export = (Button)T.Fld(ai, "ExportButton")!;
+        T.Eq(export.Visibility, Visibility.Visible, "有回答後可以匯出");
+        string md = ai.ExportText();
+        File.WriteAllText(Path.Combine(T.Out, "ai-export.md"), md);
+        T.Ok(md.Contains("## 網站打不開") && md.Contains("```\n$ systemctl status nginx\n") && md.Contains("```\nsudo systemctl restart nginx\n```"), "有問題、查詢與輸出、建議的指令");
+        T.Ok(md.IndexOf("先看服務狀態") < md.IndexOf("$ systemctl status nginx") && md.IndexOf("$ systemctl status nginx") < md.IndexOf("nginx 沒有啟動"), "照順序");
+        T.Ok(!md.Contains("hunter2") && !md.Contains("```query"), "密碼遮住，不含內部用的標記");
+        T.Eq((string)T.Static("AiPanel", "Fence", "a\n```\nb")!, "````\na\n```\nb\n````\n\n", "內容裡有反引號時外框加長");
+
         Fake.Next.Enqueue(Ask1("```query\ncat /etc/hosts\n```"));
         Fake.Reply = Ask1("好");
         input.Text = "不允許讀檔";
@@ -531,6 +541,7 @@ static class AiTests
         await T.Until(() => All<Button>(ai).Any(b => b.Content as string == T.Tr("允許")), 10);
         Click(send);
         await Done();
+        T.Lacks(ai.ExportText(), "## 停止", "沒有回答的問題不會匯出");
         T.Ok(ran.Count == 2 && input.Text == "停止" && !All<Button>(ai).Any(b => b.Content as string == T.Tr("允許")), "等待允許時可以停止，問題放回輸入框");
         T.Inv(ai, "NewChat");
         sent = Fake.Sent.Count;
@@ -540,6 +551,8 @@ static class AiTests
         await Done();
         T.Ok(Fake.Sent.Count - sent == AiQuery.MaxRounds + 1 && ran.Count == 2 + AiQuery.MaxRounds, "最多查 10 回就停");
         T.Has(LastPrompt(), "不能再查詢了", "最後要求直接回答");
+        T.Inv(ai, "NewChat");
+        T.Ok(export.Visibility == Visibility.Collapsed && !ai.ExportText().Contains("## "), "開新的對話後清空");
         queryBox.IsChecked = false;
         T.Inv(ai, "QueryBox_Click", queryBox, new RoutedEventArgs());
         T.Inv(ai, "NewChat");

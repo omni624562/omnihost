@@ -250,18 +250,18 @@ public partial class AiPanel : UserControl
         var results = new StringBuilder();
         foreach (string line in lines.Take(AiQuery.MaxPerRound))
         {
-            string shown = local ? line : AiClient.Mask(line), output;
+            string shown = local ? line : AiClient.Mask(line), output, refused = "";
             var step = new StackPanel { Margin = new Thickness(0, 1, 0, 1) };
             box.Children.Add(step);
             Scroll.ScrollToEnd();
             if (AiQuery.Parse(line) is not { } query)
             {
-                step.Children.Add(Note("✕ " + L.F($"不是允許的查詢，沒有執行：{shown}")));
+                step.Children.Add(Note("✕ " + (refused = L.F($"不是允許的查詢，沒有執行：{shown}"))));
                 output = "（拒絕執行：不在允許的查詢清單上）";
             }
             else if (query.Reads && !await AllowReadAsync(step, shown, ct))
             {
-                step.Children.Add(Note("✕ " + L.F($"沒有讀取：{shown}")));
+                step.Children.Add(Note("✕ " + (refused = L.F($"沒有讀取：{shown}"))));
                 output = "（使用者不同意讀取）";
             }
             else
@@ -278,6 +278,7 @@ public partial class AiPanel : UserControl
                 step.Children.Add(QueryHeader(shown, outputCard));
                 step.Children.Add(outputCard);
             }
+            _turn.Append(refused.Length > 0 ? $"- ✕ {refused}\n\n" : Fence($"$ {shown}\n{output}"));
             results.Append($"<query_result command=\"{shown.Replace('"', '\'')}\">\n{Data(output)}\n</query_result>\n\n");
         }
         if (lines.Count > AiQuery.MaxPerRound) results.Append($"（一次最多 {AiQuery.MaxPerRound} 個，其他的沒有執行）");
@@ -358,6 +359,51 @@ public partial class AiPanel : UserControl
         else _ = SendAsync();
     }
 
+    // ── 匯出對話 ─────────────
+
+    readonly StringBuilder _record = new(); // 已經回答完的問題，Markdown 格式
+    StringBuilder _turn = new();            // 進行中的這一題
+
+    /// <summary>這個終端機的伺服器名稱（匯出的標題與檔名用）。</summary>
+    public string HostName { get; init; } = "";
+
+    /// <summary>程式碼區塊；內容裡有連續的反引號時，外框要比它長。</summary>
+    static string Fence(string text)
+    {
+        int longest = 0, run = 0;
+        foreach (char c in text) longest = Math.Max(longest, run = c == '`' ? run + 1 : 0);
+        string fence = new('`', Math.Max(3, longest + 1));
+        return $"{fence}\n{text.TrimEnd()}\n{fence}\n\n";
+    }
+
+    void RecordAnswer(string answer)
+    {
+        foreach (var part in AiClient.Split(answer))
+            if (!part.Query) _turn.Append(part.Code ? Fence(part.Text) : part.Text + "\n\n");
+    }
+
+    /// <summary>整段對話的 Markdown。地端模型的對話沒有遮過密碼，寫進檔案前一律再遮一次。</summary>
+    internal string ExportText()
+    {
+        string model = (ProviderBox.SelectedItem as ComboBoxItem)?.Content as string ?? "";
+        var head = new StringBuilder(L.F($"# AI 對話：{HostName}")).Append("\n\n");
+        head.Append("- ").Append(DateTime.Now.ToString("yyyy/MM/dd HH:mm")).Append('\n').Append("- ").Append(model).Append('\n');
+        if (SystemText.Text.Length > 0) head.Append("- ").Append(SystemText.Text).Append('\n');
+        return head.Append('\n').Append(AiClient.Mask(_record.ToString()).TrimEnd()).Append('\n').ToString();
+    }
+
+    void Export_Click(object sender, RoutedEventArgs e)
+    {
+        string name = string.Concat(HostName.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var dlg = new Microsoft.Win32.SaveFileDialog { Title = L.T("匯出對話"), Filter = "Markdown (*.md)|*.md", FileName = $"AI {name} {DateTime.Now:yyyyMMdd-HHmm}.md" };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        try { System.IO.File.WriteAllText(dlg.FileName, ExportText()); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(Window.GetWindow(this)!, ex.Message, L.T("匯出對話"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     /// <summary>停止正在進行的回答（關閉分頁時也會呼叫）。</summary>
     public void Stop() => _asking?.Cancel();
 
@@ -367,6 +413,8 @@ public partial class AiPanel : UserControl
         _asking = null;
         _history.Clear();
         Messages.Children.Clear();
+        _record.Clear();
+        ExportButton.Visibility = Visibility.Collapsed;
         EmptyView.Visibility = Visibility.Visible;
         UpdateSendButton();
     }
@@ -417,6 +465,11 @@ public partial class AiPanel : UserControl
         if (_history.Count == 0) Messages.Children.Clear();
         EmptyView.Visibility = Visibility.Collapsed;
         AddQuestion(question, attached, contents.Select(f => f.Name));
+        ExportButton.Visibility = Visibility.Collapsed;
+        _turn = new StringBuilder();
+        _turn.Append($"## {question.ReplaceLineEndings(" ")}\n\n");
+        if (attached.Length > 0) _turn.Append(Fence(attached));
+        if (contents.Count > 0) _turn.Append(string.Join(L.T("、"), contents.Select(f => f.Name))).Append("\n\n");
         InputBox.Clear();
         _files = [];
         Attach("");
@@ -457,6 +510,7 @@ public partial class AiPanel : UserControl
                 asking.Token.ThrowIfCancellationRequested();
                 if (!more || note != null || AiQuery.Find(answer.ToString()) is not { Count: > 0 } lines) break;
                 Draw(answerBox, answer.ToString(), "", true);
+                RecordAnswer(answer.ToString());
                 messages.Add(new(false, answer.ToString()));
                 answer.Clear();
                 messages.Add(new(true, await RunQueriesAsync(lines, turn, local, asking.Token)));
@@ -472,6 +526,7 @@ public partial class AiPanel : UserControl
         UpdateSendButton();
         ShowUsage();
         Draw(answerBox, answer.ToString(), note, true);
+        ExportButton.Visibility = _record.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         // 失敗的那一題不留在對話裡，問題放回輸入框，可以直接再送一次
         if (failed || answer.ToString().Trim().Length == 0)
         {
@@ -482,6 +537,10 @@ public partial class AiPanel : UserControl
         _history.Clear();
         _history.AddRange(messages);
         _history.Add(new(false, answer.ToString()));
+        RecordAnswer(answer.ToString());
+        if (note?.Length > 0) _turn.Append(note).Append("\n\n");
+        _record.Append(_turn);
+        ExportButton.Visibility = Visibility.Visible;
     }
 
     void AddQuestion(string question, string attached, IEnumerable<string> files)

@@ -285,7 +285,7 @@ public partial class SshView : UserControl, ISessionView
         if (open && selected.Trim().Length == 0) { HideAi(); return; }
         if (_ai == null)
         {
-            _ai = new AiPanel(RemoteSystemAsync());
+            _ai = new AiPanel(RemoteSystemAsync()) { HostName = Profile.DisplayName };
             _ai.SetTerminalColor(TerminalColor);
             _ai.Fit(ActualWidth);
             SizeChanged += (_, _) => _ai.Fit(ActualWidth);

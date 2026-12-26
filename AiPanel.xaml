@@ -173,7 +173,12 @@
                         <TextBlock Text="{local:T '也可以用滑鼠在終端機選取文字，直接問它是什麼意思。'}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
-                    <StackPanel x:Name="Messages"/>
+                    <StackPanel>
+                        <StackPanel x:Name="Messages"/>
+                        <!-- 有回答之後才出現 -->
+                        <Button x:Name="ExportButton" Style="{StaticResource FlatButton}" HorizontalAlignment="Left" Margin="-8,0,0,0" Visibility="Collapsed" Click="Export_Click"
+                                Content="{local:T '匯出對話…'}" ToolTip="{local:T '把問題、查詢結果和回答存成 Markdown 檔，看起來像密碼或金鑰的部分會遮住'}"/>
+                    </StackPanel>
                 </Grid>
             </ScrollViewer>
         </DockPanel>
