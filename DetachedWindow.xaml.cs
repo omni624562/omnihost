@@ -58,8 +58,8 @@ public partial class DetachedWindow : Window
         Dot.Fill = state;
         ColorTag.Background = _view?.Profile.ColorBrush;
         ColorTag.Visibility = ColorTag.Background != null ? Visibility.Visible : Visibility.Collapsed;
-        CadButton.Visibility = ScreenshotButton.Visibility =
-            _view is VncView or RdpView && _view.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        ScreenshotButton.Visibility = _view is VncView or RdpView && _view.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
+        CadButton.Visibility = _view != null && MainWindow.IsViewOnly(_view.Profile) ? Visibility.Collapsed : ScreenshotButton.Visibility;
         UpdateEdge();
     }
 

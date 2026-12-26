@@ -96,13 +96,15 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-            <!-- VNC：編碼 -->
+            <!-- VNC：編碼、唯讀 -->
             <TextBlock x:Name="EncodingLabel" Text="{local:T '編碼'}" Style="{StaticResource Label}"/>
             <ComboBox x:Name="EncodingBox" Grid.Column="1" Margin="0,0,0,8" SelectedIndex="0" AutomationProperties.Name="{local:T '編碼'}"
                       ToolTip="{local:T '畫面的壓縮方式，不確定就用預設的 Tight；畫面有破圖或顏色不對時再試 ZRLE'}">
                 <ComboBoxItem Content="{local:T 'Tight（JPEG）'}"/>
                 <ComboBoxItem Content="ZRLE"/>
             </ComboBox>
+            <CheckBox x:Name="ViewOnlyBox" Grid.Row="1" Grid.Column="1" Content="{local:T '唯讀（只看畫面，不操作）'}" Margin="0,0,0,8"
+                      ToolTip="{local:T '不送出滑鼠、鍵盤與剪貼簿，也不改遠端的解析度。連線中可以在分頁上按右鍵切換'}"/>
             <!-- RDP：兩欄核取方塊，左緣跟輸入框切齊 -->
             <Grid x:Name="RdpOptions" Grid.Column="1" Margin="0,0,0,4" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>

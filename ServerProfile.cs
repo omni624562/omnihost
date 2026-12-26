@@ -31,6 +31,8 @@ public sealed class ServerProfile : CardItem
     public int Port { get; set; } = 5900;
     public string User { get; set; } = "";
     public bool PreferTight { get; set; } = true;
+    /// <summary>VNC 唯讀：只看畫面，不送出滑鼠、鍵盤與剪貼簿，也不改遠端的解析度。</summary>
+    public bool ViewOnly { get; set; }
 
     // RDP 選項（只對 RDP 有效）
     public bool RdpClipboard { get; set; } = true;

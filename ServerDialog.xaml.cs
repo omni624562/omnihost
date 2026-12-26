@@ -36,6 +36,7 @@ public partial class ServerDialog : Window
         PortBox.Text = Profile.Port.ToString();
         UserBox.Text = Profile.User;
         EncodingBox.SelectedIndex = Profile.PreferTight ? 0 : 1;
+        ViewOnlyBox.IsChecked = Profile.ViewOnly;
         RdpClipboardBox.IsChecked = Profile.RdpClipboard;
         RdpFollowBox.IsChecked = Profile.RdpFollowSize;
         RdpAudioBox.IsChecked = Profile.RdpAudio;
@@ -115,6 +116,7 @@ public partial class ServerDialog : Window
         Profile.User = UserBox.Text.Trim();
         Profile.Kind = SelectedKind;
         Profile.PreferTight = EncodingBox.SelectedIndex == 0;
+        Profile.ViewOnly = SelectedKind == ServerKind.Vnc && ViewOnlyBox.IsChecked == true;
         Profile.RdpClipboard = RdpClipboardBox.IsChecked == true;
         Profile.RdpFollowSize = RdpFollowBox.IsChecked == true;
         Profile.RdpAudio = RdpAudioBox.IsChecked == true;
@@ -151,7 +153,7 @@ public partial class ServerDialog : Window
     {
         _shownKind = SelectedKind;
         bool rdp = _shownKind == ServerKind.Rdp, ssh = _shownKind == ServerKind.Ssh, vnc = !rdp && !ssh;
-        EncodingLabel.Visibility = EncodingBox.Visibility = vnc ? Visibility.Visible : Visibility.Collapsed;
+        EncodingLabel.Visibility = EncodingBox.Visibility = ViewOnlyBox.Visibility = vnc ? Visibility.Visible : Visibility.Collapsed;
         RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
         KindHeader.Text = rdp ? L.T("遠端桌面") : ssh ? "SSH" : "VNC";
         SshLabel.Visibility = SshOptions.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;

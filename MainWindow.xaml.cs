@@ -692,11 +692,11 @@ public partial class MainWindow : Window
         var menu = new ContextMenu { FontFamily = SystemFonts.MessageFontFamily, FontSize = 14 }; // 字型與圓鈕選單相同
         TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
         UseOpaqueMenuWindow(menu);
-        void Item(string glyph, string header, Action click, bool enabled = true)
+        void Item(string glyph, string header, Action click, bool enabled = true, bool check = false)
         {
             var item = new MenuItem
             {
-                Header = header, IsEnabled = enabled,
+                Header = header, IsEnabled = enabled, IsChecked = check,
                 Icon = glyph.Length > 0 ? new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 } : null,
             };
             item.Click += (_, _) => Dispatcher.BeginInvoke(click); // 等選單關好再動分頁
@@ -713,6 +713,7 @@ public partial class MainWindow : Window
             if (view.Profile.IsSsh)
                 Item("\uE710", L.T("再開一個分頁"), () => _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1));
             Item("\uE8A7", L.T("移到獨立視窗"), () => DetachTab(tab));
+            if (view is VncView) Item("", L.T("唯讀（只看畫面，不操作）"), () => ToggleViewOnly(view.Profile), check: view.Profile.ViewOnly);
             if (view.Profile.Temporary) Item("\uE74E", L.T("儲存到伺服器清單…"), () => SaveTemporary(view.Profile));
             menu.Items.Add(new Separator());
             var others = _tabs.Where(t => t != _home && t != tab && t.Window == null).ToList();
@@ -843,7 +844,7 @@ public partial class MainWindow : Window
         IdleStatus.Visibility = v == null || Environment.TickCount64 < _statusShownUntil ? Visibility.Visible : Visibility.Collapsed;
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotButton.Visibility = v is VncView or RdpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
-        CadButton.Visibility = ScreenshotButton.Visibility;
+        CadButton.Visibility = v != null && IsViewOnly(v.Profile) ? Visibility.Collapsed : ScreenshotButton.Visibility;
         SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
         BroadcastButton.Visibility = SnippetButton.Visibility;
         // SSH 終端機顯示「檔案」、檔案分頁顯示「終端機」
@@ -2073,7 +2074,8 @@ public partial class MainWindow : Window
             t.Title.Text = TabTitle(p, t.View is SftpView, t.Number); // 開著的分頁跟著改名
             UpdateTabColor(t); // 顏色標籤可能改了
         }
-        foreach (var ssh in _tabs.Select(t => t.View).OfType<SshView>().Where(v => v.Profile == p)) ssh.ApplyAppearance(); // 配色可能改了
+        foreach (var ssh in _tabs.Select(t => t.View).OfType<SshView>().Where(v => v.Profile == p)) ssh.ApplyAppearance(); // 字型、配色可能改了
+        foreach (var vnc in _tabs.Select(t => t.View).OfType<VncView>().Where(v => v.Profile == p)) vnc.ApplyViewOnly(); // 唯讀可能改了
         foreach (var t in _tabs.Where(t => t.View?.Profile == p)) t.Window?.Refresh(t.Title.Text, StateBrush(t.View!));
         if (_tabs.Any(t => t.View is SshView v && v.Profile == p)) SelectTab(_active);
         if (dlg.ConnectAfter && !dlg.Deleted) ConnectServer(p);
@@ -2120,8 +2122,24 @@ public partial class MainWindow : Window
         _ => ("", "VncBrush"),
     };
 
+    internal static bool IsViewOnly(ServerProfile p) => p.Kind == ServerKind.Vnc && p.ViewOnly;
+
+    /// <summary>切換 VNC 唯讀，記在這台伺服器上；開著的分頁立刻生效。</summary>
+    void ToggleViewOnly(ServerProfile p)
+    {
+        p.ViewOnly = !p.ViewOnly;
+        ServerStore.Save(_servers);
+        foreach (var t in _tabs.Where(t => t.View?.Profile == p))
+        {
+            t.Title.Text = TabTitle(p, false, t.Number);
+            t.Window?.Refresh(t.Title.Text, StateBrush(t.View!));
+            (t.View as VncView)?.ApplyViewOnly();
+        }
+        if (_active.View?.Profile == p) SelectTab(_active); // 視窗標題與工具列
+    }
+
     static string TabTitle(ServerProfile p, bool files, int number = 1) =>
-        (files ? L.F($"{p.DisplayName}（檔案）") : p.DisplayName) + (number > 1 ? $" ({number})" : "");
+        (files ? L.F($"{p.DisplayName}（檔案）") : IsViewOnly(p) ? L.F($"{p.DisplayName}（唯讀）") : p.DisplayName) + (number > 1 ? $" ({number})" : "");
 
     /// <summary>SSH 金鑰檔需要密語時詢問（可能從背景執行緒呼叫）。</summary>
     string? AskKeyPassphrase(ServerProfile profile) => Dispatcher.Invoke(() =>
@@ -2843,7 +2861,8 @@ public partial class MainWindow : Window
         // 截圖：複製、存檔收進子選單
         if (v is VncView or RdpView && v.State == SessionState.Connected)
         {
-            Item("\uE765", L.T("送出 Ctrl+Alt+Del"), () => Dispatcher.BeginInvoke(() => SendCtrlAltDel())); // 選單關好、焦點回到遠端再送
+            if (v is VncView) Item("", L.T("唯讀（只看畫面，不操作）"), () => Dispatcher.BeginInvoke(() => ToggleViewOnly(v.Profile))).IsChecked = v.Profile.ViewOnly;
+            if (!IsViewOnly(v.Profile)) Item("\uE765", L.T("送出 Ctrl+Alt+Del"), () => Dispatcher.BeginInvoke(() => SendCtrlAltDel())); // 選單關好、焦點回到遠端再送
             var shot = Item("\uE722", L.T("截圖"), null);
             Item("", L.T("複製到剪貼簿"), () => _ = TakeScreenshotAsync(save: false), shot);
             Item("", L.T("存成圖檔…"), () => _ = TakeScreenshotAsync(save: true), shot);

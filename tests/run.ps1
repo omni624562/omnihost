@@ -9,7 +9,7 @@
 # 不會動到專案的 bin\、平常使用的設定（%APPDATA%\OmniHost）與已存的密碼；OmniHost 開著也可以跑。
 # 測試時會短暫出現幾個 OmniHost 視窗，不會搶走鍵盤焦點，跑完自己關閉。
 param(
-    [string[]]$Only = @('unit', 'import', 'paste', 'status', 'about', 'titlebar', 'ux', 'more'),
+    [string[]]$Only = @('unit', 'import', 'paste', 'status', 'about', 'titlebar', 'ux', 'more', 'vnc'),
     [string[]]$Lang = @('zh-TW', 'en'),
     [string]$Published,
     [string]$Root = (Join-Path ([IO.Path]::GetTempPath()) 'OmniHostTests')

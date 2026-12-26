@@ -201,7 +201,17 @@ public partial class VncView : UserControl, ISessionView
         });
     }
 
-    public void SendClipboard(string text) => _client?.SendClipboard(text);
+    /// <summary>會影響遠端的動作（滑鼠、鍵盤、剪貼簿、改解析度）都經過這裡；唯讀時是 null，什麼都不送。</summary>
+    RfbClient? Control => Profile.ViewOnly ? null : _client;
+
+    /// <summary>唯讀設定改變後：開啟時放開遠端還按著的鍵；關閉時解析度重新跟隨視窗。</summary>
+    public void ApplyViewOnly()
+    {
+        ReleaseKeys();
+        if (!Profile.ViewOnly) ScheduleResize();
+    }
+
+    public void SendClipboard(string text) => Control?.SendClipboard(text);
 
     public void FocusScreen() => Screen.Focus();
 
@@ -218,14 +228,14 @@ public partial class VncView : UserControl, ISessionView
     /// <summary>以畫面區域的實際像素大小要求 Pi 改解析度，讓畫面 1:1 不縮放。</summary>
     void ApplySizeToPi()
     {
-        if (_client == null || !FollowWindowSize() || !IsVisible) return;
+        if (Control is not { } client || !FollowWindowSize() || !IsVisible) return;
         if (Window.GetWindow(this)?.WindowState == WindowState.Minimized) return;
         if (PresentationSource.FromVisual(this)?.CompositionTarget is not { } target) return;
         var m = target.TransformToDevice;
         int w = (int)Math.Round(ScreenHost.ActualWidth * m.M11);
         int h = (int)Math.Round(ScreenHost.ActualHeight * m.M22);
         if (w < 320 || h < 240) return;
-        _client.RequestDesktopSize(w, h);
+        client.RequestDesktopSize(w, h);
     }
 
     // ── 滑鼠 ─────────────────────────────────────────────
@@ -256,20 +266,22 @@ public partial class VncView : UserControl, ISessionView
 
     void SendPointer(MouseEventArgs e, byte extra)
     {
-        if (_client == null || Screen.ActualWidth == 0 || _client.Width == 0) return;
+        if (Control is not { } client || Screen.ActualWidth == 0 || client.Width == 0) return;
         var p = e.GetPosition(Screen);
-        int x = Math.Clamp((int)(p.X * _client.Width / Screen.ActualWidth), 0, _client.Width - 1);
-        int y = Math.Clamp((int)(p.Y * _client.Height / Screen.ActualHeight), 0, _client.Height - 1);
+        int x = Math.Clamp((int)(p.X * client.Width / Screen.ActualWidth), 0, client.Width - 1);
+        int y = Math.Clamp((int)(p.Y * client.Height / Screen.ActualHeight), 0, client.Height - 1);
         byte mask = (byte)((e.LeftButton == MouseButtonState.Pressed ? 1 : 0) |
                            (e.MiddleButton == MouseButtonState.Pressed ? 2 : 0) |
                            (e.RightButton == MouseButtonState.Pressed ? 4 : 0) | extra);
-        _client.SendPointer(x, y, mask);
+        client.SendPointer(x, y, mask);
     }
 
     // ── 鍵盤（只在畫面取得焦點時轉送）─────────────────────
 
     /// <summary>畫面失去焦點（含切換分頁）時，把還按著的鍵全部放開，避免 Pi 端卡鍵。</summary>
-    void Screen_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    void Screen_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => ReleaseKeys();
+
+    void ReleaseKeys()
     {
         if (_client != null)
             foreach (uint sym in _pressed.Values) _client.SendKey(sym, false);
@@ -279,10 +291,10 @@ public partial class VncView : UserControl, ISessionView
     /// <summary>送出 Ctrl+Alt+Del（本機按這組鍵會被 Windows 攔下來）：依序按下 Control、Alt、Delete 再放開。</summary>
     public void SendCtrlAltDel()
     {
-        if (_client == null) return;
+        if (Control is not { } client) return;
         uint[] keys = [0xFFE3, 0xFFE9, 0xFFFF]; // Control_L、Alt_L、Delete
-        foreach (var k in keys) _client.SendKey(k, true);
-        foreach (var k in keys.Reverse()) _client.SendKey(k, false);
+        foreach (var k in keys) client.SendKey(k, true);
+        foreach (var k in keys.Reverse()) client.SendKey(k, false);
         FocusScreen();
     }
 
@@ -304,9 +316,10 @@ public partial class VncView : UserControl, ISessionView
         bool caps = Keyboard.IsKeyToggled(Key.CapsLock);
         if (ToKeysym(key, shift, caps) is uint sym)
         {
+            e.Handled = true; // 唯讀時也攔下來，按 Tab、方向鍵焦點才不會跑到視窗的按鈕上
+            if (Control == null) return;
             if (down) _pressed[key] = sym;
             _client.SendKey(sym, down);
-            e.Handled = true;
         }
     }
 
