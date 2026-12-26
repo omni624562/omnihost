@@ -13,6 +13,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         MenuMotion.TurnOff();
+        Appearance.ApplyTheme();
         // 工作列跳躍清單會用「--connect 伺服器Id」啟動；程式已開著就交給它連線，不另開視窗
         Guid? connect = e.Args is ["--connect", var arg] && Guid.TryParse(arg, out var id) ? id : null;
         if (connect is { } c && JumpListSupport.SendToRunning(c))

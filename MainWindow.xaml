@@ -383,7 +383,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <local:TabPanel x:Name="TabStrip" VerticalAlignment="Bottom" ClipToBounds="True"/>
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <StackPanel x:Name="TabButtons" Grid.Column="1" Orientation="Horizontal">
                     <!-- 分頁多到放不下時才出現：列出所有分頁 -->
                     <Button x:Name="TabListButton" Style="{StaticResource TitleIconButton}" Content="&#xE70D;" FontSize="12" Margin="2,0,0,0" Visibility="Collapsed"
                             ToolTip="{local:T '所有分頁'}" AutomationProperties.Name="{local:T '所有分頁'}" Click="TabListButton_Click"/>
@@ -432,6 +432,7 @@
                             <MenuItem Header="{local:T '連線記錄…'}" Click="ConnectionLog_Click"/>
                             <Separator/>
                             <MenuItem Header="{local:T '畫面與提醒'}">
+                                <MenuItem Header="{local:T '顏色…'}" Click="Colors_Click"/>
                                 <MenuItem x:Name="ClipboardSync" Header="{local:T '同步剪貼簿（VNC）'}" IsCheckable="True" IsChecked="True"/>
                                 <MenuItem x:Name="FollowWindowSize" Header="{local:T '解析度跟隨視窗'}" IsCheckable="True" IsChecked="True"
                                           Checked="FollowWindowSize_Changed"/>

@@ -61,6 +61,7 @@ public partial class MainWindow : Window
         _servers = ServerStore.Load();
         AccountStore.Servers = () => _servers;
         AccountStore.Changed += RefreshServers;
+        Appearance.Changed += PaintTitle;
         _tunnels = TunnelStore.Load();
         _tunnelManager = new TunnelManager
         {
@@ -415,6 +416,8 @@ public partial class MainWindow : Window
 
     void KnownHosts_Click(object sender, RoutedEventArgs e) =>
         new KnownHostsDialog(KnownHostsPath, _servers, _tunnels) { Owner = this }.ShowDialog();
+
+    void Colors_Click(object sender, RoutedEventArgs e) => new ColorsDialog { Owner = this }.ShowDialog();
 
     void Accounts_Click(object sender, RoutedEventArgs e) => new AccountsDialog { Owner = this }.ShowDialog();
 

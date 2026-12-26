@@ -531,7 +531,7 @@ static class UiTests
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
         T.Eq((menu.Items[^1] as MenuItem)?.Header as string, T.Tr("關於 OmniHost…"), "設定選單最下面有「關於 OmniHost…」");
         T.Eq(menu.Items.OfType<MenuItem>().Count(), 8, "設定選單第一層只有 8 項");
-        T.Eq(menu.Items.OfType<MenuItem>().Sum(m => Math.Max(1, m.Items.OfType<MenuItem>().Count())), 21, "原本的項目都還在（含 3 種語言）");
+        T.Eq(menu.Items.OfType<MenuItem>().Sum(m => Math.Max(1, m.Items.OfType<MenuItem>().Count())), 22, "原本的項目都還在（含 3 種語言）");
         // 選單視窗顯示後，每次畫面更新時看它離定位多遠：系統樣式會從上方 90 滑下來，應該一出現就在定位
         double moved = 0;
         FrameworkElement? watched = null;

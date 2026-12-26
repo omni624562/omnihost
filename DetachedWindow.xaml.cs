@@ -23,21 +23,19 @@ public partial class DetachedWindow : Window
     {
         Resources.MergedDictionaries.Add(mainWindowStyles);
         InitializeComponent();
+        Appearance.Changed += PaintTitle;
+        Closed += (_, _) => Appearance.Changed -= PaintTitle;
     }
+
+    /// <summary>標題列依「顏色」的設定上色（與主視窗相同）。</summary>
+    void PaintTitle() => Appearance.Ink(TitleBar, Appearance.Paint(TitleBar, _view is not SftpView));
 
     public void SetContent(FrameworkElement content, ISessionView view, string glyph, Brush glyphBrush)
     {
         _view = view;
         KindIcon.Text = glyph;
         KindIcon.Foreground = glyphBrush;
-        // 遠端畫面用深色標題列，檔案跟著系統主題（與主視窗相同）
-        TitleBar.Resources.MergedDictionaries.Clear();
-        if (view is SftpView) TitleBar.SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseAltBrush");
-        else
-        {
-            TitleBar.Background = MainWindow.DarkTitleBack;
-            TitleBar.Resources.MergedDictionaries.Add(MainWindow.DarkTitleBrushes);
-        }
+        PaintTitle();
         Host.Children.Add(content);
         UpdateEdge();
     }

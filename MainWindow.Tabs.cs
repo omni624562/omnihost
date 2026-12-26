@@ -116,6 +116,7 @@ public partial class MainWindow
 
         _tabs.Add(tab);
         TabStrip.Children.Add(header);
+        if (_active != null) PaintTitle(); // 建立首頁時還沒有
         if (content.Parent == null) ContentHost.Children.Add(content);
         return tab;
     }
@@ -305,13 +306,7 @@ public partial class MainWindow
             else t.Header.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
             t.Title.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
         }
-        // 遠端畫面分頁用深色標題列，跟畫面融為一體；首頁與檔案維持系統主題
-        bool dark = tab.View is VncView or RdpView or SshView;
-        if (dark) TitleBar.Background = DarkTitleBack;
-        else TitleBar.SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseAltBrush");
-        var merged = TitleBar.Resources.MergedDictionaries;
-        if (dark && merged.Count == 0) merged.Add(DarkTitleBrushes);
-        else if (!dark) merged.Clear();
+        PaintTitle();
         UpdateTitleAutoHide();
         if (_titleHidden && HandlePopup.IsOpen) PlaceHandle(); // 遠端分頁之間切換：圓鈕移到這台伺服器記住的位置
         UpdateResizeEdge();
@@ -319,16 +314,18 @@ public partial class MainWindow
         tab.View?.FocusScreen();
     }
 
-    internal static readonly Brush DarkTitleBack = new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20));
-
-    /// <summary>深色標題列上的文字與滑過底色（蓋過系統主題的同名資源）。</summary>
-    internal static readonly ResourceDictionary DarkTitleBrushes = new()
+    /// <summary>
+    /// 標題列依「顏色」的設定上色。文字顏色設在標題列的每一塊，不設在整條上：
+    /// 作用中的頁籤和下方內容同色，首頁與檔案的頁籤要維持程式外觀的文字顏色。
+    /// </summary>
+    void PaintTitle()
     {
-        ["TextFillColorPrimaryBrush"] = new SolidColorBrush(Colors.White),
-        ["TextFillColorSecondaryBrush"] = new SolidColorBrush(Color.FromArgb(0xC5, 0xFF, 0xFF, 0xFF)),
-        ["SubtleFillColorSecondaryBrush"] = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
-        ["SubtleFillColorTertiaryBrush"] = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
-    };
+        bool remote = _active.View is VncView or RdpView or SshView;
+        var ink = Appearance.Paint(TitleBar, remote);
+        Appearance.Ink(TabButtons, ink);
+        foreach (var part in TitleBar.Children.OfType<StackPanel>()) Appearance.Ink(part, ink);
+        foreach (var t in _tabs) Appearance.Ink(t.Header, t != _active ? ink : remote ? Appearance.WhiteInk : null);
+    }
 
     /// <summary>
     /// 使用者要關閉分頁（或重新連線）前確認。會問的情況：一次中斷好幾個連線、
