@@ -101,7 +101,8 @@ public partial class SshView : UserControl, ISessionView
             if (Profile.AutoLog) Toast(LogPath != null ? L.T("開始記錄終端機輸出：") + LogPath : L.T("無法建立記錄檔（文件資料夾無法寫入）"));
             _ = StartForwardsAsync(ssh);
             _ = HostStatusLoopAsync(ssh);
-            if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r"); // 登入後自動執行
+            if (Profile.KeepSession) await EnterSessionAsync(ssh);
+            else if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r"); // 登入後自動執行
             UpdateDetail();
             FocusScreen();
             error = await _ended.Task;
@@ -124,6 +125,67 @@ public partial class SshView : UserControl, ISessionView
                 Changed?.Invoke();
             }
         }
+    }
+
+    // ── 斷線後接回原本的工作（tmux） ─────────────
+
+    /// <summary>這個分頁在遠端的 tmux 工作名稱；同一台開好幾個分頁時各用各的（主視窗指定）。</summary>
+    public string SessionName { get; init; } = "omnihost";
+    /// <summary>終端機在 tmux 裡：關閉分頁或斷線後，程式會留在主機上繼續執行。</summary>
+    public bool SessionKept { get; private set; }
+
+    /// <summary>另開通道看主機有沒有 tmux、工作是不是還在，再進入。沒有 tmux 就照一般的方式用。</summary>
+    async Task EnterSessionAsync(SshClient ssh)
+    {
+        string state = "";
+        try
+        {
+            state = await Task.Run(() =>
+            {
+                using var command = ssh.CreateCommand(TmuxCheck(SessionName));
+                command.CommandTimeout = TimeSpan.FromSeconds(8);
+                return command.Execute().Trim();
+            });
+        }
+        catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException) { }
+        if (_closing || _ssh != ssh) return;
+        SessionKept = state is "old" or "new";
+        if (SessionKept) Send(TmuxEnter(SessionName, state == "old", Profile.StartupCommand) + "\r");
+        else if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r");
+        if (state == "old") Toast(L.T("已接回上次的工作"));
+        else if (!SessionKept) Toast(L.T("這台主機沒有 tmux，斷線後無法接回原本的工作"));
+    }
+
+    internal static string TmuxCheck(string name) =>
+        $"sh -c 'PATH=\"$PATH:/usr/local/bin:/opt/homebrew/bin\"; if command -v tmux >/dev/null 2>&1; then if tmux has-session -t \"={name}\" 2>/dev/null; then echo old; else echo new; fi; else echo none; fi'";
+
+    /// <summary>進入 tmux 的指令。登入後執行的指令只在新建工作時執行，接回時不再跑一次。</summary>
+    internal static string TmuxEnter(string name, bool exists, string startup)
+    {
+        if (exists) return $"tmux attach-session -d -t '={name}'"; // 引號：zsh 會把 =名稱 當成找指令
+        string enter = $"tmux new-session -s {name}";
+        if (startup.Length == 0) return enter;
+        if (startup.EndsWith(';')) startup += " "; // 結尾的分號會被 tmux 當成指令分隔
+        return $"{enter} \\; send-keys -l '{startup.Replace("'", "'\\''")}' \\; send-keys Enter";
+    }
+
+    internal static string TmuxPath(string name) =>
+        $"sh -c 'PATH=\"$PATH:/usr/local/bin:/opt/homebrew/bin\"; tmux display-message -p -t \"={name}:\" \"#{{pane_current_path}}\"'";
+
+    /// <summary>終端機目前的資料夾；在 tmux 裡要問 tmux，外層 shell 的資料夾不會跟著變。</summary>
+    string CurrentDirectory(SshClient ssh)
+    {
+        if (SessionKept)
+        {
+            try
+            {
+                using var command = ssh.CreateCommand(TmuxPath(SessionName));
+                command.CommandTimeout = TimeSpan.FromSeconds(8);
+                if (command.Execute().Trim() is ['/', ..] path) return path;
+            }
+            catch (Exception ex) when (ex is SshException or InvalidOperationException or IOException) { }
+        }
+        return ShellDirectory(ssh);
     }
 
     /// <summary>建立 WebView2、載入終端機頁面，等頁面回報欄列數。</summary>
@@ -228,9 +290,9 @@ public partial class SshView : UserControl, ISessionView
             _ai.Fit(ActualWidth);
             SizeChanged += (_, _) => _ai.Fit(ActualWidth);
             _ai.CloseRequested += HideAi;
-            _ai.FindFiles = text => _ssh is { IsConnected: true } ssh ? AiFiles.FindAsync(ssh, ShellDirectory, text) : Task.FromResult(new List<RemoteFile>());
+            _ai.FindFiles = text => _ssh is { IsConnected: true } ssh ? AiFiles.FindAsync(ssh, CurrentDirectory, text) : Task.FromResult(new List<RemoteFile>());
             _ai.ReadFile = file => _ssh is { IsConnected: true } ssh ? AiFiles.ReadAsync(ssh, file) : throw new AiException(L.T("連線已經中斷"));
-            _ai.RunQuery = (query, ct) => _ssh is { IsConnected: true } ssh ? AiQuery.RunAsync(ssh, ShellDirectory, query, ct) : throw new AiException(L.T("連線已經中斷"));
+            _ai.RunQuery = (query, ct) => _ssh is { IsConnected: true } ssh ? AiQuery.RunAsync(ssh, CurrentDirectory, query, ct) : throw new AiException(L.T("連線已經中斷"));
             _ai.InsertRequested += command =>
             {
                 if (State != SessionState.Connected || command.Length == 0) return;
@@ -550,7 +612,7 @@ public partial class SshView : UserControl, ISessionView
         _uploading = true;
         try
         {
-            string dir = await Task.Run(() => ShellDirectory(_ssh));
+            string dir = await Task.Run(() => CurrentDirectory(_ssh));
             using var sftp = new SftpClient(SshLogin.Info(Profile, _host, _port, _password, AskPassphrase));
             await SshLogin.ConnectAsync(sftp, Profile, Tunnel, VerifyHostKey);
             int done = 0;

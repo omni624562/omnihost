@@ -169,7 +169,7 @@ static class MoreTests
         T.Ok(ReferenceEquals(Active(), Tab()), "選「切換到分頁」就切過去");
 
         T.Section("同步輸入的對象");
-        _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null); // 同一台再開一個終端機
+        _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0); // 同一台再開一個終端機
         bool two = await T.Until(() => T.Tabs(w).Count(t => T.Fld(t, "View") is { } v && v.GetType().Name == "SshView" && T.Prop(v, "State")!.ToString() == "Connected") == 2, 30);
         T.Ok(two, "開了第二個終端機");
         if (!two) return;
@@ -225,7 +225,7 @@ static class MoreTests
 
         async Task<object> Open(ServerProfile p)
         {
-            _ = T.Inv(w, "ConnectToAsync", p, false, null, "x", 0, -1, true, null, null);
+            _ = T.Inv(w, "ConnectToAsync", p, false, null, "x", 0, -1, true, null, null, 0);
             object tab = T.Tabs(w).Last();
             await T.Until(() => T.Prop(T.Fld(tab, "View")!, "State")!.ToString() != "Connecting", 40);
             await Task.Delay(300);

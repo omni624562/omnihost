@@ -17,13 +17,14 @@ public partial class MainWindow
     /// </summary>
     /// <param name="at">新分頁放在第幾個位置（-1 = 最後）；select = false 時不切換過去。自動重連用。</param>
     /// <param name="window">重新連線時沿用的獨立視窗；沒有開成新分頁就關掉它。</param>
+    /// <param name="number">重新連線的是同一台的第幾個分頁（0 = 不是重新連線）：沿用編號，也不去動同一台其他中斷的分頁。</param>
     async Task ConnectToAsync(ServerProfile profile, bool files = false, string? retry = null,
                               string? knownPass = null, int attempt = 0, int at = -1, bool select = true,
-                              System.Runtime.CompilerServices.StrongBox<string?>? usedPass = null, DetachedWindow? window = null)
+                              System.Runtime.CompilerServices.StrongBox<string?>? usedPass = null, DetachedWindow? window = null, int number = 0)
     {
         profile.Booting = false; // 自己按了連線，就不用等開機後自動連線
         var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
-        var ended = same.FirstOrDefault(t => t.View!.State == SessionState.Ended);
+        var ended = number > 0 ? null : same.FirstOrDefault(t => t.View!.State == SessionState.Ended);
         if (!profile.IsSsh && same.FirstOrDefault(t => t.View!.State != SessionState.Ended) is { } open) { window?.Dismiss(); SelectTab(open); return; }
         if (ended != null) // 已結束的舊分頁換成新的，放在原本的位置
         {
@@ -58,6 +59,10 @@ public partial class MainWindow
 
         if (usedPass != null) usedPass.Value = pass;
 
+        // 同一台開多個分頁時編號：SSH 77、SSH 77 (2)…
+        var used = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).Select(t => t.Number).ToHashSet();
+        if (number == 0 || used.Contains(number)) number = Enumerable.Range(1, used.Count + 1).First(i => !used.Contains(i));
+
         // 依伺服器類型開出 VNC、RDP 或 SSH 分頁
         ISessionView view;
         Func<Task> run;
@@ -83,6 +88,7 @@ public partial class MainWindow
             {
                 VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
                 AskPassphrase = () => AskKeyPassphrase(profile),
+                SessionName = SessionName(number),
             };
             view = ssh;
             run = () => ssh.RunAsync(pass, _tunnelManager);
@@ -95,9 +101,6 @@ public partial class MainWindow
             run = () => vnc.RunAsync(pass!, _tunnelManager, fp => CheckFingerprint($"{keyHost}:{port}", fp,
                 label: tunnel == null ? (profile.Name.Length > 0 ? L.F($"「{profile.Name}」（{profile.Host}:{port}）") : $"{profile.Host}:{port}") : L.F($"{profile.DisplayName}（{profile.Host}:{port}，經由 {tunnel.DisplayName}）")));
         }
-        // 同一台開多個分頁時編號：SSH 77、SSH 77 (2)…
-        var used = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).Select(t => t.Number).ToHashSet();
-        int number = Enumerable.Range(1, used.Count + 1).First(i => !used.Contains(i));
         // SSH 終端機外面包一層 Grid，之後可以在右邊加分割窗格（不必搬動終端機本身）
         FrameworkElement content = view is SshView ? new Grid { Children = { (UIElement)view } } : (FrameworkElement)view;
         var tab = AddTab(TabTitle(profile, files, number), content, closable: true, kind: TabKind(profile, files));
@@ -138,7 +141,7 @@ public partial class MainWindow
             int index = _tabs.IndexOf(tab);
             var win = TakeWindow(tab);
             CloseTab(tab);
-            _ = ConnectToAsync(profile, files, at: index, window: win); // 新分頁放回原位
+            _ = ConnectToAsync(profile, files, at: index, window: win, number: tab.Number); // 新分頁放回原位
         };
         tab.Dot!.Fill = StateBrush(view);
         if (at >= 0 && at < _tabs.Count - 1) // 放回原本的位置
@@ -175,6 +178,9 @@ public partial class MainWindow
             _ = AutoReconnectAsync(tab, view, profile, files, pass, loggedIn ? 1 : attempt + 1);
     }
 
+    /// <summary>第幾個分頁用哪個 tmux 工作；分割窗格另外一個。</summary>
+    static string SessionName(int number, bool split = false) => "omnihost" + (number > 1 ? $"-{number}" : "") + (split ? "-split" : "");
+
     static readonly int[] RetryDelays = [3, 5, 10, 20, 30]; // 秒；最多重試 5 次
 
     /// <summary>在結束畫面倒數後重新連線；使用者關掉分頁或自己按了「重新連線」就停止。</summary>
@@ -205,7 +211,7 @@ public partial class MainWindow
         bool select = _active == tab || view is SshView;
         var win = TakeWindow(tab);
         CloseTab(tab);
-        await ConnectToAsync(profile, files, knownPass: pass, attempt: attempt, at: index, select: select, window: win);
+        await ConnectToAsync(profile, files, knownPass: pass, attempt: attempt, at: index, select: select, window: win, number: tab.Number);
     }
 
     /// <summary>SSH 金鑰檔需要密語時詢問（可能從背景執行緒呼叫）。</summary>

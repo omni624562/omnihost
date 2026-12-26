@@ -261,7 +261,7 @@ public partial class MainWindow
         string? pass = KnownPass(tab);
         int index = _tabs.IndexOf(tab);
         CloseTab(tab);
-        _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: pass, at: index);
+        _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: pass, at: index, number: tab.Number);
     }
 
     /// <summary>一次關閉多個分頁；目前的分頁也在裡面時，先切到 keep。</summary>
@@ -329,7 +329,8 @@ public partial class MainWindow
         if (live.Count > 1)
             text = L.F($"要中斷這 {live.Count} 個連線嗎？") + "\n\n" + string.Join("\n", live.Take(8).Select(t => "・" + t.Title.Text)) + (live.Count > 8 ? "\n…" : "");
         else if (live[0].View is SshView)
-            text = L.F($"要中斷「{live[0].Title.Text}」的連線嗎？\n\n終端機裡還在執行的程式會停止。");
+            text = live[0].View is SshView { SessionKept: true } ? L.F($"要中斷「{live[0].Title.Text}」的連線嗎？\n\n終端機裡的程式會留在主機上繼續執行，下次連線會接回來。")
+                : L.F($"要中斷「{live[0].Title.Text}」的連線嗎？\n\n終端機裡還在執行的程式會停止。");
         else if (live[0].View is SftpView { Transferring: true })
             text = L.F($"「{live[0].Title.Text}」還在傳輸檔案，要中斷嗎？");
         else return true;

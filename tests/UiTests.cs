@@ -249,7 +249,7 @@ static class UiTests
         T.Section("SSH 連線（本機的測試伺服器）");
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
         var bot = new DialogBot(w, "trust", T.IdYes); // 第一次連線：信任主機金鑰
-        _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null);
+        _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0);
         object? view = null;
         bool connected = await T.Until(() =>
         {

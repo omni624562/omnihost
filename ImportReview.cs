@@ -11,7 +11,7 @@ static class ImportReview
     /// <summary>清掉對該類型沒有作用的設定（只有 SSH 會用到登入後指令、Port 轉送與金鑰檔，只有 RDP 會分享磁碟）。</summary>
     public static void Normalize(ServerProfile s)
     {
-        if (s.Kind != ServerKind.Ssh) { s.StartupCommand = ""; s.Forwards = ""; s.SshKeyFile = ""; }
+        if (s.Kind != ServerKind.Ssh) { s.StartupCommand = ""; s.Forwards = ""; s.SshKeyFile = ""; s.KeepSession = false; }
         if (s.Kind != ServerKind.Rdp) s.RdpDrives = false;
     }
 

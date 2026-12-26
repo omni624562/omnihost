@@ -119,6 +119,7 @@ static class T
                 case "more": Start(MiniSsh.Start(Log)); RunUi(MoreTests.Run); break;
                 case "forward": Start(MiniSsh.Start(Log)); RunUi(ForwardTests.Run); break;
                 case "ai": Start(MiniSsh.Start(Log)); RunUi(AiTests.Run); break;
+                case "tools": Start(MiniSsh.Start(Log)); RunUi(ToolTests.Run); break;
                 case "vnc": Start(null); RunUi(VncTests.Run); break;
                 case "published": Published.Run(a.ElementAtOrDefault(4) ?? ""); break;
                 default: Console.Error.WriteLine("沒有這個組別：" + group); return 2;

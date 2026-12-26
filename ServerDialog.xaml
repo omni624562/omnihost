@@ -121,7 +121,9 @@
                     <TextBox x:Name="StartupBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" Visibility="Collapsed"
                      AutomationProperties.Name="{local:T '登入後執行'}"
                      ToolTip="{local:T '選填：終端機分頁登入後自動執行的指令，例如 cd /var/www 或 tmux attach'}"/>
-                    <CheckBox x:Name="AutoLogBox" Grid.Row="4" Grid.Column="1" Content="{local:T '連線後自動記錄終端機輸出'}" Margin="0,0,0,8" Visibility="Collapsed"
+                    <CheckBox x:Name="KeepSessionBox" Grid.Row="4" Grid.Column="1" Content="{local:T '斷線後接回原本的工作（使用 tmux）'}" Margin="0,0,0,8" Visibility="Collapsed"
+                      ToolTip="{local:T '終端機在主機的 tmux 裡執行，斷線或關閉分頁後，程式會留在主機上繼續跑，下次連線接回同一個畫面。主機要先安裝 tmux；要真正結束時請輸入 exit'}"/>
+                    <CheckBox x:Name="AutoLogBox" Grid.Row="5" Grid.Column="1" Content="{local:T '連線後自動記錄終端機輸出'}" Margin="0,0,0,8" Visibility="Collapsed"
                       ToolTip="{local:T '終端機的輸出存成文字檔，每次連線一個檔案，放在「文件」的「OmniHost 記錄」資料夾'}"/>
                 </Grid>
                 <Grid x:Name="NetworkPage" Visibility="Collapsed">

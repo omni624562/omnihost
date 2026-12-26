@@ -27,6 +27,7 @@ public partial class MainWindow
         {
             VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
             AskPassphrase = () => AskKeyPassphrase(main.Profile),
+            SessionName = SessionName(tab.Number, split: true),
         };
         split.ProfileChanged += () => ServerStore.Save(_servers);
         split.CloseRequested += () => CloseSplit(tab);
