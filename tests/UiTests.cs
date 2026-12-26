@@ -626,6 +626,11 @@ static class UiTests
 
         Add("RaspberryPi", ServerKind.Vnc);
         await Check("一個分頁", 980, true);
+        var settingsButton = (Button)T.Fld(w, "SettingsButton")!;
+        T.Eq(status.Foreground.ToString(), settingsButton.Foreground.ToString(), "連線分頁的深色標題列：狀態文字跟按鈕同色");
+        T.Inv(w, "SelectTab", T.Tabs(w)[0]);
+        T.Eq(status.Foreground.ToString(), settingsButton.Foreground.ToString(), "回到首頁也同色");
+        T.Inv(w, "SelectTab", T.Tabs(w)[1]);
         foreach (var (name, kind) in new[] { ("RaspberryPi@VNC", ServerKind.Vnc), ("10.0.2.99@VNC", ServerKind.Vnc), ("10.0.2.99", ServerKind.Ssh), ("RaspberryPi", ServerKind.Ssh) })
             Add(name, kind);
         foreach (int width in new[] { 1300, 980, 760, 600, 480 }) await Check("五個分頁", width, width is 980 or 480);
