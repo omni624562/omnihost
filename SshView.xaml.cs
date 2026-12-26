@@ -595,7 +595,8 @@ public partial class SshView : UserControl, ISessionView
     /// <summary>把這台伺服器的字型、大小與配色套到終端機（連線時、編輯伺服器後）。</summary>
     public void ApplyAppearance()
     {
-        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize, theme = Profile.TerminalTheme, font = Profile.TerminalFont }));
+        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize, theme = Profile.TerminalTheme, font = Profile.TerminalFont,
+            highlight = Profile.TerminalHighlight, scrollback = Profile.TerminalScrollback }));
         Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(TerminalColor.R, TerminalColor.G, TerminalColor.B);
         _ai?.SetTerminalColor(TerminalColor);
     }

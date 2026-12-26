@@ -73,6 +73,7 @@
     fontSize: 14,
     cursorBlink: true,
     scrollback: 5000,
+    allowProposedApi: true, // 標出 error 等字用的 registerDecoration
     // Windows Terminal 預設配色（Campbell）
     theme: {
       background: '#0c0c0c', foreground: '#cccccc', cursor: '#ffffff', selectionBackground: '#ffffff40',
@@ -261,7 +262,44 @@
       black: '#21222c', red: '#ff5555', green: '#50fa7b', yellow: '#f1fa8c', blue: '#bd93f9', magenta: '#ff79c6', cyan: '#8be9fd', white: '#f8f8f2',
       brightBlack: '#6272a4', brightRed: '#ff6e6e', brightGreen: '#69ff94', brightYellow: '#ffffa5', brightBlue: '#d6acff', brightMagenta: '#ff92df', brightCyan: '#a4ffff', brightWhite: '#ffffff' }
   };
-  function applyAppearance(size, theme, font) {
+  // ── 標出 error、failed、warning 等字 ─────────────────────────
+  // 只改顯示的顏色，不動內容（複製、存檔、記錄都不受影響）；程式自己已經上色的字不改。
+  // 只處理看得見的那幾行：每次畫面有變就重新比對，少的補上、多的拿掉。
+  const Keywords = /(?<!\b(?:0|no) )\b(?:(errors?|fail(?:ed|ures?)?|fatal|critical|panic|exceptions?)|(warn(?:ings?)?))\b|(錯誤|失敗)|(警告)/gi;
+  let marks = [], marksOn = true, marksPending = false;
+  function clearMarks() { for (const m of marks) m.marker.dispose(); marks = []; } // 標記拿掉時，顏色跟著拿掉
+  function updateMarks() {
+    marksPending = false;
+    const wanted = new Map(), buf = term.buffer.active, t = term.options.theme;
+    // Solarized 的亮紅、亮黃其實是橘色和灰色，改用一般的
+    const [bad, warn] = t === themes['solarized-dark'] ? [t.red, t.yellow] : [t.brightRed, t.brightYellow];
+    for (let y = buf.viewportY; marksOn && y < Math.min(buf.length, buf.viewportY + term.rows); y++) {
+      const { s, cols } = lineText(y);
+      for (const m of s.matchAll(Keywords)) {
+        const line = buf.getLine(y), x = cols[m.index], last = cols[m.index + m[0].length - 1], width = last - x + line.getCell(last).getWidth();
+        let plain = true;
+        for (let c = x; c <= last && plain; c++) plain = line.getCell(c).isFgDefault() && !line.getCell(c).isInverse();
+        if (plain) wanted.set([y, x, width, m[1] || m[3] ? bad : warn].join(), { y, x, width, color: m[1] || m[3] ? bad : warn });
+      }
+    }
+    marks = marks.filter(m => {
+      if (!m.marker.isDisposed && wanted.delete([m.marker.line, m.x, m.width, m.color].join())) return true;
+      m.marker.dispose();
+      return false;
+    });
+    for (const { y, x, width, color } of wanted.values()) {
+      const marker = term.registerMarker(y - buf.baseY - buf.cursorY);
+      if (!marker) continue;
+      term.registerDecoration({ marker, x, width, foregroundColor: color });
+      marks.push({ marker, x, width, color });
+    }
+  }
+  term.onRender(() => { if (!marksPending) { marksPending = true; requestAnimationFrame(updateMarks); } });
+  term.buffer.onBufferChange(clearMarks);
+
+  function applyAppearance(size, theme, font, highlight, scrollback) {
+    marksOn = highlight;
+    if (scrollback !== term.options.scrollback) term.options.scrollback = scrollback;
     if (size >= 8 && size <= 32) term.options.fontSize = size;
     // 選的字型放最前面，沒有的字（中文等）或沒安裝時往後找
     font = (font || '').replace(/["'\\]/g, '');
@@ -271,6 +309,7 @@
     document.body.style.background = t.background;
     document.documentElement.style.background = t.background;
     fit.fit();
+    updateMarks();
   }
   let fontSaveTimer = 0;
   function setFontSize(size) {
@@ -300,7 +339,7 @@
     for (let x = 0; x < line.length; x++) {
       const cell = line.getCell(x);
       if (!cell || cell.getWidth() === 0) continue;
-      for (const ch of (cell.getChars() || ' ')) { s += ch; cols.push(x); }
+      for (const ch of (cell.getChars() || ' ').split('')) { s += ch; cols.push(x); } // 逐個 UTF-16 單位，表情符號後面的位置才對得上
     }
     return { s, cols };
   }
@@ -373,7 +412,7 @@
       const b = document.getElementById('broadcast');
       b.textContent = m.text; b.style.display = m.text ? 'block' : 'none';
     }
-    else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme, m.font);
+    else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme, m.font, m.highlight, m.scrollback);
     else if (m.type === 'status') showStatus(m.items);
     else if (m.type === 'statusDetail') { detailMore[m.kind] = { rows: m.rows, note: m.note }; if (m.kind === detailKind) drawDetail(); }
   });

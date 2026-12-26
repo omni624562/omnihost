@@ -16,6 +16,7 @@ static class ToolTests
         await Ending(w, server);
         await Alerts(w, server);
         await SaveText(w, server);
+        await Highlight(w, server);
         await Multi(w, server);
         await Overview(w, server);
     }
@@ -124,6 +125,52 @@ static class ToolTests
             foreach (var s in saved) CredentialStore.Delete(s.KeyHost, s.Port);
             MiniSsh.Exec = null;
         }
+    }
+
+    static async Task Highlight(MainWindow w, ServerProfile server)
+    {
+        T.Section("標出關鍵字、往上捲的行數");
+        var ssh = await Open(w, server);
+        var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(ssh, "Web")!;
+        async Task<string> Js(string code) => System.Text.Json.JsonSerializer.Deserialize<string>(await web.CoreWebView2.ExecuteScriptAsync($"String({code})"))!;
+        async Task Write(string js) { await Js("window.done = 0"); await Js($"term.write({js}, () => {{ window.done = 1; }})"); for (int i = 0; i < 60 && await Js("window.done") != "1"; i++) await Task.Delay(50); await Task.Delay(300); }
+        // 標到的字：行內容的那一段＋顏色
+        const string marked = "marks.map(m => [m.marker.line, m.x, term.buffer.active.getLine(m.marker.line).translateToString(true, m.x, m.x + m.width), m.color]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(m => m[2] + (m[3] === term.options.theme.brightRed ? '!' : '?')).join(' ')";
+        await Write("'\\x1bcnginx: error upstream\\r\\nWARNING: disk 91%\\r\\n😀 job failed\\r\\n0 errors, no failures\\r\\n\\x1b[32merror\\x1b[0m own colour\\r\\nterror stderr_errors\\r\\n備份失敗，警告\\r\\n'");
+        T.Eq(await Js(marked), "error! WARNING? failed! 失敗! 警告?", "標出錯誤與警告；「0 errors」、已經上色的、字的一部分不標");
+        // 上色的字在畫面上是一字一個 span：收集每一行裡亮紅色的字
+        T.Eq(await Js("[0, 3, 4].map(y => [...document.querySelectorAll('.xterm-rows > div')[y].querySelectorAll('span')].filter(e => getComputedStyle(e).color === 'rgb(231, 72, 86)').map(e => e.textContent).join('')).join('/')"), "error//", "畫面上真的變色，不該標的與已經上色的不動");
+        T.Eq(await Js("allText().split('\\n')[0]"), "nginx: error upstream", "內容不變");
+        T.Shot(w, "highlight");
+        await Write("Array.from({ length: 6000 }, (_, i) => 'error ' + i).join('\\r\\n') + '\\r\\n'");
+        int n = int.Parse(await Js("marks.length")), rows = int.Parse(await Js("term.rows")), length = int.Parse(await Js("term.buffer.active.length"));
+        T.Ok(n > 5 && n <= rows, $"只標看得見的幾行（{n} 個）");
+        T.Ok(length == 5000 + rows, $"預設往上捲 5,000 行（{length}）");
+        await Js("term.scrollLines(-100)");
+        await Task.Delay(300);
+        T.Eq(await Js("marks.every(m => m.marker.line >= term.buffer.active.viewportY && m.marker.line < term.buffer.active.viewportY + term.rows) && marks.length === term.rows"), "true", "往上捲時跟著標");
+        await Write("'\\x1b[?1049h\\x1b[Hplain text\\r\\nfatal: in tmux'"); // tmux、less 等使用的另一個畫面
+        T.Eq(await Js(marked), "fatal!", "tmux 等全螢幕程式裡也會標，不留下原本畫面的");
+        await Write("'\\x1b[?1049l'");
+
+        (server.TerminalHighlight, server.TerminalScrollback) = (false, 1000);
+        ssh.ApplyAppearance();
+        await Task.Delay(400);
+        T.Ok(await Js("marks.length") == "0" && await Js("term.options.scrollback") == "1000", "關掉就不標；行數立刻套用");
+        var d = new ServerDialog(server, [], []) { Owner = w, ShowActivated = false };
+        d.Show();
+        ((ListBox)T.Fld(d, "Sections")!).SelectedIndex = 1;
+        await Task.Delay(300);
+        var box = (ComboBox)T.Fld(d, "ScrollbackBox")!;
+        T.Ok(box.IsVisible && (string)box.SelectedItem == T.Tr("{0} 行").Replace("{0}", "1,000") && ((CheckBox)T.Fld(d, "HighlightBox")!).IsChecked == false, "伺服器設定讀到目前的值");
+        T.Shot(d, "server-highlight");
+        box.SelectedIndex = 2;
+        ((CheckBox)T.Fld(d, "HighlightBox")!).IsChecked = true;
+        try { T.Inv(d, "Save_Click", null, null); } catch (InvalidOperationException) { } // 不是用 ShowDialog 開的
+        d.Close();
+        T.Ok(server is { TerminalHighlight: true, TerminalScrollback: 20000 }, "存下選擇");
+        server.TerminalScrollback = 5000;
+        foreach (var t in T.Tabs(w).Skip(1).ToList()) T.Inv(w, "CloseTab", t);
     }
 
     static async Task Overview(MainWindow w, ServerProfile server)

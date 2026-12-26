@@ -117,6 +117,13 @@ public sealed partial class ServerProfile : CardItem
     /// <summary>SSH 終端機字型（空白 = Cascadia Mono）；這台電腦沒有這個字型時用預設的。</summary>
     public string TerminalFont { get; set; } = "";
 
+    /// <summary>SSH 終端機標出 error、failed、warning 等字（只改顯示的顏色）。</summary>
+    public bool TerminalHighlight { get; set; } = true;
+
+    /// <summary>SSH 終端機往上捲可以看到幾行。</summary>
+    public int TerminalScrollback { get; set; } = ScrollbackChoices[1];
+    public static readonly int[] ScrollbackChoices = [1000, 5000, 20000, 50000];
+
     /// <summary>全螢幕時浮動圓鈕在遠端畫面上的相對位置（0～1）；沒拖過 = null，用共用位置。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleX { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HandleY { get; set; }

@@ -96,7 +96,7 @@
                 </Grid>
                 <Grid x:Name="KindPage" Visibility="Collapsed">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="116"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock x:Name="KindHeader" Grid.ColumnSpan="2" Style="{StaticResource Heading}"/>
                     <!-- VNC：編碼、唯讀 -->
                     <TextBlock x:Name="EncodingLabel" Grid.Row="1" Text="{local:T '編碼'}" Style="{StaticResource Label}"/>
@@ -124,13 +124,18 @@
                     <ComboBox x:Name="FontBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8"
                       Visibility="Collapsed" AutomationProperties.Name="{local:T '終端機字型'}"
                       ToolTip="{local:T '列出這台電腦的等寬字型；字型裡沒有的字（例如中文）用微軟正黑體'}"/>
-                    <TextBlock x:Name="StartupLabel" Grid.Row="3" Text="{local:T '登入後執行'}" Style="{StaticResource Label}" Visibility="Collapsed"/>
-                    <TextBox x:Name="StartupBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" Visibility="Collapsed"
+                    <TextBlock x:Name="ScrollbackLabel" Grid.Row="3" Text="{local:T '往上捲'}" Style="{StaticResource Label}" Visibility="Collapsed"/>
+                    <ComboBox x:Name="ScrollbackBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" MinWidth="140" HorizontalAlignment="Left"
+                      Visibility="Collapsed" AutomationProperties.Name="{local:T '往上捲可以看到的行數'}" ToolTip="{local:T '往上捲可以看到幾行舊的輸出；行數越多越占記憶體'}"/>
+                    <CheckBox x:Name="HighlightBox" Grid.Row="4" Grid.Column="1" Content="{local:T '標出 error、failed、warning 等字'}" Margin="0,0,0,8" Visibility="Collapsed"
+                      ToolTip="{local:T '只改顯示的顏色，複製和存檔的內容不變；程式自己已經上色的字不改'}"/>
+                    <TextBlock x:Name="StartupLabel" Grid.Row="5" Text="{local:T '登入後執行'}" Style="{StaticResource Label}" Visibility="Collapsed"/>
+                    <TextBox x:Name="StartupBox" Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" Visibility="Collapsed"
                      AutomationProperties.Name="{local:T '登入後執行'}"
                      ToolTip="{local:T '選填：終端機分頁登入後自動執行的指令，例如 cd /var/www 或 tmux attach'}"/>
-                    <CheckBox x:Name="KeepSessionBox" Grid.Row="4" Grid.Column="1" Content="{local:T '斷線後接回原本的工作（使用 tmux）'}" Margin="0,0,0,8" Visibility="Collapsed"
+                    <CheckBox x:Name="KeepSessionBox" Grid.Row="6" Grid.Column="1" Content="{local:T '斷線後接回原本的工作（使用 tmux）'}" Margin="0,0,0,8" Visibility="Collapsed"
                       ToolTip="{local:T '終端機在主機的 tmux 裡執行，斷線或關閉分頁後，程式會留在主機上繼續跑，下次連線接回同一個畫面。主機要先安裝 tmux；要真正結束時請輸入 exit'}"/>
-                    <CheckBox x:Name="AutoLogBox" Grid.Row="5" Grid.Column="1" Content="{local:T '連線後自動記錄終端機輸出'}" Margin="0,0,0,8" Visibility="Collapsed"
+                    <CheckBox x:Name="AutoLogBox" Grid.Row="7" Grid.Column="1" Content="{local:T '連線後自動記錄終端機輸出'}" Margin="0,0,0,8" Visibility="Collapsed"
                       ToolTip="{local:T '終端機的輸出存成文字檔，每次連線一個檔案，放在「文件」的「OmniHost 記錄」資料夾'}"/>
                 </Grid>
                 <Grid x:Name="NetworkPage" Visibility="Collapsed">
