@@ -204,6 +204,7 @@ public partial class RdpView : UserControl, ISessionView
             {
                 State = SessionState.Ended;
                 EndedWithError = error != null;
+                EndError = error;
                 ShowOverlay(error == null ? L.T("連線已結束") : L.T("連線中斷"), error ?? Profile.Address);
                 Changed?.Invoke();
             }
@@ -277,6 +278,7 @@ public partial class RdpView : UserControl, ISessionView
     string _endText = "";
 
     public bool EndedWithError { get; private set; }
+    public string? EndError { get; private set; }
     /// <summary>這次連線曾經登入成功過。</summary>
     public bool EverLoggedIn => _loggedIn;
     public void ShowRetry(string text) => OverlayText.Text = _endText + "\n" + text;

@@ -27,6 +27,8 @@ public partial class MainWindow : Window
         public Ellipse? Dot;
         public required FrameworkElement Content;
         public ISessionView? View;
+        /// <summary>這次連線的記錄（直接連線沒有）。</summary>
+        public ConnectionLog.Session? Log;
         public required Button Select;
         /// <summary>頁籤上緣的顏色標籤色條（只有連線分頁有）。</summary>
         public Border? ColorStrip;
@@ -181,7 +183,7 @@ public partial class MainWindow : Window
         // 記下開著的連線分頁（依分頁順序；檔案分頁加 f），下次啟動可重開
         _openTabsAtClose = string.Join("\t", _tabs.Where(t => t.View is { State: not SessionState.Ended })
                                                   .Select(t => t.View!.Profile.Id.ToString("N") + (t.View is SftpView ? ":f" : "")));
-        foreach (var t in _tabs) { t.View?.Close(); t.Split?.Close(); TakeWindow(t)?.Dismiss(); }
+        foreach (var t in _tabs) { t.View?.Close(); t.Log?.Ended(null); t.Split?.Close(); TakeWindow(t)?.Dismiss(); }
         RemoteEdits.CleanUp();
         SaveSettings();
         if (_updating)
@@ -401,6 +403,13 @@ public partial class MainWindow : Window
 
     void KnownHosts_Click(object sender, RoutedEventArgs e) =>
         new KnownHostsDialog(KnownHostsPath, _servers, _tunnels) { Owner = this }.ShowDialog();
+
+    void ConnectionLog_Click(object sender, RoutedEventArgs e) => new ConnectionLogDialog(null) { Owner = this }.ShowDialog();
+
+    void ServerLog_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is ServerProfile p) new ConnectionLogDialog(p) { Owner = this }.ShowDialog();
+    }
 
     void About_Click(object sender, RoutedEventArgs e) => new AboutDialog { Owner = this }.ShowDialog();
 

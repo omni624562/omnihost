@@ -29,6 +29,8 @@ public interface ISessionView
 
     /// <summary>連線因錯誤而結束（不是使用者或伺服器正常結束）；自動重連依此判斷。</summary>
     bool EndedWithError => false;
+    /// <summary>連線失敗或中斷的原因（連線記錄用）；正常結束或還沒結束是 null。</summary>
+    string? EndError { get; }
     /// <summary>結束畫面上顯示自動重連的倒數說明。</summary>
     void ShowRetry(string text) { }
     /// <summary>目前的遠端畫面（截圖用）；不支援或沒有畫面時回傳 null。</summary>

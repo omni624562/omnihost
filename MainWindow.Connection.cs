@@ -104,6 +104,7 @@ public partial class MainWindow
         tab.View = view;
         UpdateTabColor(tab);
         tab.Pass = pass;
+        if (!profile.Temporary) tab.Log = new(profile, files);
         tab.Number = number;
         view.Changed += () =>
         {
@@ -116,6 +117,7 @@ public partial class MainWindow
         view.LoggedIn += () =>
         {
             loggedIn = true;
+            tab.Log?.Connected();
             // 登入成功才儲存密碼，避免存到打錯的密碼
             if (profile.RememberPassword && pass != null) CredentialStore.Save(keyHost, port, profile.User, pass);
             profile.LastConnected = DateTime.Now;
@@ -156,6 +158,7 @@ public partial class MainWindow
         RefreshServers(); // 磚顯示「連線中」
 
         await run();
+        tab.Log?.Ended(view.EndError);
 
         // 帳號或密碼錯誤：刪掉存著的（錯誤）密碼，用 OmniHost 的視窗重問；登入成功才會再記住。
         // 不這樣做的話，記住的密碼失效後每次重新連線都拿同一組舊密碼去試，永遠不會再問。（金鑰檔登入沒有密碼可問）

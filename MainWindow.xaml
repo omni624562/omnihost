@@ -118,6 +118,8 @@
                       AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '編輯 {0}'}}"/>
             <MenuItem Header="{local:T '複製一份…'}" Click="ServerDuplicate_Click"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '複製 {0}'}}"/>
+            <MenuItem Header="{local:T '連線記錄…'}" Click="ServerLog_Click"
+                      AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '連線記錄 {0}'}}"/>
             <Separator/>
             <MenuItem Header="{local:T '刪除…'}" Click="ServerDelete_Click"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '刪除 {0}'}}"/>
@@ -449,6 +451,7 @@
                             <MenuItem Header="{local:T '從 OpenSSH 設定檔匯入…'}" Click="ImportOpenSsh_Click"/>
                             <MenuItem Header="{local:T '從 PuTTY 匯入…'}" Click="ImportPutty_Click"/>
                             <Separator/>
+                            <MenuItem Header="{local:T '連線記錄…'}" Click="ConnectionLog_Click"/>
                             <MenuItem Header="{local:T '管理已信任的主機金鑰…'}" Click="KnownHosts_Click"/>
                             <Separator/>
                             <MenuItem Header="{local:T '關於 OmniHost…'}" Click="About_Click"/>

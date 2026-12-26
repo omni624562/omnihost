@@ -144,6 +144,7 @@ public partial class SftpView : UserControl, ISessionView
             if (!_closing)
             {
                 State = SessionState.Ended;
+                EndError = error;
                 ShowOverlay(error == null ? L.T("連線已結束") : L.T("連線中斷"), error ?? Profile.Address, buttons: true);
                 Changed?.Invoke();
             }
@@ -765,6 +766,7 @@ public partial class SftpView : UserControl, ISessionView
     public bool Transferring => _transferCts != null;
     /// <summary>帳號、密碼或金鑰不對而登入失敗。</summary>
     public bool LogonFailed { get; private set; }
+    public string? EndError { get; private set; }
     /// <summary>正在傳輸或刪除的項目名稱（做完一個就清空），失敗或取消時用來說明停在哪裡。</summary>
     string _current = "";
 

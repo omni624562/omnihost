@@ -343,6 +343,7 @@ public partial class MainWindow
     {
         if (tab == _home) return;
         tab.View?.Close();
+        tab.Log?.Ended(null); // 使用者自己關的；已經中斷的在 ConnectToAsync 記過了
         tab.Split?.Close();
         int index = _tabs.IndexOf(tab);
         _tabs.Remove(tab);

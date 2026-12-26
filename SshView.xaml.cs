@@ -118,6 +118,7 @@ public partial class SshView : UserControl, ISessionView
             {
                 State = SessionState.Ended;
                 EndedWithError = error != null;
+                EndError = error;
                 _endText = error ?? Profile.Address;
                 ShowOverlay(error == null ? L.T("連線已結束") : L.T("連線中斷"), _endText);
                 Changed?.Invoke();
@@ -758,6 +759,7 @@ public partial class SshView : UserControl, ISessionView
     }
 
     public bool EndedWithError { get; private set; }
+    public string? EndError { get; private set; }
     /// <summary>帳號、密碼或金鑰不對而登入失敗。</summary>
     public bool LogonFailed { get; private set; }
     string _endText = "";

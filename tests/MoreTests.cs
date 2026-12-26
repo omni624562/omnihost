@@ -216,5 +216,72 @@ static class MoreTests
         quick = Quick();
         T.Ok(quick.StartsWith(T.Tr("重新開啟") + ":" + server.DisplayName) && listBox.Items.Cast<QuickItem>().Count(i => i.Tag == T.Tr("重新開啟")) == 1,
              "快速連線面板最前面是「重新開啟」剛關的那一台（同一台只列一次）：" + quick);
+
+        T.Section("連線記錄");
+        var log = ConnectionLog.Load().Entries;
+        T.Ok(log.Count >= 2 && log.All(e => e.Kind == "SSH" && e.Server == server.Id && e.Name == server.DisplayName && e.Seconds >= 0 && e.Error == ""), $"前面關掉的終端機都記了一筆，也有時間長度（{log.Count} 筆）");
+        ConnectionLog.Clear(null);
+        T.Eq(ConnectionLog.Load().Entries.Count, 0, "可以清除");
+
+        async Task<object> Open(ServerProfile p)
+        {
+            _ = T.Inv(w, "ConnectToAsync", p, false, null, "x", 0, -1, true, null, null);
+            object tab = T.Tabs(w).Last();
+            await T.Until(() => T.Prop(T.Fld(tab, "View")!, "State")!.ToString() != "Connecting", 40);
+            await Task.Delay(300);
+            return tab;
+        }
+        List<ConnectionLogDialog.Row> Rows(ServerProfile? only, string? shot = null)
+        {
+            var d = new ConnectionLogDialog(only) { Owner = w, ShowActivated = false };
+            d.Show();
+            d.UpdateLayout();
+            if (shot != null) T.Shot(d, shot);
+            var rows = ((ListView)T.Fld(d, "List")!).Items.Cast<ConnectionLogDialog.Row>().ToList();
+            d.Close();
+            return rows;
+        }
+        // 埠 1 沒有程式在聽，會被拒絕
+        var broken = new ServerProfile { Kind = ServerKind.Ssh, Name = "log-broken", Host = "127.0.0.1", Port = 1, User = "u" };
+        servers.Add(broken);
+        object live = await Open(server), failed = await Open(broken);
+        log = ConnectionLog.Load().Entries;
+        T.Eq(log.Count, 2, "連上的與沒連上的各一筆");
+        T.Ok(log[0].Seconds == null && log[0].Error == "" && ConnectionLog.IsActive(log[0]), "連線中的先記下來");
+        T.Ok(log[1].Name == "log-broken" && log[1].Seconds == null && log[1].Error.Length > 0, "沒連上的記下原因：" + log[1].Error);
+        T.Lacks(File.ReadAllText(Path.Combine(T.Data, "connections.json")), "\"x\"", "不會記下密碼");
+        var rows = Rows(null, "connection-log");
+        T.Ok(rows.Count == 2 && rows[0].Name == "log-broken" && rows[1].Result == T.Tr("連線中"), "新的在最上面；還連著的顯示連線中");
+        T.Eq(Rows(broken).Count, 1, "從伺服器選單打開時只列那一台");
+        T.Inv(w, "CloseTab", failed);
+        T.Inv(w, "CloseTab", live);
+        await Task.Delay(300);
+        log = ConnectionLog.Load().Entries;
+        T.Ok(log.Count == 2 && log[0].Seconds >= 0 && log[0].Error == "" && log[1].Seconds == null, "關閉分頁後補上時間長度，不會重複記");
+        ConnectionLog.Clear(broken.Id);
+        T.Ok(ConnectionLog.Load().Entries is [var kept] && kept.Server == server.Id, "只清除一台的記錄");
+
+        var direct2 = new ServerProfile { Kind = ServerKind.Ssh, Host = "127.0.0.1", Port = 1, User = "u", Temporary = true };
+        T.Inv(w, "CloseTab", await Open(direct2));
+        T.Eq(ConnectionLog.Load().Entries.Count, 1, "沒有儲存的直接連線不記錄");
+        ConnectionLog.SetEnabled(false);
+        T.Inv(w, "CloseTab", await Open(broken));
+        T.Eq(ConnectionLog.Load().Entries.Count, 1, "關閉記錄後不再增加，原有的保留");
+        ConnectionLog.SetEnabled(true);
+        servers.Remove(broken);
+
+        string logFile = Path.Combine(T.Data, "connections.json");
+        File.WriteAllText(logFile, System.Text.Json.JsonSerializer.Serialize(new ConnectionLog.Data
+        {
+            Entries = [.. Enumerable.Range(0, ConnectionLog.Max).Select(i => new ConnectionEntry { Name = "old" + i, Time = DateTime.Now.AddDays(-2) })],
+        }));
+        new ConnectionLog.Session(server, true).Ended("測試");
+        log = ConnectionLog.Load().Entries;
+        T.Ok(log.Count == ConnectionLog.Max && log[0].Name == "old1" && log[^1] is { Kind: "SFTP", Error: "測試" }, "只留最近 1,000 筆");
+        T.Eq(Rows(null)[^1].Result, T.Tr("沒有記錄到結束時間"), "程式沒有正常結束的不會當成連線中");
+        File.WriteAllText(logFile, "{壞掉");
+        T.Ok(ConnectionLog.Load() is { Enabled: true, Entries.Count: 0 }, "檔案壞掉時當成沒有記錄");
+        T.Eq(string.Join("|", new[] { 5.0, 65, 3725 }.Select(ConnectionLogDialog.Duration)),
+             string.Join("|", T.Tr("{0} 秒").Replace("{0}", "5"), T.Tr("{0} 分 {1} 秒").Replace("{0}", "1").Replace("{1}", "5"), T.Tr("{0} 小時 {1} 分").Replace("{0}", "1").Replace("{1}", "2")), "時間長度的寫法");
     }
 }
