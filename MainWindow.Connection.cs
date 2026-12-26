@@ -79,6 +79,7 @@ public partial class MainWindow
                 VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
                 AskPassphrase = () => AskKeyPassphrase(profile),
             };
+            sftp.ProfileChanged += () => ServerStore.Save(_servers); // 改了常用路徑
             view = sftp;
             run = () => sftp.RunAsync(pass, _tunnelManager);
         }

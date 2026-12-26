@@ -193,10 +193,12 @@ public partial class SftpView : UserControl, ISessionView
             SetTransferText(L.F($"無法開啟本機資料夾：{ex.Message}"), StatusKind.Error);
             return Task.CompletedTask;
         }
+        _localItems = items;
+        if (path != _localPath) LocalFilter.Clear(); // 換資料夾就不再篩選；重新整理時保留
         _localPath = path;
         LocalPathBox.Text = path;
         BuildLocalCrumbs();
-        LocalList.ItemsSource = Sorted(items);
+        ApplyLocalFilter();
         UpdateTransferButtons();
         return Task.CompletedTask;
     }
@@ -273,9 +275,6 @@ public partial class SftpView : UserControl, ISessionView
     }
 
     void LocalPath_LostFocus(object sender, KeyboardFocusChangedEventArgs e) => EndEditPath(LocalPathBox, _localPath);
-
-    static List<FileItem> Sorted(IEnumerable<FileItem> items) =>
-        items.OrderByDescending(i => i.IsDir).ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     string LocalParent() => _localPath.Length == 0 ? "" : Directory.GetParent(_localPath)?.FullName ?? "";
 
@@ -404,22 +403,18 @@ public partial class SftpView : UserControl, ISessionView
             SetTransferText(L.F($"無法開啟遠端資料夾：{ex.Message}"), StatusKind.Error);
             return;
         }
+        _remoteItems = items;
+        string before = _remotePath;
         _remotePath = path.Length > 1 ? path.TrimEnd('/') : path;
+        if (_remotePath != before) RemoteFilter.Clear();
         RemotePathBox.Text = _remotePath;
         BuildRemoteCrumbs();
-        _remoteItems = items;
         MarkEdits();
         ApplyRemoteFilter();
         UpdateDetail();
     }
 
     List<FileItem> _remoteItems = [];
-
-    /// <summary>預設不顯示「.」開頭的隱藏檔；按「顯示隱藏檔」才列出。</summary>
-    void ApplyRemoteFilter() =>
-        RemoteList.ItemsSource = Sorted(ShowHiddenToggle.IsChecked == true
-            ? _remoteItems
-            : _remoteItems.Where(i => !i.Name.StartsWith('.')));
 
     void ShowHidden_Changed(object sender, RoutedEventArgs e) => ApplyRemoteFilter();
 

@@ -19,6 +19,68 @@ static class SftpTests
         return view!;
     }
 
+    static async Task Lists(MainWindow w, SftpView view)
+    {
+        T.Section("排序、篩選與常用路徑");
+        void Add(string name, int size, uint day) => MiniSftp.Files["/logs/" + name] = new() { Data = new byte[size], Time = 1_700_000_000 + day * 86400 };
+        MiniSftp.Files["/logs"] = new() { Dir = true };
+        MiniSftp.Files["/logs/z_dir"] = new() { Dir = true };
+        Add("b.log", 10, 3); Add("a.log", 300, 1); Add("C.txt", 20, 2); Add(".hidden.log", 1, 9);
+        await (Task)T.Inv(view, "ShowLocalAsync", Path.Combine(T.Out, "from"))!; // 截圖不拍使用者的資料夾
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/logs")!;
+        var list = (ListView)T.Fld(view, "RemoteList")!;
+        var header = (Grid)T.Fld(view, "RemoteHeader")!;
+        var filter = (TextBox)T.Fld(view, "RemoteFilter")!;
+        string Names() => string.Join(",", list.Items.Cast<FileItem>().Select(i => i.Name));
+        void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        void Sort(int column) => Click((Button)header.Children[column]);
+        T.Eq(Names(), "z_dir,a.log,b.log,C.txt", "預設依名稱，資料夾在前");
+        Sort(1);
+        T.Eq(Names(), "z_dir,a.log,C.txt,b.log", "按「大小」：最大的在前，資料夾還是在前");
+        T.Eq((string)((Button)header.Children[1]).Content, T.Tr("大小") + " ↓", "標題有箭頭");
+        Sort(1);
+        T.Eq(Names(), "z_dir,b.log,C.txt,a.log", "再按一次反向");
+        Sort(2);
+        T.Eq(Names(), "z_dir,b.log,C.txt,a.log", "按「修改時間」：最新的在前");
+        list.SelectAll();
+        filter.Text = "LOG";
+        T.Eq(Names(), "b.log,a.log", "篩選不分大小寫，隱藏檔不會跑出來");
+        T.Eq(list.SelectedItems.Count, 2, "被篩掉的不再是選取狀態");
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/logs")!;
+        T.Eq(Names(), "b.log,a.log", "重新整理後排序和篩選都還在");
+        await Task.Delay(200);
+        T.Shot(w, "sftp-filter");
+        filter.Text = "nothing";
+        T.Ok(((TextBlock)T.Fld(view, "RemoteNoMatch")!).IsVisible, "沒有符合的有說明");
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/logs/z_dir")!;
+        T.Ok(filter.Text == "" && !((TextBlock)T.Fld(view, "RemoteNoMatch")!).IsVisible, "換資料夾就清掉篩選");
+
+        var button = (Button)T.Fld(view, "PlacesButton")!;
+        List<MenuItem> Menu() { Click(button); return [.. button.ContextMenu!.Items.OfType<MenuItem>()]; }
+        string Text(MenuItem m) => ((TextBlock)m.Header).Text;
+        void Pick(string text) { Menu().Single(m => Text(m) == T.Tr(text)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); button.ContextMenu!.IsOpen = false; }
+        Pick("加入目前的資料夾");
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/logs")!;
+        Pick("加入目前的資料夾");
+        T.Eq(string.Join(",", view.Profile.RemotePlaces), "/logs/z_dir,/logs", "加入兩個常用路徑");
+        T.Has(File.ReadAllText(Path.Combine(T.Data, "servers.json")), "/logs/z_dir", "存進伺服器清單");
+        var menu = Menu();
+        T.Ok(menu.Count == 4 && menu[1].IsChecked && Text(menu[2]) == T.Tr("移除目前的資料夾"), "目前的資料夾打勾，可以移除");
+        await Task.Delay(400);
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(button.ContextMenu!)!).Handle, "places-menu");
+        button.ContextMenu!.IsOpen = false;
+        Pick("/logs/z_dir");
+        await T.Until(() => (string)T.Fld(view, "_remotePath")! == "/logs/z_dir");
+        T.Eq((string)T.Fld(view, "_remotePath")!, "/logs/z_dir", "按一下就切換過去");
+        Pick("移除目前的資料夾");
+        T.Eq(string.Join(",", view.Profile.RemotePlaces), "/logs", "移除");
+        var edit = new SnippetsDialog("places", "hint", ["/logs"]) { Owner = w, ShowActivated = false };
+        edit.Show();
+        ((TextBox)T.Fld(edit, "Box")!).Text = "/a\r\n\r\n/b";
+        T.Ok(string.Join(",", edit.Lines) == "/a,/b" && !File.Exists(Path.Combine(T.Data, "snippets.txt")), "管理視窗一行一個，不會動到指令片段");
+        edit.Close();
+    }
+
     public static async Task Run(MainWindow w)
     {
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
@@ -96,6 +158,8 @@ static class SftpTests
         Click();
         await Idle();
         T.Ok(MiniSftp.Files["/home/b.iso"].Data.AsSpan().SequenceEqual(big) && MiniSftp.Written == big.Length, "遠端的內容接不起來時從頭傳");
+
+        await Lists(w, view);
 
         T.Section("遠端檔案的權限");
         MiniSftp.Files["/home/a.bin"].Mode = Convert.ToInt32("4755", 8);

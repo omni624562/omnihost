@@ -3,19 +3,33 @@ using System.Windows;
 
 namespace OmniHost;
 
-/// <summary>編輯 SSH 指令片段：一行一個指令。</summary>
+/// <summary>編輯 SSH 指令片段：一行一個指令。SFTP 的常用路徑也用同一個視窗。</summary>
 public partial class SnippetsDialog : Window
 {
-    public SnippetsDialog()
+    readonly bool _snippets = true;
+
+    public SnippetsDialog() : this(SnippetStore.Load()) { }
+
+    /// <summary>編輯別的清單：按「儲存」後由呼叫的人從 Lines 取出來存。</summary>
+    internal SnippetsDialog(string title, string hint, List<string> lines) : this(lines)
+    {
+        _snippets = false;
+        (Title, Hint.Text) = (title, hint);
+        System.Windows.Automation.AutomationProperties.SetName(Box, title);
+    }
+
+    SnippetsDialog(List<string> lines)
     {
         InitializeComponent();
-        Box.Text = string.Join(Environment.NewLine, SnippetStore.Load());
+        Box.Text = string.Join(Environment.NewLine, lines);
         Loaded += (_, _) => { Box.Focus(); Box.CaretIndex = Box.Text.Length; };
     }
 
+    internal List<string> Lines => Box.Text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+
     void Save_Click(object sender, RoutedEventArgs e)
     {
-        SnippetStore.Save(Box.Text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList());
+        if (_snippets) SnippetStore.Save(Lines);
         DialogResult = true;
     }
 }

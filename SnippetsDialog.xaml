@@ -10,7 +10,7 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+        <TextBlock x:Name="Hint" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    Text="{local:T '一行一個指令。在 SSH 終端機分頁按標題列的「指令片段」，按一下就會送出並執行（等同打完按 Enter）。&#x0a;每次要填不同內容的地方用大括號包起來，例如 systemctl status \{服務\}，執行前會先問你。'}"/>
         <TextBox x:Name="Box" Grid.Row="1" AcceptsReturn="True" TextWrapping="NoWrap"
                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"

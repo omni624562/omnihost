@@ -105,8 +105,11 @@
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
         </Style>
 
-        <Style x:Key="ColumnHeader" TargetType="TextBlock">
+        <!-- 欄位標題：按一下依這一欄排序，再按一次反向 -->
+        <Style x:Key="ColumnHeader" TargetType="Button" BasedOn="{StaticResource CrumbButton}">
             <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="0,1"/>
+            <Setter Property="ToolTip" Value="{local:T '按一下依這一欄排序，再按一次反向'}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
         </Style>
 
@@ -170,6 +173,13 @@
                             <Button Style="{StaticResource PaneIcon}" Content="&#xE8F4;" ToolTip="{local:T '新增資料夾'}"
                                     AutomationProperties.Name="{local:T '本機新增資料夾'}" Click="LocalNewFolder_Click"/>
                         </StackPanel>
+                        <Grid Margin="8,0,8,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="0.01*"/><ColumnDefinition Width="*" MaxWidth="180"/></Grid.ColumnDefinitions>
+                            <TextBox x:Name="LocalFilter" Grid.Column="1" FontSize="12" Padding="8,0" Height="28" MinHeight="0" VerticalContentAlignment="Center" TextChanged="LocalFilter_Changed" KeyDown="Filter_KeyDown"
+                                     ToolTip="{local:T '只顯示名稱包含這些字的項目，Esc 清除'}" AutomationProperties.Name="{local:T '本機篩選'}"/>
+                            <TextBlock x:Name="LocalFilterHint" Grid.Column="1" Text="{local:T '篩選'}" FontSize="12" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </Grid>
                     </DockPanel>
                     <!-- 欄位標題 -->
                     <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
@@ -179,11 +189,13 @@
                                 <ColumnDefinition Width="80"/>
                                 <ColumnDefinition Width="140"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{local:T '名稱'}" Style="{StaticResource ColumnHeader}"/>
-                            <TextBlock Grid.Column="1" Text="{local:T '大小'}" HorizontalAlignment="Right" Style="{StaticResource ColumnHeader}"/>
-                            <TextBlock Grid.Column="2" Text="{local:T '修改時間'}" Margin="20,0,0,0" Style="{StaticResource ColumnHeader}"/>
+                            <Button Tag="name" HorizontalAlignment="Left" Style="{StaticResource ColumnHeader}" Click="LocalSort_Click"/>
+                            <Button Grid.Column="1" Tag="size" HorizontalAlignment="Right" Style="{StaticResource ColumnHeader}" Click="LocalSort_Click"/>
+                            <Button Grid.Column="2" Tag="time" HorizontalAlignment="Left" Margin="20,0,0,0" Style="{StaticResource ColumnHeader}" Click="LocalSort_Click"/>
                         </Grid>
                     </Border>
+                    <TextBlock x:Name="LocalNoMatch" DockPanel.Dock="Top" Margin="16,12" TextWrapping="Wrap" Visibility="Collapsed"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ListView x:Name="LocalList" Style="{StaticResource FileList}"
                               MouseDoubleClick="LocalList_DoubleClick" KeyDown="LocalList_KeyDown"
                               SelectionChanged="List_SelectionChanged" PreviewMouseRightButtonDown="List_PreviewMouseRightDown"
@@ -245,6 +257,15 @@
                                           ToolTip="{local:T '顯示名稱以「.」開頭的隱藏檔與資料夾'}"
                                           Checked="ShowHidden_Changed" Unchecked="ShowHidden_Changed"/>
                         </StackPanel>
+                        <Button x:Name="PlacesButton" DockPanel.Dock="Left" FontSize="12" Padding="10,3" Margin="6,0,0,0" VerticalAlignment="Center" Click="Places_Click"
+                                Content="{local:T '常用路徑'}" ToolTip="{local:T '這台主機的常用路徑：快速切換，或加入目前的資料夾'}"/>
+                        <Grid Margin="8,0,8,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="0.01*"/><ColumnDefinition Width="*" MaxWidth="180"/></Grid.ColumnDefinitions>
+                            <TextBox x:Name="RemoteFilter" Grid.Column="1" FontSize="12" Padding="8,0" Height="28" MinHeight="0" VerticalContentAlignment="Center" TextChanged="RemoteFilter_Changed" KeyDown="Filter_KeyDown"
+                                     ToolTip="{local:T '只顯示名稱包含這些字的項目，Esc 清除'}" AutomationProperties.Name="{local:T '遠端篩選'}"/>
+                            <TextBlock x:Name="RemoteFilterHint" Grid.Column="1" Text="{local:T '篩選'}" FontSize="12" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </Grid>
                     </DockPanel>
                     <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
                         <Grid x:Name="RemoteHeader" Margin="12,4,12,6">
@@ -253,11 +274,13 @@
                                 <ColumnDefinition Width="80"/>
                                 <ColumnDefinition Width="140"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{local:T '名稱'}" Style="{StaticResource ColumnHeader}"/>
-                            <TextBlock Grid.Column="1" Text="{local:T '大小'}" HorizontalAlignment="Right" Style="{StaticResource ColumnHeader}"/>
-                            <TextBlock Grid.Column="2" Text="{local:T '修改時間'}" Margin="20,0,0,0" Style="{StaticResource ColumnHeader}"/>
+                            <Button Tag="name" HorizontalAlignment="Left" Style="{StaticResource ColumnHeader}" Click="RemoteSort_Click"/>
+                            <Button Grid.Column="1" Tag="size" HorizontalAlignment="Right" Style="{StaticResource ColumnHeader}" Click="RemoteSort_Click"/>
+                            <Button Grid.Column="2" Tag="time" HorizontalAlignment="Left" Margin="20,0,0,0" Style="{StaticResource ColumnHeader}" Click="RemoteSort_Click"/>
                         </Grid>
                     </Border>
+                    <TextBlock x:Name="RemoteNoMatch" DockPanel.Dock="Top" Margin="16,12" TextWrapping="Wrap" Visibility="Collapsed"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ListView x:Name="RemoteList" Style="{StaticResource FileList}"
                               MouseDoubleClick="RemoteList_DoubleClick" KeyDown="RemoteList_KeyDown"
                               SelectionChanged="List_SelectionChanged" PreviewMouseRightButtonDown="List_PreviewMouseRightDown"
