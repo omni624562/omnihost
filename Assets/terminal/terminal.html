@@ -304,6 +304,17 @@
     }
     return { s, cols };
   }
+  // 畫面加上往上捲得到的內容（存成 Markdown 用）；太長而自動折行的接回同一行
+  function allText() {
+    const buf = term.buffer.active;
+    let s = '';
+    for (let y = 0; y < buf.length; y++) {
+      const line = buf.getLine(y), next = buf.getLine(y + 1);
+      if (y && !line.isWrapped) s += '\n';
+      s += line.translateToString(!(next && next.isWrapped));
+    }
+    return s;
+  }
   function findAll() {
     matches = [];
     const text = q.value.toLowerCase();

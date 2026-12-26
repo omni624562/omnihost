@@ -59,10 +59,54 @@ public partial class MainWindow
         if (_active == tab) { UpdateToolbar(); tab.View?.FocusScreen(); }
     }
 
-    /// <summary>記錄按鈕：開始或停止目前 SSH 分頁的工作階段記錄。</summary>
+    /// <summary>記錄按鈕的選單：把目前內容存成 Markdown，或從現在開始記錄。</summary>
     void LogButton_Click(object sender, RoutedEventArgs e)
     {
         if (_active.View is not SshView ssh) return;
+        var menu = new ContextMenu
+        {
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
+            PlacementTarget = LogButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
+        void Add(string header, Action click)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) => click();
+            menu.Items.Add(item);
+        }
+        if (_active.Split is SshView right)
+        {
+            Add(L.T("把左邊窗格存成 Markdown…"), () => _ = SaveTerminalAsync(ssh));
+            Add(L.T("把右邊窗格存成 Markdown…"), () => _ = SaveTerminalAsync(right));
+        }
+        else Add(L.T("把目前內容存成 Markdown…"), () => _ = SaveTerminalAsync(ssh));
+        if (ssh.LogPath != null) Add(L.T("停止記錄"), () => ToggleLog(ssh));
+        else Add(L.T("從現在開始記錄（文字檔）"), () => ToggleLog(ssh));
+        LogButton.ContextMenu = menu;
+        menu.Closed += (_, _) => LogButton.ContextMenu = null; // 內容跟著目前分頁，每次重新產生
+        menu.IsOpen = true;
+    }
+
+    async Task SaveTerminalAsync(SshView ssh)
+    {
+        string text = await ssh.ExportTextAsync(); // 先取內容，選檔名時新來的輸出不算
+        string name = string.Concat(ssh.Profile.DisplayName.Split(System.IO.Path.GetInvalidFileNameChars()));
+        var dlg = new Microsoft.Win32.SaveFileDialog { Title = L.T("存成 Markdown"), Filter = "Markdown (*.md)|*.md", FileName = $"{name} {DateTime.Now:yyyyMMdd-HHmm}.md" };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            System.IO.File.WriteAllText(dlg.FileName, text);
+            ssh.ShowNotice(L.T("已存到 ") + dlg.FileName, false);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, L.T("存成 Markdown"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>開始或停止這個終端機的工作階段記錄。</summary>
+    void ToggleLog(SshView ssh)
+    {
         if (ssh.LogPath is { } path)
         {
             ssh.StopLog();
@@ -76,9 +120,9 @@ public partial class MainWindow
     void UpdateLogButton()
     {
         string? path = (_active.View as SshView)?.LogPath;
-        string tip = path != null ? L.T("停止記錄（記錄中：") + path + L.T("）") : L.T("開始記錄終端機輸出（存成文字檔）");
+        string tip = path != null ? L.T("記錄中：") + path : L.T("存下終端機內容");
         LogButton.ToolTip = tip;
-        AutomationProperties.SetName(LogButton, path != null ? L.T("停止記錄") : L.T("開始記錄"));
+        AutomationProperties.SetName(LogButton, path != null ? L.T("存下終端機內容（記錄中）") : L.T("存下終端機內容"));
         if (path != null) LogButton.Foreground = new SolidColorBrush(Color.FromRgb(0xE2, 0x4B, 0x4A));
         else LogButton.ClearValue(ForegroundProperty);
     }

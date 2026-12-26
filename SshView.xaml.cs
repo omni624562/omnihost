@@ -783,6 +783,13 @@ public partial class SshView : UserControl, ISessionView
         }
     }
 
+    /// <summary>終端機目前的內容（畫面加上往上捲得到的部分），Markdown 格式；看起來像密碼或金鑰的部分會遮住。</summary>
+    internal async Task<string> ExportTextAsync()
+    {
+        string text = JsonSerializer.Deserialize<string>(await Web.CoreWebView2.ExecuteScriptAsync("allText()")) ?? "";
+        return L.F($"# 終端機：{Profile.DisplayName}") + $"\n\n- {DateTime.Now:yyyy/MM/dd HH:mm}\n- {Profile.Address}\n\n" + AiPanel.Fence(AiClient.Mask(text)).TrimEnd() + "\n";
+    }
+
     // ── 工作階段記錄：把終端機輸出存成文字檔 ─────────────
 
     StreamWriter? _log;

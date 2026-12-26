@@ -368,7 +368,7 @@ public partial class AiPanel : UserControl
     public string HostName { get; init; } = "";
 
     /// <summary>程式碼區塊；內容裡有連續的反引號時，外框要比它長。</summary>
-    static string Fence(string text)
+    internal static string Fence(string text)
     {
         int longest = 0, run = 0;
         foreach (char c in text) longest = Math.Max(longest, run = c == '`' ? run + 1 : 0);

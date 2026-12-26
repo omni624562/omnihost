@@ -417,7 +417,7 @@
                 <!-- SSH 分割窗格：右邊再開一個連到同一台的終端機 -->
                 <Button x:Name="SplitButton" Style="{StaticResource TitleIconButton}" Content="&#xE8A0;" Visibility="Collapsed"
                         Click="SplitButton_Click"/>
-                <!-- SSH 工作階段記錄：終端機輸出存成文字檔，記錄中圖示變紅 -->
+                <!-- 存下 SSH 終端機內容：目前內容存成 Markdown，或從現在起記錄成文字檔（記錄中圖示變紅） -->
                 <Button x:Name="LogButton" Style="{StaticResource TitleIconButton}" Content="&#xE7C8;" Visibility="Collapsed"
                         Click="LogButton_Click"/>
                 <Button x:Name="DisconnectButton" Style="{StaticResource TitleIconButton}" Content="&#xE7E8;" Visibility="Collapsed"

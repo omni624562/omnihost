@@ -15,7 +15,35 @@ static class ToolTests
         await Variables(w);
         await Ending(w, server);
         await Alerts(w, server);
+        await SaveText(w, server);
         await Multi(w, server);
+    }
+
+    static async Task SaveText(MainWindow w, ServerProfile server)
+    {
+        T.Section("終端機內容存成 Markdown");
+        var ssh = await Open(w, server);
+        var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(ssh, "Web")!;
+        await web.CoreWebView2.ExecuteScriptAsync("window.done = 0; term.write('\\x1bc\\x1b[31m第一行\\x1b[0m\\r\\n' + 'x'.repeat(term.cols + 20) + '\\r\\nDB_PASSWORD=hunter2\\r\\n```\\r\\n' + Array.from({ length: 300 }, (_, i) => 'line' + i).join('\\r\\n') + '\\r\\n', () => { window.done = 1; })");
+        for (int i = 0; i < 50 && await web.CoreWebView2.ExecuteScriptAsync("window.done") != "1"; i++) await Task.Delay(50);
+        string md = await ssh.ExportTextAsync();
+        File.WriteAllText(Path.Combine(T.Out, "terminal.md"), md);
+        T.Ok(md.StartsWith("# ") && md.Contains(ssh.Profile.Address), "開頭有主機與時間");
+        T.Ok(md.Contains("````\n第一行\nxxx") && md.EndsWith("\n````\n"), "內容在程式碼區塊裡，沒有顏色控制碼，內容有反引號時外框加長");
+        T.Ok(md.Contains("\nline0\n") && md.Contains("\nline299\n"), "包含已經捲上去的內容");
+        T.Ok(System.Text.RegularExpressions.Regex.IsMatch(md, "\nx{" + (int.Parse(await web.CoreWebView2.ExecuteScriptAsync("term.cols")) + 20) + "}\n"), "自動折行的接回同一行");
+        T.Lacks(md, "hunter2", "密碼遮住");
+
+        var button = (Button)T.Fld(w, "LogButton")!;
+        string[] Menu()
+        {
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            return button.ContextMenu!.Items.OfType<MenuItem>().Select(m => (string)m.Header).ToArray();
+        }
+        T.Eq(string.Join("|", Menu()), T.Tr("把目前內容存成 Markdown…") + "|" + T.Tr("從現在開始記錄（文字檔）"), "按鈕打開選單");
+        await Task.Delay(400);
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(button.ContextMenu!)!).Handle, "save-menu");
+        button.ContextMenu!.IsOpen = false;
     }
 
     static async Task Multi(MainWindow w, ServerProfile server)
