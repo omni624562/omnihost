@@ -98,7 +98,7 @@ public partial class DetachedWindow : Window
     {
         var menu = new ContextMenu
         {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
             PlacementTarget = ScreenshotButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
         var copy = new MenuItem { Header = L.T("複製到剪貼簿") };

@@ -247,7 +247,11 @@ public partial class MainWindow
     {
         var tab = _active;
         if (tab.View is not { Profile.IsSsh: true } view) return;
-        var menu = new ContextMenu { PlacementTarget = NewTabMenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var menu = new ContextMenu
+        {
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14, // 不沿用按鈕的圖示字型，文字會變成方框
+            PlacementTarget = NewTabMenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
         UseOpaqueMenuWindow(menu);
         string name = view.Profile.DisplayName;
         var again = new MenuItem { Header = L.F($"再開一個：{name}").Replace("_", "__") };
@@ -448,7 +452,11 @@ public partial class MainWindow
     /// <summary>「所有分頁」清單（分頁放不下時才有按鈕）：每個分頁一列，前面是連線狀態，目前的分頁打勾。</summary>
     void TabListButton_Click(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu { PlacementTarget = TabListButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var menu = new ContextMenu
+        {
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14, // 不沿用按鈕的圖示字型，文字會變成方框
+            PlacementTarget = TabListButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
         UseOpaqueMenuWindow(menu);
         foreach (var tab in _tabs.Where(t => t != _home))
         {

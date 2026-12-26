@@ -65,7 +65,7 @@ public partial class MainWindow
         if (_active.View is not SshView ssh) return;
         var menu = new ContextMenu
         {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
             PlacementTarget = LogButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
         void Add(string header, Action click)
@@ -133,7 +133,7 @@ public partial class MainWindow
         if (_active.View is not SshView ssh) return;
         var menu = new ContextMenu
         {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
             PlacementTarget = SnippetButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
         var snippets = SnippetStore.Load();
@@ -182,7 +182,7 @@ public partial class MainWindow
     {
         var menu = new ContextMenu
         {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = SystemFonts.MessageFontSize,
+            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
             PlacementTarget = ScreenshotButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
         var copy = new MenuItem { Header = L.T("複製到剪貼簿") };

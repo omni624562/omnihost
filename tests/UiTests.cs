@@ -523,6 +523,8 @@ static class UiTests
 
     // ── 關於 OmniHost ────────────────────────────────────
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+
     public static async Task About(MainWindow w)
     {
         T.Section("關於 OmniHost");
@@ -530,17 +532,39 @@ static class UiTests
         T.Eq((menu.Items[^1] as MenuItem)?.Header as string, T.Tr("關於 OmniHost…"), "設定選單最下面有「關於 OmniHost…」");
         T.Eq(menu.Items.OfType<MenuItem>().Count(), 8, "設定選單第一層只有 8 項");
         T.Eq(menu.Items.OfType<MenuItem>().Sum(m => Math.Max(1, m.Items.OfType<MenuItem>().Count())), 21, "原本的項目都還在（含 3 種語言）");
-        ((Button)T.Fld(w, "SettingsButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        await Task.Delay(400);
+        // 選單視窗顯示後，每次畫面更新時看它離定位多遠：系統樣式會從上方 90 滑下來，應該一出現就在定位
+        double moved = 0;
+        FrameworkElement? watched = null;
+        EventHandler watch = (_, _) => { if (watched?.RenderTransform is { } t && PresentationSource.FromVisual(watched) is System.Windows.Interop.HwndSource { IsDisposed: false } shown && IsWindowVisible(shown.Handle)) moved = Math.Max(moved, Math.Abs(t.Value.OffsetY)); };
+        System.Windows.Media.CompositionTarget.Rendering += watch;
+        for (int i = 1; i <= 3; i++)
+        {
+            menu.ApplyTemplate();
+            watched = (FrameworkElement)menu.Template.FindName("Border", menu);
+            ((Button)T.Fld(w, "SettingsButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Task.Delay(400);
+            T.Ok(menu.IsOpen && moved < 0.5, $"第 {i} 次打開選單，直接出現在定位（位移 {moved:0.0}）");
+            if (i < 3) { menu.IsOpen = false; await Task.Delay(200); }
+            moved = 0;
+        }
+        T.Eq(menu.FontSize, 14, "選單字級和其他選單相同");
         T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(menu)!).Handle, "settings-menu");
         foreach (var sub in menu.Items.OfType<MenuItem>().Where(m => m.HasItems).Take(3).ToList())
         {
+            sub.ApplyTemplate();
+            (watched, moved) = ((FrameworkElement)sub.Template.FindName("SubmenuBorder", sub), 0);
             sub.IsSubmenuOpen = true;
             await Task.Delay(400);
+            sub.IsSubmenuOpen = false;
+            await Task.Delay(200);
+            sub.IsSubmenuOpen = true;
+            await Task.Delay(400);
+            T.Ok(watched != null && moved < 0.5, $"子選單直接出現在定位（位移 {moved:0.0}）");
             T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual((MenuItem)sub.Items[0]!)!).Handle, "settings-sub-" + menu.Items.IndexOf(sub));
             sub.IsSubmenuOpen = false;
         }
         menu.IsOpen = false;
+        System.Windows.Media.CompositionTarget.Rendering -= watch;
         T.Ok(!((MenuItem)T.Fld(w, "ShowHostStatus")!).IsChecked && !SshView.HostStatusEnabled, "主機狀態列預設關閉");
         var dialog = new AboutDialog { Owner = w, ShowActivated = false };
         dialog.Show();

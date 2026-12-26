@@ -7,6 +7,14 @@ using OmniHost;
 /// <summary>快速連線面板（切換分頁、重新開啟、直接連線）、匯入 OpenSSH／PuTTY、空首頁、同步輸入的對象、終端機與檔案互開。</summary>
 static class MoreTests
 {
+    static ContextMenu? OpenMenu(DependencyObject? o)
+    {
+        if (o is null or ContextMenu) return o as ContextMenu;
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(o); i++)
+            if (OpenMenu(System.Windows.Media.VisualTreeHelper.GetChild(o, i)) is { } menu) return menu;
+        return null;
+    }
+
     public static async Task Run(MainWindow w)
     {
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
@@ -110,6 +118,18 @@ static class MoreTests
         T.Inv(w, "ServerOpenAnother_Click", new FrameworkElement { DataContext = profile }, new RoutedEventArgs());
         T.Ok(await T.Until(() => Terminals() == 2), "從磚的選單再開一個，沿用密碼，不再詢問");
         T.Shot(w, "ssh-two-tabs");
+        // 按鈕本身用圖示字型，選單不能沿用，否則文字全變成方框
+        foreach (string name in new[] { "NewTabMenuButton", "TabListButton" })
+        {
+            T.Inv(w, name + "_Click", null, null);
+            await Task.Delay(300);
+            var (source, menu) = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>()
+                .Select(s => (s, OpenMenu(s.RootVisual))).First(x => x.Item2 != null);
+            T.Eq(menu!.Items.OfType<MenuItem>().First().FontFamily.Source, SystemFonts.MessageFontFamily.Source, $"{name} 的選單用一般文字的字型");
+            T.Shot(source.Handle, "menu-" + name);
+            menu.IsOpen = false;
+            await Task.Delay(300);
+        }
         T.Inv(w, "OpenAnother", first);
         T.Ok(await T.Until(() => Terminals() == 3), "可以一直開");
         foreach (object t in T.Tabs(w).Where(t => t != first && T.Fld(t, "View") is SshView).ToList()) T.Inv(w, "CloseTab", t);

@@ -74,7 +74,7 @@ public partial class SftpView
 
     void Places_Click(object sender, RoutedEventArgs e)
     {
-        var menu = PlacesButton.ContextMenu = new ContextMenu { PlacementTarget = PlacesButton, Placement = PlacementMode.Bottom };
+        var menu = PlacesButton.ContextMenu = new ContextMenu { FontSize = 14, PlacementTarget = PlacesButton, Placement = PlacementMode.Bottom };
         void Item(string text, Action click, bool check = false)
         {
             // 用 TextBlock 顯示：路徑裡的「_」才不會被當成快速鍵

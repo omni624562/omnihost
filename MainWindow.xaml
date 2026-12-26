@@ -427,7 +427,7 @@
                     <Button.ContextMenu>
                         <!-- 選單會沿用按鈕的圖示字型，需改回系統字型才能顯示中文 -->
                         <ContextMenu FontFamily="{x:Static SystemFonts.MessageFontFamily}"
-                                     FontSize="{x:Static SystemFonts.MessageFontSize}" MinWidth="200">
+                                     FontSize="14" MinWidth="200">
                             <MenuItem Header="{local:T '對多台主機執行指令…'}" Click="MultiRun_Click"/>
                             <MenuItem Header="{local:T '連線記錄…'}" Click="ConnectionLog_Click"/>
                             <Separator/>
