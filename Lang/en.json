@@ -522,6 +522,7 @@
   "目前是 {0}。下載約 {1:0} MB，下載時程式和連線照常執行。": "You have {0}. The download is about {1:0} MB; OmniHost and your sessions keep running meanwhile. ",
   "目前有 {0} 個連線開著，重新啟動時會中斷。": "{0} session is open and will be disconnected by the restart.||{0} sessions are open and will be disconnected by the restart.",
   "目前沒有明顯佔用的程式": "Nothing notable right now",
+  "目前的分頁": "Current tab",
   "直接連線": "Direct",
   "直接連線到 {0}": "Connect to {0}",
   "看不懂伺服器的回應": "The server’s response could not be read",

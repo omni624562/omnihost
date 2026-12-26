@@ -117,6 +117,17 @@ static class MoreTests
         T.Ok(!((Button)T.Fld(w, "NewTabMenuButton")!).IsVisible, "在首頁沒有箭頭");
         T.Inv(w, "SelectTab", first);
         await Task.Delay(300);
+        T.Inv(w, "OpenQuickConnect");
+        await Task.Delay(300);
+        var again = ((ListBox)T.Fld(w, "QuickList")!).Items.Cast<QuickItem>().First(i => i.Title == profile.DisplayName);
+        T.Eq(again.Tag, T.Tr("再開一個分頁"), "在這台的分頁按「＋」：列出「再開一個分頁」");
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual((ListBox)T.Fld(w, "QuickList")!)).Handle, "quick-again");
+        ((System.Windows.Controls.Primitives.Popup)T.Fld(w, "QuickPopup")!).IsOpen = false;
+        again.Run();
+        T.Ok(await T.Until(() => Terminals() == 2), "選了就開新分頁，不會沒反應");
+        T.Inv(w, "CloseTab", T.Tabs(w).First(t => t != first && T.Fld(t, "View") is SshView));
+        T.Inv(w, "SelectTab", first);
+        await Task.Delay(300);
 
         T.Section("終端機字型");
         var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(view, "Web")!;
@@ -144,7 +155,8 @@ static class MoreTests
         string quick = Quick();
         T.Log("  面板：" + quick);
         T.Ok(quick.StartsWith(T.Tr("切換到分頁") + ":" + server.DisplayName), "開著的分頁排在最前面，可以切換過去");
-        T.Ok(listBox.Items.Cast<QuickItem>().Count(i => i.Title == server.DisplayName) == 1, "已經開著的伺服器不重複列一次");
+        T.Eq(string.Join("|", listBox.Items.Cast<QuickItem>().Where(i => i.Title == server.DisplayName).Select(i => i.Tag)),
+             T.Tr("切換到分頁") + "|" + T.Tr("再開一個分頁"), "在別的分頁開著的 SSH：可以切過去，也可以再開一個");
         T.Shot(w, "quick");
         box.Text = "pi@10.9.9.9";
         await Task.Delay(200);

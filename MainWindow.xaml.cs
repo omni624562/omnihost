@@ -1288,7 +1288,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 快速連線面板的內容，依序：開著的其他分頁（切換）、剛關掉的（重新開啟）、伺服器（最近連線的排前面）、
+    /// 快速連線面板的內容，依序：開著的其他分頁（切換）、剛關掉的（重新開啟）、伺服器（最近連線的排前面；開著的 SSH 是再開一個分頁）、
     /// 輸入的是「帳號@主機」時的直接連線。名稱、位址或群組含有搜尋文字的才列。
     /// </summary>
     void FilterQuickList()
@@ -1301,10 +1301,15 @@ public partial class MainWindow : Window
             list.Add(new QuickItem(t.Title.Text, t.View!.Profile.Address, L.T("切換到分頁"), t.View.Profile.ColorBrush, () => SelectTab(t)));
         foreach (var c in Reopenable().Where(c => Match(c.Profile.DisplayName, c.Profile.Address)).Take(3))
             list.Add(new QuickItem(TabTitle(c.Profile, c.Files), c.Profile.Address, L.T("重新開啟"), c.Profile.ColorBrush, () => ReopenClosed(c)));
-        // 已經列在「切換到分頁」的伺服器不再列一次（按下去也只是切過去）
-        foreach (var s in _servers.Where(s => Match(s.DisplayName, s.Address, s.Group) && !switchable.Any(t => t.View!.Profile == s && t.View is not SftpView))
+        // 開著的 SSH 選了就再開一個分頁；VNC、RDP 一台只開一個，已經列在「切換到分頁」的不再列一次
+        foreach (var s in _servers.Where(s => Match(s.DisplayName, s.Address, s.Group) && (s.IsSsh || !switchable.Any(t => t.View!.Profile == s)))
                                   .OrderByDescending(s => s.LastConnected ?? DateTime.MinValue))
-            list.Add(new QuickItem(s.DisplayName, s.Address, s.KindText, s.ColorBrush, () => ConnectServer(s)));
+        {
+            var open = s.IsSsh ? OpenTerminal(s) : null;
+            bool current = !s.IsSsh && _active.View is { State: not SessionState.Ended } v && v.Profile == s;
+            list.Add(new QuickItem(s.DisplayName, s.Address, open != null ? L.T("再開一個分頁") : current ? L.T("目前的分頁") : s.KindText, s.ColorBrush,
+                                   () => { if (open != null && _tabs.Contains(open)) OpenAnother(open); else ConnectServer(s); }));
+        }
         foreach (var d in DirectTargets(q))
             list.Add(new QuickItem(L.F($"直接連線到 {d.Address}"), L.T("不儲存到伺服器清單"), d.KindText, null, () => _ = ConnectToAsync(d)));
         QuickList.ItemsSource = list;
