@@ -427,36 +427,41 @@
                     <Button.ContextMenu>
                         <!-- 選單會沿用按鈕的圖示字型，需改回系統字型才能顯示中文 -->
                         <ContextMenu FontFamily="{x:Static SystemFonts.MessageFontFamily}"
-                                     FontSize="{x:Static SystemFonts.MessageFontSize}">
-                            <MenuItem x:Name="ClipboardSync" Header="{local:T '同步剪貼簿（VNC）'}" IsCheckable="True" IsChecked="True"/>
-                            <MenuItem x:Name="FollowWindowSize" Header="{local:T '解析度跟隨視窗'}" IsCheckable="True" IsChecked="True"
-                                      Checked="FollowWindowSize_Changed"/>
-                            <MenuItem x:Name="RequireHello" Header="{local:T '啟動時用 Windows Hello 解鎖'}" IsCheckable="True" Click="RequireHello_Click"/>
-                            <MenuItem x:Name="IdleLock" Header="{local:T '閒置 10 分鐘自動鎖定'}" IsCheckable="True" Click="IdleLock_Click"/>
-                            <MenuItem x:Name="RestoreTabs" Header="{local:T '啟動時重開上次的分頁'}" IsCheckable="True"/>
-                            <MenuItem x:Name="CloseToTray" Header="{local:T '關閉視窗時縮到通知區'}" IsCheckable="True" Click="CloseToTray_Click"/>
-                            <MenuItem x:Name="ShowHostStatus" Header="{local:T 'SSH 終端機顯示主機狀態'}" IsCheckable="True" Click="ShowHostStatus_Click"
-                                      ToolTip="{local:T '在終端機底部顯示 CPU、記憶體、磁碟用量（每 5 秒向主機查一次，只支援 Linux）'}"/>
-                            <MenuItem x:Name="TabAlerts" Header="{local:T '背景分頁提醒'}" IsCheckable="True" IsChecked="True" Click="TabAlerts_Click"
-                                      ToolTip="{local:T '沒在看的分頁連線中斷，或 SSH 指令執行超過 10 秒後完成時，在分頁標上鈴鐺並跳出 Windows 通知'}"/>
+                                     FontSize="{x:Static SystemFonts.MessageFontSize}" MinWidth="200">
+                            <MenuItem Header="{local:T '對多台主機執行指令…'}" Click="MultiRun_Click"/>
+                            <MenuItem Header="{local:T '連線記錄…'}" Click="ConnectionLog_Click"/>
+                            <Separator/>
+                            <MenuItem Header="{local:T '畫面與提醒'}">
+                                <MenuItem x:Name="ClipboardSync" Header="{local:T '同步剪貼簿（VNC）'}" IsCheckable="True" IsChecked="True"/>
+                                <MenuItem x:Name="FollowWindowSize" Header="{local:T '解析度跟隨視窗'}" IsCheckable="True" IsChecked="True"
+                                          Checked="FollowWindowSize_Changed"/>
+                                <MenuItem x:Name="ShowHostStatus" Header="{local:T 'SSH 終端機顯示主機狀態'}" IsCheckable="True" Click="ShowHostStatus_Click"
+                                          ToolTip="{local:T '在終端機底部顯示 CPU、記憶體、磁碟用量（每 5 秒向主機查一次，只支援 Linux）'}"/>
+                                <MenuItem x:Name="TabAlerts" Header="{local:T '背景分頁提醒'}" IsCheckable="True" IsChecked="True" Click="TabAlerts_Click"
+                                          ToolTip="{local:T '沒在看的分頁連線中斷，或 SSH 指令執行超過 10 秒後完成時，在分頁標上鈴鐺並跳出 Windows 通知'}"/>
+                            </MenuItem>
+                            <MenuItem Header="{local:T '啟動與安全'}">
+                                <MenuItem x:Name="RestoreTabs" Header="{local:T '啟動時重開上次的分頁'}" IsCheckable="True"/>
+                                <MenuItem x:Name="CloseToTray" Header="{local:T '關閉視窗時縮到通知區'}" IsCheckable="True" Click="CloseToTray_Click"/>
+                                <Separator/>
+                                <MenuItem x:Name="RequireHello" Header="{local:T '啟動時用 Windows Hello 解鎖'}" IsCheckable="True" Click="RequireHello_Click"/>
+                                <MenuItem x:Name="IdleLock" Header="{local:T '閒置 10 分鐘自動鎖定'}" IsCheckable="True" Click="IdleLock_Click"/>
+                                <MenuItem Header="{local:T '管理已信任的主機金鑰…'}" Click="KnownHosts_Click"/>
+                            </MenuItem>
+                            <MenuItem Header="{local:T '匯入與匯出'}">
+                                <MenuItem Header="{local:T '匯出伺服器清單…'}" Click="ExportServers_Click"/>
+                                <Separator/>
+                                <MenuItem Header="{local:T '匯入伺服器清單或 .rdp 檔…'}" Click="ImportServers_Click"/>
+                                <MenuItem Header="{local:T '從 OpenSSH 設定檔匯入…'}" Click="ImportOpenSsh_Click"/>
+                                <MenuItem Header="{local:T '從 PuTTY 匯入…'}" Click="ImportPutty_Click"/>
+                            </MenuItem>
                             <MenuItem Header="{local:T 'AI 助理…'}" Click="AiSettings_Click"/>
                             <!-- 語言名稱不翻譯，切到看不懂的語言時才找得回來 -->
                             <MenuItem x:Name="LanguageMenu" Header="語言 / Language" SubmenuOpened="LanguageMenu_Opened">
-                                <!-- 有子選單的項目左邊不留打勾的位置，往右移讓文字和其他項目對齊 -->
-                                <MenuItem.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" Margin="26,0,0,0"/></DataTemplate></MenuItem.HeaderTemplate>
                                 <MenuItem Header="{local:T '跟隨 Windows'}" Tag="" IsCheckable="True" Click="Language_Click"/>
                                 <MenuItem Header="繁體中文" Tag="zh-TW" IsCheckable="True" Click="Language_Click"/>
                                 <MenuItem Header="English" Tag="en" IsCheckable="True" Click="Language_Click"/>
                             </MenuItem>
-                            <Separator/>
-                            <MenuItem Header="{local:T '匯出伺服器清單…'}" Click="ExportServers_Click"/>
-                            <MenuItem Header="{local:T '匯入伺服器清單或 .rdp 檔…'}" Click="ImportServers_Click"/>
-                            <MenuItem Header="{local:T '從 OpenSSH 設定檔匯入…'}" Click="ImportOpenSsh_Click"/>
-                            <MenuItem Header="{local:T '從 PuTTY 匯入…'}" Click="ImportPutty_Click"/>
-                            <Separator/>
-                            <MenuItem Header="{local:T '對多台主機執行指令…'}" Click="MultiRun_Click"/>
-                            <MenuItem Header="{local:T '連線記錄…'}" Click="ConnectionLog_Click"/>
-                            <MenuItem Header="{local:T '管理已信任的主機金鑰…'}" Click="KnownHosts_Click"/>
                             <Separator/>
                             <MenuItem Header="{local:T '關於 OmniHost…'}" Click="About_Click"/>
                         </ContextMenu>
