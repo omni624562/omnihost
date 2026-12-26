@@ -33,16 +33,17 @@
             <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
             <TextBlock Text="{local:T '程式外觀'}" VerticalAlignment="Center"/>
             <WrapPanel x:Name="Themes" Grid.Column="1" Margin="0,0,0,4">
-                <RadioButton GroupName="Theme" Content="{local:T '跟隨 Windows'}" Tag="" Margin="0,0,20,0" Click="Theme_Click"/>
-                <RadioButton GroupName="Theme" Content="{local:T '淺色'}" Tag="light" Margin="0,0,20,0" Click="Theme_Click"/>
-                <RadioButton GroupName="Theme" Content="{local:T '深色'}" Tag="dark" Click="Theme_Click"/>
+                <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '跟隨 Windows'}" Tag="" Margin="0,0,20,0" Click="Theme_Click"/>
+                <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '淺色'}" Tag="light" Margin="0,0,20,0" Click="Theme_Click"/>
+                <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '深色'}" Tag="dark" Click="Theme_Click"/>
             </WrapPanel>
             <TextBlock Grid.Row="1" Text="{local:T '標題列'}" VerticalAlignment="Center"/>
             <WrapPanel x:Name="Titles" Grid.Row="1" Grid.Column="1" Margin="0,0,0,4">
-                <RadioButton GroupName="TitleBar" Content="{local:T '跟著分頁'}" Tag="tab" Margin="0,0,20,0" Click="Title_Click"
+                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '跟著分頁'}" Tag="tab" Margin="0,0,20,0" Click="Title_Click"
                              ToolTip="{local:T '遠端畫面用深色，首頁與檔案跟著程式外觀'}"/>
-                <RadioButton GroupName="TitleBar" Content="{local:T '固定深色'}" Tag="dark" Margin="0,0,20,0" Click="Title_Click"/>
-                <RadioButton GroupName="TitleBar" Content="{local:T '自選顏色'}" Tag="custom" Click="Title_Click"/>
+                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '固定淺色'}" Tag="light" Margin="0,0,20,0" Click="Title_Click"/>
+                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '固定深色'}" Tag="dark" Margin="0,0,20,0" Click="Title_Click"/>
+                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '自選顏色'}" Tag="custom" Click="Title_Click"/>
             </WrapPanel>
             <!-- 沒選「自選顏色」時留著位置，視窗大小才不會變 -->
             <StackPanel x:Name="Picker" Grid.Row="2" Grid.Column="1" Orientation="Horizontal">

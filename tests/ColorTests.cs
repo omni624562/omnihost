@@ -32,7 +32,7 @@ static class ColorTests
         // 每種組合：標題列上的每段文字和它後面的底色對比都夠
         var bad = new List<string>();
         foreach (string theme in new[] { "light", "dark" })
-            foreach (var (title, custom) in new[] { ("dark", "#1F3A5F"), ("tab", "#1F3A5F"), ("custom", "#1F3A5F"), ("custom", "#DCDCDC"), ("custom", "#7A7A7A") })
+            foreach (var (title, custom) in new[] { ("dark", "#1F3A5F"), ("light", "#1F3A5F"), ("tab", "#1F3A5F"), ("custom", "#1F3A5F"), ("custom", "#DCDCDC"), ("custom", "#7A7A7A") })
                 foreach (var tab in new[] { home, remote })
                 {
                     Appearance.Set(new(theme, title, custom));
@@ -51,15 +51,21 @@ static class ColorTests
                     Check("設定鈕", ((Button)T.Fld(w, "SettingsButton")!).Foreground, titleBack);
                     Check("最大化鈕", ((Button)T.Fld(w, "MaximizeButton")!).Foreground, titleBack);
                     Check("狀態文字", ((TextBlock)T.Fld(w, "StatusText")!).Foreground, titleBack);
-                    if (name is "light-dark-home" or "light-tab-home" or "light-custom1F3A5F-home" or "light-customDCDCDC-remote" or "dark-dark-home") T.Shot(w, "colors-" + name);
+                    if (name is "light-light-remote" or "light-dark-home" or "light-tab-home" or "light-custom1F3A5F-home" or "light-customDCDCDC-remote" or "dark-dark-home") T.Shot(w, "colors-" + name);
                 }
-        T.Ok(bad.Count == 0, "20 種組合的文字都看得清楚" + (bad.Count > 0 ? "：" + string.Join("、", bad) : ""));
+        T.Ok(bad.Count == 0, "24 種組合的文字都看得清楚" + (bad.Count > 0 ? "：" + string.Join("、", bad) : ""));
 
         Appearance.Set(new("light", "tab"));
         T.Inv(w, "SelectTab", home);
         T.Ok(Light(Of(bar.Background)) > 0.5, "跟著分頁：首頁是淺色");
         T.Inv(w, "SelectTab", remote);
         T.Eq(Of(bar.Background).ToString(), "#FF202020", "跟著分頁：遠端畫面是深色");
+        Appearance.Set(new("light", "light"));
+        T.Eq(Of(bar.Background).ToString(), "#FFDADADA", "固定淺色：遠端畫面也是淺色");
+        T.Inv(w, "SelectTab", home);
+        T.Eq(Of(bar.Background).ToString(), "#FFDADADA", "固定淺色：首頁同一個顏色");
+        T.Inv(w, "SelectTab", remote);
+        Appearance.Set(new("light", "tab"));
         T.Has(File.ReadAllText(Path.Combine(T.Data, "appearance.json")), "\"tab\"", "設定有存檔");
 
         var detached = new DetachedWindow(w.Resources) { ShowActivated = false, Width = 500, Height = 300 };

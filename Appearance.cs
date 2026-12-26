@@ -9,7 +9,7 @@ namespace OmniHost;
 /// <summary>程式外觀（淺色／深色）與標題列顏色，存在設定資料夾的 appearance.json。改了立刻套用。</summary>
 static class Appearance
 {
-    /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"。Title："dark"（固定深色）、"tab"（跟著分頁）、"custom"（自選，用 Custom）。</summary>
+    /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"。Title："dark"（固定深色）、"light"（固定淺色）、"tab"（跟著分頁）、"custom"（自選，用 Custom）。</summary>
     public sealed record Settings(string Theme = "", string Title = "dark", string Custom = "#1F3A5F");
 
     static readonly string FilePath = AppPaths.File("appearance.json");
@@ -55,7 +55,7 @@ static class Appearance
     }
 
     /// <summary>固定深色比深色外觀的視窗底色（#202020）亮一點，首頁的頁籤才看得出來；跟著分頁時只用在遠端畫面。</summary>
-    static readonly Color Dark = Color.FromRgb(0x32, 0x32, 0x32), DarkRemote = Color.FromRgb(0x20, 0x20, 0x20);
+    static readonly Color Dark = Color.FromRgb(0x32, 0x32, 0x32), DarkRemote = Color.FromRgb(0x20, 0x20, 0x20), Light = Color.FromRgb(0xDA, 0xDA, 0xDA);
 
     /// <summary>設定標題列的底色，傳回上面的文字要用的顏色（null = 跟著程式外觀）。</summary>
     /// <param name="remote">目前是遠端畫面（VNC、RDP、終端機），不是首頁或檔案。</param>
@@ -66,7 +66,7 @@ static class Appearance
             bar.SetResourceReference(Panel.BackgroundProperty, "SolidBackgroundFillColorBaseAltBrush");
             return null;
         }
-        var back = Current.Title switch { "custom" => Parse(Current.Custom) ?? Dark, "tab" => DarkRemote, _ => Dark };
+        var back = Current.Title switch { "custom" => Parse(Current.Custom) ?? Dark, "tab" => DarkRemote, "light" => Light, _ => Dark };
         bar.Background = new SolidColorBrush(back);
         return InkOn(back);
     }
