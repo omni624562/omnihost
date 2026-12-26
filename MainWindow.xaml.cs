@@ -25,6 +25,9 @@ public partial class MainWindow : Window
         public required Border Header;
         public required TextBlock Title;
         public Ellipse? Dot;
+        /// <summary>沒在看的時候有事發生（指令執行完、連線中斷）：頁籤上的鈴鐺與說明。</summary>
+        public TextBlock? Bell;
+        public string AlertText = "";
         public required FrameworkElement Content;
         public ISessionView? View;
         /// <summary>這次連線的記錄（直接連線沒有）。</summary>
@@ -83,6 +86,7 @@ public partial class MainWindow : Window
                 if (s.Length >= 12) CloseToTray.IsChecked = s[11] == "1";
                 if (s.Length >= 14) ShowHostStatus.IsChecked = s[13] == "1"; // 預設關閉。第 13 行是語言（見 Lang.cs）
                 SshView.HostStatusEnabled = ShowHostStatus.IsChecked;
+                if (s.Length >= 15) TabAlerts.IsChecked = s[14] == "1"; // 預設開啟
             }
             else if (s.Length >= 4)
             {
@@ -109,6 +113,7 @@ public partial class MainWindow : Window
         // 標題列收起時的小按鈕是獨立的 Popup 視窗，切到其他程式時要藏起來，才不會浮在別的程式上面
         Activated += (_, _) => { if (_titleHidden && !TitleBarPopup.IsOpen) ShowHandle(true); };
         Deactivated += (_, _) => ShowHandle(false);
+        Activated += (_, _) => RemoveNotice();
         TitleBar.SizeChanged += (_, _) => StatusText.MaxWidth = Math.Clamp(TitleBar.ActualWidth - 500, 60, 420); // 視窗窄時縮短狀態文字
         ContentHost.SizeChanged += (_, _) => { if (HandlePopup.IsOpen) PlaceHandle(); };
         ServerList.ItemsSource = _serverCards;
@@ -209,12 +214,9 @@ public partial class MainWindow : Window
     {
         if (CloseToTray.IsChecked)
         {
-            _tray ??= new TrayIcon(
-                () => _servers.OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).Take(12),
-                ShowFromTray,
-                p => { ShowFromTray(); ConnectServer(p); },
-                () => { _exiting = true; Close(); });
+            _tray ??= NewTrayIcon();
             _tray.Visible = true;
+            RemoveNotice(); // 不要同時有兩個圖示
         }
         else
         {
@@ -222,6 +224,12 @@ public partial class MainWindow : Window
             _tray = null;
         }
     }
+
+    TrayIcon NewTrayIcon() => new(
+        () => _servers.OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).Take(12),
+        ShowFromTray,
+        p => { ShowFromTray(); ConnectServer(p); },
+        () => { _exiting = true; Close(); });
 
     string _language = L.Setting; // 介面語言的選擇（"" = 跟隨 Windows），下次啟動生效
 
@@ -297,7 +305,8 @@ public partial class MainWindow : Window
                  string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###}", _handlePos.X, _handlePos.Y),
                  string.Join("\t", _collapsedGroups), RequireHello.IsChecked ? "1" : "0",
                  RestoreTabs.IsChecked ? "1" : "0", _openTabsAtClose ?? _savedTabs, IdleLock.IsChecked ? "1" : "0",
-                 CloseToTray.IsChecked ? "1" : "0", _language, ShowHostStatus.IsChecked ? "1" : "0"]);
+                 CloseToTray.IsChecked ? "1" : "0", _language, ShowHostStatus.IsChecked ? "1" : "0",
+                 TabAlerts.IsChecked ? "1" : "0"]);
         }
         catch (IOException) { }
     }

@@ -182,6 +182,7 @@ static class T
     }
 
     /// <summary>啟動主程式的視窗，視窗載入後在介面執行緒執行測試，做完就結束程式。</summary>
+    public static readonly List<(string Title, string Text, Action Open)> Notices = [];
     static void RunUi(Func<MainWindow, Task> test)
     {
         // 測試視窗不搶使用者正在用的視窗的焦點
@@ -195,7 +196,10 @@ static class T
             {
                 while (Application.Current?.MainWindow is not { IsLoaded: true }) await Task.Delay(100);
                 await Task.Delay(500);
-                await test((MainWindow)Application.Current.MainWindow);
+                var main = (MainWindow)Application.Current.MainWindow;
+                // 測試時不跳真的 Windows 通知，記下來就好
+                main.GetType().GetField("_showNotice", F)!.SetValue(main, (Action<string, string, Action>)((title, text, open) => Notices.Add((title, text, open))));
+                await test(main);
             }
             catch (Exception e) { Ok(false, "例外：" + e); }
             Environment.Exit(Finish()); // 直接結束：不存檔、不留在通知區

@@ -37,14 +37,27 @@ sealed class TrayIcon : IDisposable
             Text = "OmniHost",
             ContextMenuStrip = menu,
         };
+        _icon.BalloonTipClicked += (_, _) => _clicked?.Invoke();
         _icon.MouseDoubleClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) show(); };
     }
 
     public bool Visible { get => _icon.Visible; set => _icon.Visible = value; }
 
     /// <summary>第一次縮到通知區時提示一下，免得以為程式關掉了。</summary>
-    public void ShowHint() =>
+    public void ShowHint()
+    {
+        _clicked = null;
         _icon.ShowBalloonTip(4000, L.T("OmniHost 仍在執行"), L.T("已縮到通知區，連線在背景繼續。按兩下圖示開回視窗，右鍵可直接連線或結束程式。"), WinForms.ToolTipIcon.None);
+    }
+
+    Action? _clicked;
+
+    /// <summary>跳出 Windows 通知；點通知時執行 clicked。</summary>
+    public void Notify(string title, string text, Action clicked)
+    {
+        _clicked = clicked;
+        _icon.ShowBalloonTip(5000, title, text, WinForms.ToolTipIcon.None);
+    }
 
     public void Dispose()
     {

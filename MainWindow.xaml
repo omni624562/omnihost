@@ -436,6 +436,8 @@
                             <MenuItem x:Name="CloseToTray" Header="{local:T '關閉視窗時縮到通知區'}" IsCheckable="True" Click="CloseToTray_Click"/>
                             <MenuItem x:Name="ShowHostStatus" Header="{local:T 'SSH 終端機顯示主機狀態'}" IsCheckable="True" Click="ShowHostStatus_Click"
                                       ToolTip="{local:T '在終端機底部顯示 CPU、記憶體、磁碟用量（每 5 秒向主機查一次，只支援 Linux）'}"/>
+                            <MenuItem x:Name="TabAlerts" Header="{local:T '背景分頁提醒'}" IsCheckable="True" IsChecked="True" Click="TabAlerts_Click"
+                                      ToolTip="{local:T '沒在看的分頁連線中斷，或 SSH 指令執行超過 10 秒後完成時，在分頁標上鈴鐺並跳出 Windows 通知'}"/>
                             <MenuItem Header="{local:T 'AI 助理…'}" Click="AiSettings_Click"/>
                             <!-- 語言名稱不翻譯，切到看不懂的語言時才找得回來 -->
                             <MenuItem x:Name="LanguageMenu" Header="語言 / Language" SubmenuOpened="LanguageMenu_Opened">

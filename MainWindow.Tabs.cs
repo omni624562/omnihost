@@ -49,6 +49,14 @@ public partial class MainWindow
             badge.Children.Add(dot);
             row.Children.Add(badge);
         }
+        TextBlock? bell = null;
+        if (closable)
+        {
+            bell = new TextBlock { Text = "\uEA8F", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 12,
+                                   Foreground = DotBusy, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 2, 0), Visibility = Visibility.Collapsed };
+            DockPanel.SetDock(bell, Dock.Right);
+            row.Children.Add(bell);
+        }
         if (!iconOnly) row.Children.Add(titleText);
 
         // 標題用透明按鈕，滑鼠、鍵盤與協助工具都能選取分頁；在標題列裡要設 IsHitTestVisibleInChrome 才點得到
@@ -85,7 +93,7 @@ public partial class MainWindow
         };
 
         var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView,
-                            Select = select, ColorStrip = strip };
+                            Select = select, ColorStrip = strip, Bell = bell };
         UpdateTabColor(tab);
         select.Click += (_, _) => SelectTab(tab);
         if (closable)
@@ -278,6 +286,7 @@ public partial class MainWindow
         if (tab.Window is { } win) { win.BringUp(); return; } // 在獨立視窗裡：把那個視窗叫到前面
         if (_active != tab) SavePreview(_active);
         _active = tab;
+        ClearAlert(tab);
         TabStrip.Keep = tab.Header; // 分頁放不下時，目前的分頁一定看得到
         TabStrip.InvalidateMeasure();
         Title = tab == _home ? "OmniHost" : tab.Title.Text + " - OmniHost"; // 工作列與 Alt+Tab 看得出現在是哪一台

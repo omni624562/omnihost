@@ -32,6 +32,7 @@ public partial class MainWindow
         split.ProfileChanged += () => ServerStore.Save(_servers);
         split.CloseRequested += () => CloseSplit(tab);
         split.ReconnectRequested += () => { CloseSplit(tab); OpenSplit(tab); };
+        AlertWhenCommandEnds(tab, split);
         host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         host.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

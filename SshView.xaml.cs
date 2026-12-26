@@ -226,6 +226,7 @@ public partial class SshView : UserControl, ISessionView
                 break;
             case "input":
                 string? typed = m.GetProperty("data").GetString();
+                if (m.TryGetProperty("line", out var line)) _enteredLine = line.GetString() ?? "";
                 Send(typed);
                 if (!string.IsNullOrEmpty(typed)) Typed?.Invoke(typed);
                 break;
@@ -234,6 +235,9 @@ public partial class SshView : UserControl, ISessionView
                 _rows = m.GetProperty("rows").GetInt32();
                 try { _shell?.ChangeWindowSize((uint)_cols, (uint)_rows, 0, 0); } catch (Exception) { }
                 UpdateDetail();
+                break;
+            case "cursor":
+                CheckFinished(m.GetProperty("line").GetString() ?? "");
                 break;
             case "copy":
                 try { Clipboard.SetText(m.GetProperty("data").GetString() ?? ""); } catch (ExternalException) { }
@@ -698,11 +702,53 @@ public partial class SshView : UserControl, ISessionView
     {
         if (string.IsNullOrEmpty(text) || _shell == null) return;
         _lastInput = DateTime.Now;
+        if (text.Contains('\r')) _runningSince ??= DateTime.Now;
         try { _shell.Write(text); _shell.Flush(); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or SshException) { _ended?.TrySetResult(OverlayLook.Friendly(ex)); }
     }
 
     /// <summary>背景執行緒收到遠端輸出：解成文字累積起來，排程一次送進頁面。</summary>
+    // ── 指令執行完的通知 ─────────────
+
+    /// <summary>執行超過 10 秒的指令完成了（花了多久）。</summary>
+    public event Action<TimeSpan>? CommandFinished;
+    static readonly TimeSpan LongCommand = TimeSpan.FromSeconds(10);
+    DateTime? _runningSince; // 按下 Enter 之後，還沒等到提示字元
+    DateTime _lastOutput;
+    string _enteredLine = ""; // 按 Enter 那時的整行（提示字元＋指令）
+    System.Windows.Threading.DispatcherTimer? _quiet;
+
+    /// <summary>輸出停下來一秒後，問頁面游標停在哪一行。</summary>
+    void WatchCommand()
+    {
+        if (_runningSince == null) return;
+        _lastOutput = DateTime.Now;
+        if (_quiet == null)
+        {
+            _quiet = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _quiet.Tick += (_, _) => { _quiet.Stop(); if (State == SessionState.Connected && !_closing) Web.CoreWebView2?.PostWebMessageAsJson("""{"type":"cursor"}"""); };
+        }
+        _quiet.Stop();
+        _quiet.Start();
+    }
+
+    void CheckFinished(string line)
+    {
+        if (_runningSince is not { } since || State != SessionState.Connected || !IsPrompt(line, _enteredLine)) return;
+        _runningSince = null;
+        if (_lastOutput - since >= LongCommand) CommandFinished?.Invoke(_lastOutput - since);
+    }
+
+    /// <summary>游標停在提示字元後面：和按 Enter 那時的開頭相同，或結尾是常見的提示符號（進度條的 50%、=====> 不算）。</summary>
+    internal static bool IsPrompt(string line, string entered)
+    {
+        string text = line.TrimEnd();
+        return text.Length is > 0 and < 300 && (text.Length > 1 && entered.Length > line.Length && entered.StartsWith(line, StringComparison.Ordinal) || PromptEnd().IsMatch(line));
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:(?<!\d\s?)%|(?<![#=>-]{2})[$#>❯➜»λ])\s{0,2}$")]
+    private static partial System.Text.RegularExpressions.Regex PromptEnd();
+
     void OnOutput(byte[] data)
     {
         lock (_pending)
@@ -729,6 +775,7 @@ public partial class SshView : UserControl, ISessionView
         }
         if (text.Length > 0 && Web.CoreWebView2 != null)
             Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "output", data = text }));
+        if (text.Length > 0) WatchCommand();
         if (text.Length > 0 && _log != null)
         {
             try { _log.Write(LogText(text)); }

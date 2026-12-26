@@ -134,6 +134,7 @@ public partial class MainWindow
             sshView.ProfileChanged += () => ServerStore.Save(_servers); // 終端機裡調整了字型大小
             sshView.Typed += data => { foreach (var other in BroadcastTargets(sshView)) other.SendInput(data); };
             sshView.LoggedIn += () => { if (_broadcast) ShowBroadcastState(); };
+            AlertWhenCommandEnds(tab, sshView);
             sshView.OtherTargets = () => BroadcastTargets(sshView).Count();
         }
         view.ReconnectRequested += () =>
@@ -162,6 +163,7 @@ public partial class MainWindow
 
         await run();
         tab.Log?.Ended(view.EndError);
+        if (loggedIn && view.State == SessionState.Ended) Alert(tab, view.EndError is { Length: > 0 } why ? L.F($"連線中斷：{why}") : L.T("連線已結束"));
 
         // 帳號或密碼錯誤：刪掉存著的（錯誤）密碼，用 OmniHost 的視窗重問；登入成功才會再記住。
         // 不這樣做的話，記住的密碼失效後每次重新連線都拿同一組舊密碼去試，永遠不會再問。（金鑰檔登入沒有密碼可問）

@@ -14,6 +14,62 @@ static class ToolTests
         await KeepSession(w, server);
         await Variables(w);
         await Ending(w, server);
+        await Alerts(w, server);
+    }
+
+    static async Task Alerts(MainWindow w, ServerProfile server)
+    {
+        T.Section("背景分頁提醒");
+        foreach (var (line, entered, want) in new[] { ("t@mini:~$ ", "", true), ("root@h:/etc# ", "", true), ("[a@b ~]$ ", "", true), ("mac% ", "", true), ("PS C:\\> ", "", true), ("➜  ~ ", "➜  ~ make", true),
+            ("Downloading 50%", "", false), ("Downloading 50 %", "", false), ("[=====>", "", false), ("#######", "", false), ("", "$ make", false), ("Password: ", "", false), ("compiling foo.c", "$ make", false) })
+            T.Eq(SshView.IsPrompt(line, entered), want, $"「{line}」{(want ? "是" : "不是")}提示字元");
+
+        var view = await Open(w, server);
+        var tab = T.Tabs(w)[^1];
+        var bell = (TextBlock)T.Fld(tab, "Bell")!;
+        async Task Command(double seconds)
+        {
+            T.Notices.Clear();
+            await Task.Delay(1300); // 等前一個指令的檢查結束
+            typeof(SshView).GetField("_runningSince", T.F)!.SetValue(view, DateTime.Now.AddSeconds(-seconds));
+            view.SendInput("make\r");
+            await Task.Delay(2500);
+        }
+        T.Inv(w, "SelectTab", T.Tabs(w)[0]);
+        await Command(2);
+        T.Ok(T.Notices.Count == 0 && bell.Visibility == Visibility.Collapsed, "很快就完成的指令不提醒");
+        await Command(75);
+        T.Ok(T.Notices.Count == 1 && bell.Visibility == Visibility.Visible, "在別的分頁時，長指令完成會提醒（終端機沒顯示也看得出來）");
+        T.Eq(T.Notices.FirstOrDefault().Text ?? "", T.Tr("指令執行完了，花了 {0}").Replace("{0}", T.Tr("{0} 分 {1} 秒").Replace("{0}", "1").Replace("{1}", "15")), "寫出花了多久");
+        T.Shot(w, "tab-alert");
+        T.Notices[0].Open();
+        await Task.Delay(300);
+        T.Ok(ReferenceEquals(T.Fld(w, "_active"), tab) && bell.Visibility == Visibility.Collapsed, "點通知就切到那個分頁，鈴鐺消失");
+
+        var setting = (MenuItem)T.Fld(w, "TabAlerts")!;
+        T.Inv(w, "SelectTab", T.Tabs(w)[0]);
+        setting.IsChecked = false;
+        await Command(75);
+        T.Ok(T.Notices.Count == 0 && bell.Visibility == Visibility.Collapsed, "關掉設定後不提醒");
+        setting.IsChecked = true;
+
+        T.Notices.Clear();
+        view.SendInput("exit\r");
+        await T.Until(() => T.Notices.Count > 0, 10);
+        T.Ok(T.Notices.Count == 1 && T.Notices[0].Text == T.Tr("連線已結束") && bell.Visibility == Visibility.Visible, "背景分頁的連線結束會提醒");
+        T.Notices.Clear();
+        T.Inv(w, "CloseTab", tab);
+        await Task.Delay(300);
+        T.Eq(T.Notices.Count, 0, "自己關掉分頁不提醒");
+    }
+
+    static async Task<SshView> Open(MainWindow w, ServerProfile server)
+    {
+        var before = Terminals(w);
+        _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0);
+        await T.Until(() => Terminals(w).Except(before).Any(v => v.State == SessionState.Connected), 30);
+        await Task.Delay(300);
+        return Terminals(w).Except(before).Single();
     }
 
     static async Task Ending(MainWindow w, ServerProfile server)
@@ -30,15 +86,7 @@ static class ToolTests
         T.Eq(Why("", 1, true), "", "看不出來就不寫");
 
         ConnectionLog.Clear(null);
-        async Task<SshView> Open()
-        {
-            var before = Terminals(w);
-            _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0);
-            await T.Until(() => Terminals(w).Except(before).Any(v => v.State == SessionState.Connected), 30);
-            await Task.Delay(300);
-            return Terminals(w).Except(before).Single();
-        }
-        var view = await Open();
+        var view = await Open(w, server);
         T.Inv(view, "OnOutput", System.Text.Encoding.UTF8.GetBytes("\r\n\u001b[1mtimed out waiting for input: auto-logout\u001b[0m\r\n"));
         view.SendInput("exit\r");
         T.Ok(await T.Until(() => view.State == SessionState.Ended, 10) && !view.EndedWithError, "正常結束，不會自動重新連線");
@@ -47,7 +95,7 @@ static class ToolTests
         T.Has(ConnectionLog.Load().Entries[^1].Error, "TMOUT", "連線記錄也有");
         T.Shot(w, "end-reason");
         T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
-        view = await Open();
+        view = await Open(w, server);
         view.SendInput("exit\r");
         await T.Until(() => view.State == SessionState.Ended, 10);
         await Task.Delay(200);

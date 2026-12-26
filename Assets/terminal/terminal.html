@@ -96,7 +96,9 @@
   if (window.HOST_STATUS) document.body.classList.add('status');
   fit.fit();
 
-  term.onData(d => post({ type: 'input', data: d }));
+  // 游標所在那一行到游標為止的文字（程式用來看指令執行完了沒有）
+  const cursorLine = () => { const b = term.buffer.active, l = b.getLine(b.baseY + b.cursorY); return l ? l.translateToString(false, 0, b.cursorX) : ''; };
+  term.onData(d => post({ type: 'input', data: d, line: d.includes('\r') ? cursorLine() : undefined }));
   term.onResize(s => post({ type: 'resize', cols: s.cols, rows: s.rows }));
   new ResizeObserver(() => fit.fit()).observe(document.body);
 
@@ -353,6 +355,7 @@
     const m = e.data;
     if (m.type === 'output') term.write(m.data);
     else if (m.type === 'focus') term.focus();
+    else if (m.type === 'cursor') term.write('', () => post({ type: 'cursor', line: cursorLine() })); // 等前面的輸出都畫完
     else if (m.type === 'ai') post({ type: 'ai', data: term.getSelection() });
     else if (m.type === 'toast') showToast(m.text, m.sticky);
     else if (m.type === 'broadcast') {

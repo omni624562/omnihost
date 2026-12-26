@@ -44,6 +44,7 @@ public partial class MainWindow
                 SessionState.Ended => L.T("連線已結束"),
                 _ => tab.View is { Detail.Length: > 0 } v ? v.Detail : tab.View?.ShortDetail ?? "",
             };
+            if (tab.AlertText.Length > 0) detail.Text = tab.AlertText;
             detail.Visibility = detail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             // 目前的分頁畫面就在下面，不用縮圖；鎖定中不能露出遠端畫面
             image.Source = tab == _active || _locked || tab.View?.State != SessionState.Connected ? null
