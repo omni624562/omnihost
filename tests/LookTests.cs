@@ -9,9 +9,9 @@ static class LookTests
 {
     static async Task ShotMenu(ContextMenu menu, string name)
     {
-        menu.IsOpen = true;
-        await Task.Delay(300);
-        T.Shot(((HwndSource)PresentationSource.FromVisual(menu)!).Handle, name);
+        // 測試時別的視窗搶走焦點，選單會自己關掉：再開一次
+        for (int i = 0; i < 5 && !menu.IsOpen; i++) { menu.IsOpen = true; await Task.Delay(300); }
+        if (PresentationSource.FromVisual(menu) is HwndSource shown) T.Shot(shown.Handle, name);
         menu.IsOpen = false;
         await Task.Delay(100);
     }
@@ -23,7 +23,60 @@ static class LookTests
         w.Width = 1000;
         await Menus(w);
         await Accents(w);
-        await Settings(w);
+        await Frame(w);
+        await Settings(w); // 最後會鎖定，放在最後
+    }
+
+    static async Task Frame(MainWindow w)
+    {
+        T.Section("圓角內容區");
+        var frame = (ContentFrame)T.Fld(w, "Frame")!;
+        var host = (Grid)T.Fld(w, "ContentHost")!;
+        Rect Place() => frame.TransformToAncestor((Visual)T.Fld(w, "Root")!).TransformBounds(new Rect(frame.RenderSize));
+        T.Eq(frame.Margin, new Thickness(6), "離視窗邊緣 6");
+        T.Eq(frame.CornerRadius, new CornerRadius(10), "圓角 10");
+        T.Ok(host.Clip is RectangleGeometry { RadiusX: 9 } clip && Math.Abs(clip.Rect.Width - host.ActualWidth) < 1 && Math.Abs(clip.Rect.Height - host.ActualHeight) < 1, "內容照圓角切");
+        double wide = w.ActualWidth;
+        T.Ok(Math.Abs(Place().Right - ((FrameworkElement)T.Fld(w, "Root")!).ActualWidth + 6) < 1, "右邊也留 6");
+        w.Width = 900;
+        await Task.Delay(200);
+        T.Ok(((RectangleGeometry)host.Clip).Rect.Width < wide - 90 && Math.Abs(((RectangleGeometry)host.Clip).Rect.Width - host.ActualWidth) < 1, "改變視窗大小後重新切");
+        if (await UiTests.ConnectSsh(w) is not SshView ssh) return;
+        await Task.Delay(500);
+        var content = (FrameworkElement)T.Fld(T.Tabs(w).Last(), "Content")!;
+        T.Ok(content.Margin == new Thickness(3) && Of(frame.Background) == ssh.TerminalColor, "終端機往內縮 3，四個角是終端機的底色");
+        foreach (var (name, s) in new[] { ("default", new Appearance.Settings("light")), ("light-tab", new("light", "tab")), ("dark", new("dark")), ("forest", new("light", "light", Palette: "forest")), ("purple", new("light", "light", Accent: "#7A4FC4")) })
+        {
+            Appearance.Set(s);
+            foreach (object tab in new[] { T.Tabs(w)[0], T.Tabs(w).Last() })
+            {
+                T.Inv(w, "SelectTab", tab);
+                await Task.Delay(250);
+                T.Shot(w, $"frame-{name}-{(tab == T.Tabs(w)[0] ? "home" : "ssh")}");
+            }
+        }
+        T.Inv(w, "SelectTab", T.Tabs(w)[0]);
+        T.Ok(Of(frame.Background) == Appearance.TerminalBack && T.Tabs(w)[0] is { } home && ((FrameworkElement)T.Fld(home, "Content")!).Margin == new Thickness(0), "首頁不內縮，底色是視窗底色");
+        ContextMenu round = null!;
+        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((m, _) => round = (ContextMenu)m));
+        var handle = (System.Windows.Controls.Primitives.Popup)T.Fld(w, "HandlePopup")!;
+        handle.IsOpen = true; // 選單從圓鈕旁邊打開，圓鈕要先在畫面上
+        await Task.Delay(100);
+        T.Inv(w, "OpenHandleMenu");
+        await T.Until(() => round != null, 5);
+        var settings = round.Items.OfType<MenuItem>().Single(m => m.Items.Count > 0);
+        T.Ok(settings.Items.OfType<MenuItem>().Select(m => m.Header is TextBlock t ? t.Text : (string)m.Header).SequenceEqual(((Button)T.Fld(w, "SettingsButton")!).ContextMenu!.Items.OfType<MenuItem>().Select(m => (string)m.Header)), "圓鈕選單的「設定」和齒輪選單相同");
+        ((MenuItem)settings.Items[0]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await Task.Delay(200);
+        T.Ok(T.Fld(w, "_settings") is SettingsWindow { IsVisible: true }, "從圓鈕選單也能打開設定視窗");
+        round.IsOpen = handle.IsOpen = false;
+        ((SettingsWindow)T.Fld(w, "_settings")!).Close();
+        // 全螢幕：不真的放大視窗，只看框的樣子
+        frame.Show(ssh, content, full: true);
+        T.Ok(frame.Margin == new Thickness(0) && frame.BorderThickness == new Thickness(0) && host.Clip == null && content.Margin == new Thickness(0), "全螢幕：不留框，畫面用滿整個螢幕");
+        T.Inv(w, "UpdateFrame");
+        T.Eq(frame.Margin, new Thickness(6), "離開全螢幕：框回來");
+        Appearance.Set(new());
     }
 
     static async Task Settings(MainWindow w)

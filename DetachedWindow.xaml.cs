@@ -23,8 +23,8 @@ public partial class DetachedWindow : Window
     {
         Resources.MergedDictionaries.Add(mainWindowStyles);
         InitializeComponent();
-        Appearance.Changed += UpdateEdge;
-        Closed += (_, _) => Appearance.Changed -= UpdateEdge;
+        Appearance.Changed += UpdateFrame;
+        Closed += (_, _) => Appearance.Changed -= UpdateFrame;
     }
 
     /// <summary>標題列依「顏色」的設定上色（與主視窗相同）。</summary>
@@ -36,7 +36,7 @@ public partial class DetachedWindow : Window
         KindIcon.Text = glyph;
         KindIcon.Foreground = glyphBrush;
         Host.Children.Add(content);
-        UpdateEdge();
+        UpdateFrame();
     }
 
     /// <summary>取出內容（放回分頁，或重新連線時換成新的），視窗先留著。</summary>
@@ -57,7 +57,7 @@ public partial class DetachedWindow : Window
         ColorTag.Visibility = ColorTag.Background != null ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotButton.Visibility = _view is VncView or RdpView && _view.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         CadButton.Visibility = _view != null && MainWindow.IsViewOnly(_view.Profile) ? Visibility.Collapsed : ScreenshotButton.Visibility;
-        UpdateEdge();
+        UpdateFrame();
     }
 
     public void BringUp()
@@ -114,16 +114,13 @@ public partial class DetachedWindow : Window
         MaximizeButton.ToolTip = max ? L.T("還原") : L.T("最大化");
         AutomationProperties.SetName(MaximizeButton, max ? L.T("還原") : L.T("最大化"));
         Root.Margin = new Thickness(max ? MainWindow.MaximizedInset(this) : 0);
-        UpdateEdge();
+        UpdateFrame();
     }
 
-    /// <summary>RDP、SSH 的畫面是 Win32 子視窗，會擋住調整大小的邊框，一般大小時左、右、下留出邊框寬度（與主視窗相同）。</summary>
-    void UpdateEdge()
+    void UpdateFrame()
     {
         PaintTitle();
-        bool edge = WindowState != WindowState.Maximized && _view is RdpView or SshView;
-        foreach (FrameworkElement c in Host.Children) c.Margin = edge ? new Thickness(6, 0, 6, 6) : new Thickness(0);
-        Host.Background = _view is SshView ssh ? new SolidColorBrush(ssh.TerminalColor) : _view is SftpView ? null : Brushes.Black;
+        Frame.Show(_view, Host.Children.OfType<FrameworkElement>().FirstOrDefault(), full: false);
     }
 
     // VNC 的按鍵由視窗轉交；RDP、終端機自己接收

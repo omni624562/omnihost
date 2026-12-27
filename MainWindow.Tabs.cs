@@ -82,14 +82,14 @@ public partial class MainWindow
                                  CornerRadius = new CornerRadius(0, 0, 2, 2), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
             headerGrid.Children.Add(strip);
         }
-        // 頁籤貼齊標題列底部、上方圓角；作用中的頁籤與下方內容同色，看起來連成一塊
+        // 頁籤是一塊圓角底，和下方的圓角內容分開；作用中的頁籤與內容同色
         var header = new Border
         {
             Margin = new Thickness(0, 0, 2, 0),
-            CornerRadius = new CornerRadius(8, 8, 0, 0),
-            Height = 34,
+            CornerRadius = new CornerRadius(8),
+            Height = 30,
             Child = headerGrid,
-            VerticalAlignment = VerticalAlignment.Bottom,
+            VerticalAlignment = VerticalAlignment.Center,
         };
 
         var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView,
@@ -304,7 +304,7 @@ public partial class MainWindow
         PaintTitle();
         UpdateTitleAutoHide();
         if (_titleHidden && HandlePopup.IsOpen) PlaceHandle(); // 遠端分頁之間切換：圓鈕移到這台伺服器記住的位置
-        UpdateResizeEdge();
+        UpdateFrame();
         UpdateToolbar();
         tab.View?.FocusScreen();
     }
@@ -314,7 +314,7 @@ public partial class MainWindow
     {
         foreach (var ssh in _tabs.Select(t => t.View).OfType<SshView>()) ssh.ApplyAppearance();
         PaintTitle();
-        UpdateResizeEdge();
+        UpdateFrame();
     }
 
     /// <summary>

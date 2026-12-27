@@ -35,7 +35,7 @@ public partial class MainWindow
     bool _fullscreen;                // 使用者按了全螢幕；首頁與檔案分頁照樣顯示標題列，切回遠端畫面再收起
     bool _maximizedBeforeFullscreen; // 離開全螢幕時要回到最大化還是一般大小
 
-    static bool IsScreen(ISessionView? v) => v is VncView or RdpView or SshView;
+    internal static bool IsScreen(ISessionView? v) => v is VncView or RdpView or SshView;
 
     // 按鈕可能在浮出的標題列上，等點擊處理完再移動標題列
     void Fullscreen_Click(object sender, RoutedEventArgs e) => Dispatcher.BeginInvoke(() => { if (_fullscreen) ExitFullscreen(); else EnterFullscreen(); });
@@ -93,20 +93,13 @@ public partial class MainWindow
         }
         else Root.Margin = new Thickness(0);
         UpdateTitleAutoHide();
-        UpdateResizeEdge();
+        UpdateFrame();
     }
 
-    /// <summary>
-    /// RDP、SSH 分頁的畫面是 Win32 子視窗（RDP 元件、WebView2），貼到視窗邊緣時滑鼠訊息送到子視窗，
-    /// 邊框就拉不動。一般大小時左、右、下各留出調整大小的邊框寬度，填上跟畫面同色的底。
-    /// </summary>
-    void UpdateResizeEdge()
+    /// <summary>內容外面的圓角框；只有標題列收起來（遠端畫面全螢幕）時不留。</summary>
+    void UpdateFrame()
     {
-        if (_active == null) return;
-        bool edge = WindowState == WindowState.Normal && _active.View is RdpView or SshView;
-        double b = WindowChrome.GetWindowChrome(this).ResizeBorderThickness.Left;
-        foreach (var t in _tabs.Where(t => t.Window == null)) t.Content.Margin = edge && t == _active ? new Thickness(b, 0, b, b) : new Thickness(0);
-        ContentHost.Background = !edge ? null : _active.View is SshView ssh ? new SolidColorBrush(ssh.TerminalColor) : Brushes.Black;
+        if (_active != null) Frame.Show(_active.View, _active.Content, _titleHidden);
     }
 
     bool _titleHidden;
@@ -145,6 +138,7 @@ public partial class MainWindow
             chrome.CaptionHeight = TitleBar.Height;
             _edgeTimer.Stop();
         }
+        UpdateFrame();
     }
 
     [ComImport, Guid("602D4995-B13A-429b-A66E-1935E44F4317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

@@ -9,7 +9,7 @@
         <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
                       CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
-    <DockPanel x:Name="Root" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+    <DockPanel x:Name="Root" Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}">
         <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="40" Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -48,6 +48,6 @@
                         AutomationProperties.Name="{local:T '中斷連線並關閉'}" Click="Close_Click"/>
             </StackPanel>
         </Grid>
-        <Grid x:Name="Host"/>
+        <local:ContentFrame x:Name="Frame"><Grid x:Name="Host"/></local:ContentFrame>
     </DockPanel>
 </Window>

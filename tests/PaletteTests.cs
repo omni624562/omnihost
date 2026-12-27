@@ -88,7 +88,7 @@ static class PaletteTests
         server.TerminalTheme = ServerProfile.FollowApp;
         ssh.ApplyAppearance();
         T.Inv(w, "SelectTab", T.Tabs(w).Last()); // 和伺服器設定存檔後相同
-        T.Eq(((SolidColorBrush)((Panel)T.Fld(w, "ContentHost")!).Background).Color, Colors.White, "視窗邊緣和終端機同色，沒有黑邊");
+        T.Eq(((SolidColorBrush)((Border)T.Fld(w, "Frame")!).Background).Color, Colors.White, "圓角框的底和終端機同色，沒有黑邊");
         await Js("(term.write('\\r\\n\\x1b[31mred \\x1b[32mgreen \\x1b[33myellow \\x1b[34mblue \\x1b[93mbright yellow \\x1b[97mbright white\\x1b[0m\\r\\nservice failed with warning\\r\\n'), '')");
         await Task.Delay(400);
         T.Eq(await Js("term.options.theme.background + ' ' + term.options.theme.foreground + ' ' + document.documentElement.className"), "#ffffff #25302a light app", "跟隨程式：森林綠的淺色");
