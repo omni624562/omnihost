@@ -469,6 +469,18 @@ static class ToolTests
             T.Eq(diskCell.ToolTip as string, "/  41%\n/var  93%\n/data  91%", "滑鼠停在磁碟上列出全部");
             T.Shot(disks, "overview-disks");
             disks.Close();
+            // 服務狀態
+            const string failed = "omnihost-services\n● nginx.service loaded failed failed A web server\nbackup.service loaded failed failed Nightly backup\n";
+            var states = await Query([full], _ => Usage(12, 41, 41) + failed + "/var/run/reboot-required\n");
+            string Failed(int n, string names) => "⚠ " + T.Tr("{0} 個服務失敗：{1}").Split("||")[n == 1 ? 0 : ^1].Replace("{0}", n.ToString()).Replace("{1}", names);
+            T.Eq(Texts(states).Single().Split('|')[5], Failed(2, "nginx" + T.Tr("、") + "backup") + " · " + T.Tr("需要重新開機"), "列出失敗的服務和需要重新開機");
+            T.Has(((TextBlock)T.Fld(states, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[0].Replace("{0}", "1"), "有服務失敗算要注意");
+            T.Has(System.Windows.Automation.AutomationProperties.GetName(((StackPanel)T.Fld(states, "Rows")!).Children[0]), "nginx", "報讀軟體也讀得到");
+            T.Shot(states, "overview-services");
+            states.Close();
+            states = await Query([full], _ => Usage(12, 41, 41) + "omnihost-services\nsh: 1: systemctl: not found\nls: cannot access '/var/run/reboot-required': No such file or directory\n");
+            T.Ok(Texts(states).Single().Split('|').Length == 5 && ((TextBlock)T.Fld(states, "Summary")!).Text.Contains(T.Tr("都正常")), "沒有 systemd、不必重新開機：維持一行，算正常");
+            states.Close();
             T.Has(OverviewDialog.Command, "timeout -s KILL 5 df -Pkl", "只查本機磁碟，而且有時限");
 
             // 依連線先後給用量：哪一台拿到哪一份不固定，所以只看排序

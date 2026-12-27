@@ -15,21 +15,27 @@ public partial class OverviewDialog : Window
         public double Memory => Status!.MemTotalKb > 0 && Status.MemAvailableKb >= 0 ? Math.Max(0, Status.MemTotalKb - Status.MemAvailableKb) * 100.0 / Status.MemTotalKb : -1;
         /// <summary>本機的磁碟，同一個裝置只算一次；光碟一定是滿的，不算。</summary>
         public List<HostStatus.Disk> Disks { get; init; } = [];
+        /// <summary>失敗的服務，不含 .service。</summary>
+        public List<string> Failed { get; init; } = [];
+        public bool NeedsReboot { get; init; }
         /// <summary>最滿的磁碟。</summary>
         public HostStatus.Disk? Fullest => Disks.OrderByDescending(d => d.Percent).FirstOrDefault();
         double Highest => Math.Round(Math.Max(Math.Max(Cpu, Memory), Fullest?.Percent ?? -1), MidpointRounding.AwayFromZero);
 
-        /// <summary>排序用：0 = 90% 以上，1 = 連不上或讀不到，2 = 80% 以上，3 = 正常，4 = 還在查，5 = 不能查。</summary>
-        public int Rank => Blocked ? 5 : Status != null ? Highest >= Bad ? 0 : Highest >= Warn ? 2 : 3 : Problem.Length > 0 ? 1 : 4;
+        /// <summary>排序用：0 = 90% 以上，1 = 連不上或讀不到，2 = 80% 以上或有服務失敗，3 = 正常，4 = 還在查，5 = 不能查。</summary>
+        public int Rank => Blocked ? 5 : Status != null ? Highest >= Bad ? 0 : Highest >= Warn || Failed.Count > 0 ? 2 : 3 : Problem.Length > 0 ? 1 : 4;
     }
 
     internal const int Warn = 80, Bad = 90;
 
     /// <summary>CPU 用量要隔一下查兩次相減，所以先取一次，過 1 秒再查全部。內容固定，不含任何使用者或遠端給的文字。</summary>
-    internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command + "; " + LocalDisks;
+    internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command + "; " + LocalDisks + "; echo " + ServiceMark + "; " + Services;
     /// <summary>只查本機的磁碟；舊版 df 遇到斷線的網路磁碟仍可能卡住，所以最多等 5 秒。查不到時還有 HostStatus.Command 的「/」。</summary>
     const string LocalDisks = "timeout -s KILL 5 df -Pkl";
-    const string Mark = "omnihost-next";
+    /// <summary>失敗的服務（systemd），以及 Debian、Ubuntu 更新後要重新開機時會有的檔案。</summary>
+    const string Services = "timeout -s KILL 5 systemctl list-units --state=failed --type=service --no-legend --no-pager --full; ls " + RebootFile;
+    const string RebootFile = "/var/run/reboot-required";
+    const string Mark = "omnihost-next", ServiceMark = "omnihost-services";
 
     readonly List<ServerProfile> _servers;
     readonly IReadOnlyList<TunnelProfile> _tunnels;
@@ -131,9 +137,16 @@ public partial class OverviewDialog : Window
     {
         if (r.ExitCode == null) return new(s, false, r.Problem);
         var parts = r.Output.Split(Mark, 2);
+        var services = parts[^1].Split(ServiceMark, 2);
+        parts[^1] = services[0];
+        var lines = services.Length < 2 ? [] : services[1].Split('\n').Select(l => l.Trim()).ToList();
         return parts.Length == 2 && HostStatus.Parse(parts[1]) is { } now ? new(s, false, "", now, HostStatus.Parse(parts[0]))
         {
             Disks = [.. (HostStatus.Mounts(parts[1]) ?? []).Where(d => !d.Device.StartsWith("/dev/sr", StringComparison.Ordinal)).DistinctBy(d => d.Device)],
+            // 一行是「● nginx.service loaded failed failed 說明」，舊版沒有前面的圓點
+            Failed = [.. lines.Select(l => l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).SkipWhile(f => f is "●" or "*").ToArray())
+                             .Where(f => f.Length >= 4 && f[0].EndsWith(".service", StringComparison.Ordinal) && f[2] == "failed").Select(f => f[0][..^".service".Length])],
+            NeedsReboot = lines.Contains(RebootFile),
         } : new(s, false, L.T("讀不到用量，可能不是 Linux"));
     }
 
@@ -168,6 +181,19 @@ public partial class OverviewDialog : Window
                     cell.FontWeight = FontWeights.SemiBold;
                     Color(cell, v >= Bad ? "SystemFillColorCriticalBrush" : "SystemFillColorCautionBrush");
                 }
+            if (row.Failed.Count > 0 || row.NeedsReboot)
+            {
+                var parts = new List<string>();
+                if (row.Failed.Count > 0) parts.Add("⚠ " + L.F($"{row.Failed.Count} 個服務失敗：{string.Join(L.T("、"), row.Failed)}"));
+                if (row.NeedsReboot) parts.Add(L.T("需要重新開機"));
+                var note = new TextBlock { Text = string.Join(" · ", parts), FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+                Color(note, row.Failed.Count > 0 ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
+                grid.RowDefinitions.Add(new RowDefinition());
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(note, 1);
+                Grid.SetColumnSpan(note, 5);
+                grid.Children.Add(note);
+            }
             if (disk != null) ((TextBlock)grid.Children[3]).ToolTip = string.Join("\n", row.Disks.Select(d => $"{d.Mount}  {d.Percent}%")); // 位置太長時會被截斷
         }
         else
@@ -183,7 +209,7 @@ public partial class OverviewDialog : Window
             Content = grid, Tag = row.Server, ToolTip = row.Server.Address, Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 4),
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        AutomationProperties.SetName(button, string.Join("，", grid.Children.OfType<TextBlock>().Select((t, i) => i == 0 || row.Status == null ? t.Text : ((TextBlock)Header.Children[i]).Text + " " + t.Text)));
+        AutomationProperties.SetName(button, string.Join("，", grid.Children.OfType<TextBlock>().Select((t, i) => i == 0 || i >= Header.Children.Count || row.Status == null ? t.Text : ((TextBlock)Header.Children[i]).Text + " " + t.Text)));
         button.Click += (_, _) => { Chosen = row.Server; Close(); };
         return button;
     }
