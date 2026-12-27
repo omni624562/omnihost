@@ -30,11 +30,15 @@ public partial class SftpView
         }];
     }
 
-    void ApplyLocalFilter() => Fill(LocalList, _localItems, _localSort, LocalFilter, LocalFilterHint, LocalNoMatch, LocalHeader);
+    // 比較中：一邊換了資料夾，另一邊的標示也要更新
+    void ApplyLocalFilter() { if (CompareToggle.IsChecked == true) ApplyFilters(); else FillLocal(); }
+    void ApplyRemoteFilter() { if (CompareToggle.IsChecked == true) ApplyFilters(); else FillRemote(); }
+
+    void FillLocal() => Fill(LocalList, _localItems.Where(Wanted), _localSort, LocalFilter, LocalFilterHint, LocalNoMatch, LocalHeader);
 
     /// <summary>預設不顯示「.」開頭的隱藏檔；按「顯示隱藏檔」才列出。</summary>
-    void ApplyRemoteFilter() =>
-        Fill(RemoteList, ShowHiddenToggle.IsChecked == true ? _remoteItems : _remoteItems.Where(i => !i.Name.StartsWith('.')), _remoteSort, RemoteFilter, RemoteFilterHint, RemoteNoMatch, RemoteHeader);
+    void FillRemote() =>
+        Fill(RemoteList, _remoteItems.Where(i => (ShowHiddenToggle.IsChecked == true || !i.Name.StartsWith('.')) && Wanted(i)), _remoteSort, RemoteFilter, RemoteFilterHint, RemoteNoMatch, RemoteHeader);
 
     static void Fill(ListView list, IEnumerable<FileItem> items, (string Key, bool Down) sort, TextBox filter, TextBlock hint, TextBlock noMatch, Grid header)
     {

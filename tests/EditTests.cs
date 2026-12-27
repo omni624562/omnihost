@@ -19,6 +19,7 @@ static class EditTests
         await trust.Done(1);
         string local = Directory.CreateDirectory(Path.Combine(T.Out, "local")).FullName;
         await (Task)T.Inv(view, "ShowLocalAsync", local)!; // 截圖不拍使用者的資料夾
+        await Compare(w, view, local);
         await Tail(w, server, view);
         T.Section("傳到多台主機的選單");
         File.WriteAllText(Path.Combine(local, "one.txt"), "1");
@@ -38,6 +39,64 @@ static class EditTests
     static ListView List(SftpView view) => (ListView)T.Fld(view, "RemoteList")!;
     static FileItem? Item(SftpView view, string name) => List(view).Items.Cast<FileItem>().SingleOrDefault(i => i.Name == name);
     static Task Show(SftpView view, string path) => (Task)T.Inv(view, "ShowRemoteAsync", path)!;
+
+    static async Task Compare(MainWindow w, SftpView view, string root)
+    {
+        T.Section("比較兩邊的資料夾");
+        string dir = Directory.CreateDirectory(Path.Combine(root, "site")).FullName;
+        const uint day = 1_700_000_000;
+        void Local(string name, int size, int later) { string f = Path.Combine(dir, name); File.WriteAllBytes(f, new byte[size]); File.SetLastWriteTimeUtc(f, DateTimeOffset.FromUnixTimeSeconds(day + later).UtcDateTime); }
+        void Remote(string name, int size) => MiniSftp.Files["/site/" + name] = new() { Data = new byte[size], Time = day };
+        MiniSftp.Files["/site"] = new() { Dir = true };
+        MiniSftp.Files["/site/img"] = new() { Dir = true };
+        Directory.CreateDirectory(Path.Combine(dir, "img"));
+        Local("same.css", 10, 1); Remote("same.css", 10);
+        Local("index.html", 20, 500); Remote("index.html", 15);
+        Local("data.json", 20, -500); Remote("data.json", 15);
+        Local("sent.js", 30, -500); Remote("sent.js", 30);
+        Local("size.txt", 31, 0); Remote("size.txt", 30);
+        Local("new.css", 5, 0);
+        Remote("old.txt", 5);
+        Local("secret.ini", 5, 0); Remote("secret.ini", 5);
+        File.SetAttributes(Path.Combine(dir, "secret.ini"), FileAttributes.Hidden);
+        Local(".env", 5, 0); Remote(".env", 5); // 遠端預設不列出「.」開頭的
+        await (Task)T.Inv(view, "ShowLocalAsync", dir)!;
+        await Show(view, "/site");
+        var mine = (ListView)T.Fld(view, "LocalList")!;
+        var toggle = (System.Windows.Controls.Primitives.ToggleButton)T.Fld(view, "CompareToggle")!;
+        string Marks(ListView list) => string.Join(" ", list.Items.Cast<FileItem>().OrderBy(i => i.Name, StringComparer.Ordinal).Select(i => i.Name + "=" + i.Difference));
+        string text() => ((TextBlock)T.Fld(view, "CompareText")!).Text;
+        void Click(string name) => ((Button)T.Fld(view, name)!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        T.Ok(mine.Items.Cast<FileItem>().All(i => i.DifferenceText == ""), "沒按「比較」時沒有標示");
+        toggle.IsChecked = true;
+        T.Eq(Marks(mine), ".env=Same data.json=Older img=Folder index.html=Newer new.css=Only same.css=Same sent.js=Time size.txt=Size", "本機這邊的標示");
+        T.Eq(Marks(List(view)), "data.json=Newer img=Folder index.html=Older old.txt=Only same.css=Same secret.ini=None sent.js=Time size.txt=Size", "遠端這邊的標示；本機的隱藏檔不說成沒有");
+        T.Eq(text(), T.Tr("{0} 項不同").Split("||")[^1].Replace("{0}", "5") + T.Tr("，") + T.Tr("{0} 項只有時間不同").Split("||")[0].Replace("{0}", "1"), "統計");
+        await Task.Delay(300);
+        T.Shot(w, "compare");
+        Appearance.Set(new("dark"));
+        await Task.Delay(300);
+        T.Shot(w, "compare-dark");
+        Appearance.Set(new());
+        Click("PickUpload");
+        T.Eq(string.Join(",", mine.SelectedItems.Cast<FileItem>().Select(i => i.Name).Order()), "index.html,new.css", "選取要上傳的：較新的和只有這邊的");
+        Click("PickDownload");
+        T.Ok(string.Join(",", List(view).SelectedItems.Cast<FileItem>().Select(i => i.Name).Order()) == "data.json,old.txt" && mine.SelectedItems.Count == 0, "選取要下載的，另一邊取消選取");
+        var hide = (System.Windows.Controls.Primitives.ToggleButton)T.Fld(view, "OnlyDifferent")!;
+        hide.IsChecked = true;
+        T.Ok(!Marks(mine).Contains("same.css") && Marks(mine).Contains("sent.js") && Marks(mine).Contains("img"), "隱藏相同的：不確定的還看得到");
+        hide.IsChecked = false;
+        MiniSftp.Files["/site/new.css"] = new() { Data = new byte[5], Time = day };
+        await Show(view, "/site");
+        T.Has(Marks(mine), "new.css=Same", "遠端重新整理，本機的標示也更新");
+        await (Task)T.Inv(view, "ShowLocalAsync", "")!;
+        T.Ok(text() == T.Tr("請先在左邊打開要比較的資料夾") && List(view).Items.Cast<FileItem>().All(i => i.Difference == Difference.None), "左邊是磁碟清單時不比");
+        await (Task)T.Inv(view, "ShowLocalAsync", dir)!;
+        toggle.IsChecked = false;
+        T.Ok(mine.Items.Cast<FileItem>().Concat(List(view).Items.Cast<FileItem>()).All(i => i.Difference == Difference.None), "關掉比較，標示消失");
+        await (Task)T.Inv(view, "ShowLocalAsync", root)!;
+        await Show(view, "/home");
+    }
 
     static async Task Tail(MainWindow w, ServerProfile server, SftpView view)
     {

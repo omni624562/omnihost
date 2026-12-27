@@ -45,6 +45,13 @@
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <!-- 比較兩邊時：另一邊沒有的綠色，不同的黃色 -->
+                            <DataTrigger Binding="{Binding DifferenceTint}" Value="Only">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DifferenceTint}" Value="Changed">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}"/>
+                            </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
                             </Trigger>
@@ -68,6 +75,8 @@
                 <DockPanel HorizontalAlignment="Left">
                     <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
                                Foreground="{Binding IconBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="DifferenceTag" DockPanel.Dock="Right" Text="{Binding DifferenceText}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <!-- 直接編輯中的檔案（遠端清單） -->
                     <Border x:Name="EditTag" DockPanel.Dock="Right" CornerRadius="4" Padding="6,0" Margin="8,0,0,0" VerticalAlignment="Center"
                             Background="{DynamicResource SelectedRowBrush}">
@@ -85,6 +94,15 @@
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </Grid>
             <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding DifferenceText}" Value="">
+                    <Setter TargetName="DifferenceTag" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DifferenceTint}" Value="Only">
+                    <Setter TargetName="DifferenceTag" Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DifferenceTint}" Value="Changed">
+                    <Setter TargetName="DifferenceTag" Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding EditText}" Value="">
                     <Setter TargetName="EditTag" Property="Visibility" Value="Collapsed"/>
                 </DataTrigger>
@@ -125,6 +143,7 @@
         <Grid Margin="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
@@ -260,6 +279,8 @@
                         </StackPanel>
                         <Button x:Name="PlacesButton" DockPanel.Dock="Left" FontSize="12" Padding="10,3" Margin="6,0,0,0" VerticalAlignment="Center" Click="Places_Click"
                                 Content="{local:T '常用路徑'}" ToolTip="{local:T '這台主機的常用路徑：快速切換，或加入目前的資料夾'}"/>
+                        <ToggleButton x:Name="CompareToggle" DockPanel.Dock="Left" Content="{local:T '比較'}" FontSize="12" Padding="10,3" Margin="6,0,0,0" VerticalAlignment="Center"
+                                      ToolTip="{local:T '標出左右兩邊資料夾不同的項目'}" Checked="Compare_Changed" Unchecked="Compare_Changed"/>
                         <Grid Margin="8,0,8,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="0.01*"/><ColumnDefinition Width="*" MaxWidth="180"/></Grid.ColumnDefinitions>
                             <TextBox x:Name="RemoteFilter" Grid.Column="1" FontSize="12" Padding="8,0" Height="28" MinHeight="0" VerticalContentAlignment="Center" TextChanged="RemoteFilter_Changed" KeyDown="Filter_KeyDown"
@@ -306,8 +327,21 @@
                 </DockPanel>
             </Border>
 
+            <!-- 比較結果 -->
+            <Border x:Name="CompareBar" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,0" Padding="12,6" Style="{StaticResource Pane}" Visibility="Collapsed">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <ToggleButton x:Name="OnlyDifferent" Content="{local:T '隱藏相同的'}" Checked="Compare_Changed" Unchecked="Compare_Changed"/>
+                        <Button x:Name="PickUpload" Margin="8,0,0,0" Click="PickUpload_Click" ToolTip="{local:T '選取左邊較新的和只有左邊有的，再按「上傳」'}"/>
+                        <Button x:Name="PickDownload" Margin="8,0,0,0" Click="PickDownload_Click" ToolTip="{local:T '選取右邊較新的和只有右邊有的，再按「下載」'}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="CompareText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
+                               ToolTip="{local:T '比檔名、大小和修改時間，不比內容；資料夾裡面不會比'}"/>
+                </DockPanel>
+            </Border>
+
             <!-- 傳輸列 -->
-            <Border Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,0" Padding="12,6" Style="{StaticResource Pane}">
+            <Border Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0" Padding="12,6" Style="{StaticResource Pane}">
                 <DockPanel MinHeight="28">
                     <TextBlock x:Name="TransferIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
                                VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed"/>

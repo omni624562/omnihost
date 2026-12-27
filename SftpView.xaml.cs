@@ -34,6 +34,23 @@ public sealed class FileItem : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null)); // 大小、時間也可能剛更新
     }
 
+    /// <summary>和另一邊比較的結果；沒有在比較是 None。</summary>
+    public Difference Difference { get; private set; }
+    public string DifferenceText => Difference switch
+    {
+        Difference.Same => L.T("相同"), Difference.Only => L.T("只有這邊"), Difference.Newer => L.T("較新"), Difference.Older => L.T("較舊"),
+        Difference.Size => L.T("大小不同"), Difference.Time => L.T("只有時間不同"), Difference.Kind => L.T("類型不同"), Difference.Folder => L.T("沒有比內容"), _ => "",
+    };
+    /// <summary>底色：Only 綠、Changed 黃、其他不上色。</summary>
+    public string DifferenceTint => Difference switch { Difference.Only => "Only", Difference.Newer or Difference.Older or Difference.Size or Difference.Kind => "Changed", _ => "" };
+
+    public void SetDifference(Difference value)
+    {
+        if (Difference == value) return;
+        Difference = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+    }
+
     static readonly Brush FolderBrush = new SolidColorBrush(Color.FromRgb(0xDC, 0xB6, 0x7A));
     static readonly Brush FileBrush = new SolidColorBrush(Color.FromRgb(0x88, 0x87, 0x80));
     static readonly HashSet<string> ImageExt = new(StringComparer.OrdinalIgnoreCase)
@@ -168,6 +185,7 @@ public partial class SftpView : UserControl, ISessionView
     Task ShowLocalAsync(string path)
     {
         var items = new List<FileItem>();
+        var hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             if (path.Length == 0)
@@ -180,7 +198,7 @@ public partial class SftpView : UserControl, ISessionView
                 var dir = new DirectoryInfo(path);
                 foreach (var e in dir.EnumerateFileSystemInfos())
                 {
-                    if ((e.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                    if ((e.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) { hidden.Add(e.Name); continue; }
                     items.Add(new FileItem
                     {
                         Name = e.Name, FullPath = e.FullName, IsDir = e is DirectoryInfo,
@@ -196,6 +214,7 @@ public partial class SftpView : UserControl, ISessionView
             return Task.CompletedTask;
         }
         _localItems = items;
+        _localHidden = hidden;
         if (path != _localPath) LocalFilter.Clear(); // 換資料夾就不再篩選；重新整理時保留
         _localPath = path;
         LocalPathBox.Text = path;
@@ -752,7 +771,11 @@ public partial class SftpView : UserControl, ISessionView
             edit.Saved = data;
             edit.Remote = (after.LastWriteTimeUtc, after.Size);
             edit.Unsent = false;
-            if (_remoteItems.Find(i => i.FullPath == edit.RemotePath) is { } row) (row.Size, row.Modified) = (after.Size, after.LastWriteTime);
+            if (_remoteItems.Find(i => i.FullPath == edit.RemotePath) is { } row) 
+            {
+                (row.Size, row.Modified) = (after.Size, after.LastWriteTime);
+                if (Comparing) ApplyFilters();
+            }
             SetEditText(L.F($"已把「{edit.Name}」存回伺服器（{DateTime.Now:HH:mm:ss}）"), StatusKind.Done);
         }
         catch (Exception ex)
