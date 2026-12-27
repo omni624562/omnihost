@@ -428,6 +428,14 @@ static class ToolTests
         await Task.Delay(200);
         T.Ok(((TextBlock)T.Fld(view, "OverlayText")!).Text == server.Address && ConnectionLog.Load().Entries[^1].Error == "", "自己登出時跟以前一樣");
         T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+
+        // 還有輸出沒畫完就關閉分頁：終端機已經釋放，不能再送過去（以前會讓程式出錯）
+        view = await Open(w, server);
+        T.Inv(view, "OnOutput", System.Text.Encoding.UTF8.GetBytes("last output\r\n"));
+        T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+        Exception? error = null;
+        try { T.Inv(view, "FlushOutput"); } catch (Exception ex) { error = ex.InnerException ?? ex; }
+        T.Ok(error == null, "還有輸出時關閉分頁不會出錯" + (error == null ? "" : "：" + error.GetType().Name));
     }
 
     static async Task Variables(MainWindow w)

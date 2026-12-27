@@ -302,7 +302,7 @@ public partial class SshView : UserControl, ISessionView
         (menu.PlacementTarget, menu.Placement, menu.HorizontalOffset, menu.VerticalOffset) = (Web, System.Windows.Controls.Primitives.PlacementMode.RelativePoint, at.X, at.Y);
         menu.Closed += (_, _) =>
         {
-            if (_menu != menu) return;
+            if (_menu != menu || _closing) return;
             _menu = null;
             FocusScreen();
         };
@@ -853,6 +853,7 @@ public partial class SshView : UserControl, ISessionView
 
     void FlushOutput()
     {
+        if (_closing) return; // 排隊時分頁已經關閉，終端機也釋放了
         string text;
         lock (_pending)
         {
