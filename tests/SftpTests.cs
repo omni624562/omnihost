@@ -11,7 +11,7 @@ static class SftpTests
     internal static async Task<SftpView> Open(MainWindow w, ServerProfile server)
     {
         var before = T.Tabs(w).Select(t => T.Fld(t, "View")).ToList();
-        _ = T.Inv(w, "ConnectToAsync", server, true, null, "x", 0, -1, true, null, null, 0);
+        _ = T.Inv(w, "ConnectToAsync", server, true, null, "x", 0, -1, true, null, null, 0, null);
         SftpView? view = null;
         await T.Until(() => (view = T.Tabs(w).Select(t => T.Fld(t, "View")).Except(before).OfType<SftpView>().FirstOrDefault()) is { State: SessionState.Connected } v &&
             (string)T.Fld(v, "_remotePath")! == "/home", 30);

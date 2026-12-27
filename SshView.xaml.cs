@@ -251,6 +251,15 @@ public partial class SshView : UserControl, ISessionView
                 Profile.TerminalFontSize = m.GetProperty("size").GetInt32();
                 ProfileChanged?.Invoke();
                 break;
+            case "context":
+                string text = m.GetProperty("data").GetString() ?? "";
+                bool shift = m.GetProperty("shift").GetBoolean();
+                var at = new Point(m.GetProperty("x").GetDouble(), m.GetProperty("y").GetDouble());
+                Dispatcher.BeginInvoke(() => RightClick(text, shift, at)); // 可能要跳出確認視窗，不在 WebView2 的事件裡直接顯示
+                break;
+            case "press":
+                if (_menu != null) _menu.IsOpen = false;
+                break;
             case "ai":
                 string selected = m.GetProperty("data").GetString() ?? "";
                 Dispatcher.BeginInvoke(() => ShowAi(selected)); // 可能要開設定視窗，不在 WebView2 的事件裡直接顯示
@@ -271,11 +280,57 @@ public partial class SshView : UserControl, ISessionView
         }
     }
 
-    /// <summary>打開終端機的搜尋框（同 Ctrl+Shift+F）。</summary>
-    public void OpenSearch()
+    // ── 右鍵 ─────────────
+
+    /// <summary>按右鍵跳出選單；關閉時有選取就複製、沒有就貼上。按住 Shift 再按右鍵是另一種。</summary>
+    public static bool RightClickMenu { get; set; } = true;
+    /// <summary>右鍵選單的內容由主視窗提供；參數是選取的文字。</summary>
+    public Func<string, ContextMenu>? BuildMenu { get; set; }
+    ContextMenu? _menu;
+
+    internal static bool OpensMenu(bool shift) => RightClickMenu != shift;
+
+    void RightClick(string selected, bool shift, Point at)
+    {
+        if (_closing) return;
+        if (!OpensMenu(shift) || BuildMenu == null)
+        {
+            if (selected.Length > 0) CopySelection(selected); else Paste();
+            return;
+        }
+        var menu = _menu = BuildMenu(selected);
+        (menu.PlacementTarget, menu.Placement, menu.HorizontalOffset, menu.VerticalOffset) = (Web, System.Windows.Controls.Primitives.PlacementMode.RelativePoint, at.X, at.Y);
+        menu.Closed += (_, _) =>
+        {
+            if (_menu != menu) return;
+            _menu = null;
+            FocusScreen();
+        };
+        menu.IsOpen = true;
+    }
+
+    public void CopySelection(string selected)
+    {
+        try { Clipboard.SetText(selected); } catch (ExternalException) { }
+        PostType("clearSelection");
+    }
+
+    public void PasteClipboard() => Paste();
+    /// <summary>把選取的文字放到輸入列，不會按 Enter。</summary>
+    public void PutInInput(string text) { PasteText(text.Trim()); FocusScreen(); }
+    public void SelectAll() => PostType("selectAll");
+    /// <summary>清掉畫面和往上捲的內容，留下目前這一行；遠端的程式不受影響。</summary>
+    public void ClearScreen() => PostType("clear");
+    /// <summary>問 AI 選取的文字（同 Ctrl+Shift+A）。</summary>
+    public void AskAi(string selected) => ShowAi(selected);
+
+    void PostType(string type) => Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type }));
+
+    /// <summary>打開終端機的搜尋框（同 Ctrl+Shift+F）；有給文字就直接找。</summary>
+    public void OpenSearch(string? text = null)
     {
         FocusScreen();
-        Web.CoreWebView2?.PostWebMessageAsJson("{\"type\":\"search\"}");
+        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "search", text }));
     }
 
     // ── AI 助理 ─────────────

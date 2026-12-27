@@ -20,7 +20,7 @@ public partial class MainWindow
     /// <param name="number">重新連線的是同一台的第幾個分頁（0 = 不是重新連線）：沿用編號，也不去動同一台其他中斷的分頁。</param>
     async Task ConnectToAsync(ServerProfile profile, bool files = false, string? retry = null,
                               string? knownPass = null, int attempt = 0, int at = -1, bool select = true,
-                              System.Runtime.CompilerServices.StrongBox<string?>? usedPass = null, DetachedWindow? window = null, int number = 0)
+                              System.Runtime.CompilerServices.StrongBox<string?>? usedPass = null, DetachedWindow? window = null, int number = 0, string? openPath = null)
     {
         profile.Booting = false; // 自己按了連線，就不用等開機後自動連線
         var same = _tabs.Where(t => t.View?.Profile == profile && (t.View is SftpView) == files).ToList();
@@ -88,6 +88,7 @@ public partial class MainWindow
                 AskPassphrase = () => AskKeyPassphrase(profile),
             };
             sftp.ProfileChanged += () => ServerStore.Save(_servers); // 改了常用路徑
+            if (openPath != null) _ = sftp.OpenPathAsync(openPath);
             view = sftp;
             run = () => sftp.RunAsync(pass, _tunnelManager);
         }
@@ -144,6 +145,7 @@ public partial class MainWindow
             sshView.ProfileChanged += () => ServerStore.Save(_servers); // 終端機裡調整了字型大小
             sshView.Typed += data => { foreach (var other in BroadcastTargets(sshView)) other.SendInput(data); };
             sshView.LoggedIn += () => { if (_broadcast) ShowBroadcastState(); };
+            sshView.BuildMenu = selected => TerminalMenu(tab, sshView, selected);
             AlertWhenCommandEnds(tab, sshView);
             sshView.OtherTargets = () => BroadcastTargets(sshView).Count();
         }

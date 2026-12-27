@@ -17,6 +17,7 @@ static class ToolTests
         await Alerts(w, server);
         await SaveText(w, server);
         await Highlight(w, server);
+        await RightClickMenu(w, server);
         await Multi(w, server);
         await Overview(w, server);
     }
@@ -158,6 +159,85 @@ static class ToolTests
             foreach (var s in saved) CredentialStore.Delete(s.KeyHost, s.Port);
             MiniSsh.Exec = null;
         }
+    }
+
+    static async Task RightClickMenu(MainWindow w, ServerProfile server)
+    {
+        T.Section("終端機的右鍵選單");
+        T.Ok(SshView.OpensMenu(false) && !SshView.OpensMenu(true), "預設：右鍵跳出選單，Shift＋右鍵直接複製或貼上");
+        SshView.RightClickMenu = false;
+        T.Ok(!SshView.OpensMenu(false) && SshView.OpensMenu(true), "設定關閉後相反");
+        SshView.RightClickMenu = true;
+        foreach (var (text, path) in new[] { ("/var/log/a.log", "/var/log/a.log"), (" '~/x y' ", null), ("\"/etc/hosts\",", "/etc/hosts"), ("~", "~"), ("~/a", "~/a"), ("etc/hosts", null), ("/a\n/b", null) })
+            T.Eq((string?)T.Static("MainWindow", "RemotePathIn", text), path, "路徑：" + text.Replace("\n", "⏎"));
+
+        var ssh = await Open(w, server);
+        var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(ssh, "Web")!;
+        async Task<string> Js(string code) => System.Text.Json.JsonSerializer.Deserialize<string>(await web.CoreWebView2.ExecuteScriptAsync($"String({code})"))!;
+        // 按右鍵並等選單出現；別的視窗搶走焦點時選單會自己關掉，再按一次
+        async Task<ContextMenu> Menu()
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                await Js("document.getElementById('term').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 90 }))");
+                if (await T.Until(() => T.Fld(ssh, "_menu") is ContextMenu { IsOpen: true }, 2)) { await Task.Delay(300); if (T.Fld(ssh, "_menu") is ContextMenu m) return m; }
+            }
+            throw new Exception("右鍵選單沒有出現");
+        }
+        string Names(ContextMenu m) => string.Join("|", m.Items.OfType<MenuItem>().Select(i => i.Header));
+        string Tr(string names) => string.Join("|", names.Split('|').Select(T.Tr));
+        async Task Pick(ContextMenu m, string name)
+        {
+            var item = m.Items.OfType<MenuItem>().Single(i => i.Header as string == T.Tr(name));
+            m.IsOpen = false;
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await Task.Delay(400);
+        }
+        await Js("term.write('\\x1bcsee /logs/z_dir\\r\\nsecond line\\r\\n$ ')");
+        await Task.Delay(300);
+
+        var menu = await Menu();
+        T.Eq(Names(menu), Tr("貼上|全選|指令片段|搜尋|清除畫面"), "沒有選取時的選單");
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(menu)!).Handle, "terminal-menu");
+        await Js("document.getElementById('term').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
+        T.Ok(await T.Until(() => !menu.IsOpen, 3), "點終端機就收起選單");
+
+        await Pick(await Menu(), "全選");
+        T.Has(await Js("term.getSelection()"), "second line", "全選");
+        menu = await Menu();
+        bool Enabled(string name) => menu.Items.OfType<MenuItem>().Single(i => i.Header as string == T.Tr(name)).IsEnabled;
+        T.Ok(!Enabled("放進輸入列") && !Enabled("搜尋這段文字") && Enabled("複製"), "選了多行：不能放進輸入列（會直接執行）");
+        menu.IsOpen = false;
+
+        await Js("term.select(4, 0, 11)");
+        menu = await Menu();
+        T.Has(Names(menu), Tr("複製|貼上|放進輸入列|搜尋這段文字"), "有選取時的選單");
+        T.Has(Names(menu), T.Tr("在檔案（SFTP）開啟"), "選取的是路徑：可以用 SFTP 開啟");
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(menu)!).Handle, "terminal-menu-selected");
+        lock (MiniSsh.Typed) MiniSsh.Typed.Clear();
+        await Pick(menu, "放進輸入列");
+        T.Eq(MiniSsh.TypedText, "/logs/z_dir", "放進輸入列，沒有按 Enter");
+        await Js("term.select(4, 0, 11)");
+        await Pick(await Menu(), "搜尋這段文字");
+        T.Ok(await Js("document.getElementById('q').value") == "/logs/z_dir" && (await Js("document.getElementById('count').textContent")).EndsWith(" / " + await Js("matches.length")) && await Js("matches.length") != "0", "直接搜尋選取的文字");
+        await Js("closeSearch()");
+
+        // 路徑：資料夾直接進去，檔案到它的資料夾並選取
+        MiniSftp.Files["/logs"] = new() { Dir = true };
+        MiniSftp.Files["/logs/z_dir"] = new() { Dir = true };
+        MiniSftp.Files["/logs/z_dir/app.log"] = new();
+        await Js("term.select(4, 0, 11)");
+        await Pick(await Menu(), "在檔案（SFTP）開啟");
+        SftpView? files = null;
+        T.Ok(await T.Until(() => (files = T.Tabs(w).Select(t => T.Fld(t, "View")).OfType<SftpView>().LastOrDefault()) != null && (string)T.Fld(files, "_remotePath")! == "/logs/z_dir", 20), "開啟檔案分頁並到選取的資料夾");
+        await files!.OpenPathAsync("/logs/z_dir/app.log");
+        T.Ok((string)T.Fld(files, "_remotePath")! == "/logs/z_dir" && ((ListView)T.Fld(files, "RemoteList")!).SelectedItem is FileItem { Name: "app.log" }, "檔案：到它的資料夾並選取");
+
+        T.Inv(w, "SelectTab", T.Tabs(w).Single(t => T.Fld(t, "View") == ssh));
+        await Js("term.clearSelection()");
+        await Pick(await Menu(), "清除畫面");
+        T.Lacks(await Js("allText()"), "second line", "清除畫面");
+        foreach (var tab in T.Tabs(w).Where(t => T.Fld(t, "View") == files || T.Fld(t, "View") == ssh).ToList()) T.Inv(w, "CloseTab", tab);
     }
 
     static async Task Highlight(MainWindow w, ServerProfile server)
@@ -313,7 +393,7 @@ static class ToolTests
     static async Task<SshView> Open(MainWindow w, ServerProfile server)
     {
         var before = Terminals(w);
-        _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0);
+        _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0, null);
         await T.Until(() => Terminals(w).Except(before).Any(v => v.State == SessionState.Connected), 30);
         await Task.Delay(300);
         return Terminals(w).Except(before).Single();
@@ -398,7 +478,7 @@ static class ToolTests
         {
             lock (MiniSsh.Typed) MiniSsh.Typed.Clear();
             var before = Terminals(w);
-            _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0);
+            _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0, null);
             await T.Until(() => Terminals(w).Except(before).Any(v => v.State == SessionState.Connected) && MiniSsh.TypedText.Length > 0, 30);
             await Task.Delay(200);
             T.Eq(MiniSsh.TypedText, expected, "再開一個分頁：" + expected);

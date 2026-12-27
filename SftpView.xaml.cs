@@ -130,6 +130,7 @@ public partial class SftpView : UserControl, ISessionView
             Overlay.Visibility = Visibility.Collapsed;
             await ShowLocalAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
             await ShowRemoteAsync(sftp.WorkingDirectory);
+            if (_openPath is { } wanted) await OpenPathAsync(wanted);
             TakeUnfinished();
             error = await _ended.Task;
         }
@@ -381,6 +382,25 @@ public partial class SftpView : UserControl, ISessionView
         string p = path.TrimEnd('/');
         int i = p.LastIndexOf('/');
         return i <= 0 ? "/" : p[..i];
+    }
+
+    string? _openPath; // 連線好之後要開的路徑
+
+    /// <summary>開啟遠端路徑：資料夾就進去，檔案就到它的資料夾並選取。還沒連好時先記著。</summary>
+    public async Task OpenPathAsync(string path)
+    {
+        if (State != SessionState.Connected || _remotePath.Length == 0 || _sftp is not { } sftp) { _openPath = path; return; }
+        _openPath = null;
+        if (path[0] == '~') path = sftp.WorkingDirectory.TrimEnd('/') + "/" + path[1..].TrimStart('/');
+        bool file = false;
+        try { file = !(await sftp.GetAttributesAsync(path, CancellationToken.None)).IsDirectory; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { } // 找不到或沒有權限：下面開啟時會說明原因
+        await ShowRemoteAsync(file ? RemoteParent(path) : path);
+        if (file && _remoteItems.Find(i => i.FullPath == path) is { } item && RemoteList.Items.Contains(item))
+        {
+            RemoteList.SelectedItem = item;
+            RemoteList.ScrollIntoView(item);
+        }
     }
 
     async Task ShowRemoteAsync(string path)

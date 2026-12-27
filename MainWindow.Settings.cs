@@ -19,7 +19,7 @@ sealed class Option(bool on) : INotifyPropertyChanged
 /// <summary>設定視窗與各項開關。</summary>
 public partial class MainWindow
 {
-    readonly Option ClipboardSync = new(true), FollowWindowSize = new(true), ShowHostStatus = new(false), TabAlerts = new(true),
+    readonly Option ClipboardSync = new(true), FollowWindowSize = new(true), ShowHostStatus = new(false), TabAlerts = new(true), TerminalMenuOn = new(true),
                     RestoreTabs = new(false), CloseToTray = new(false), RequireHello = new(false), IdleLock = new(false);
 
     SettingsWindow? _settings;
@@ -39,6 +39,7 @@ public partial class MainWindow
         SettingsWindow.Bind(w.ClipboardSync, ClipboardSync, (_, _) => SaveSettings());
         SettingsWindow.Bind(w.FollowWindowSize, FollowWindowSize, FollowWindowSize_Click);
         SettingsWindow.Bind(w.ShowHostStatus, ShowHostStatus, ShowHostStatus_Click);
+        SettingsWindow.Bind(w.TerminalMenuOn, TerminalMenuOn, TerminalMenuOn_Click);
         SettingsWindow.Bind(w.TabAlerts, TabAlerts, TabAlerts_Click);
         SettingsWindow.Bind(w.RestoreTabs, RestoreTabs, (_, _) => SaveSettings());
         SettingsWindow.Bind(w.CloseToTray, CloseToTray, CloseToTray_Click);

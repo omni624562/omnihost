@@ -41,7 +41,7 @@ static class AccountTests
         async Task<ISessionView?> Connect(ServerProfile p, int seconds = 20)
         {
             CloseTabs();
-            _ = T.Inv(w, "ConnectToAsync", p, false, null, null, 0, -1, true, null, null, 0);
+            _ = T.Inv(w, "ConnectToAsync", p, false, null, null, 0, -1, true, null, null, 0, null);
             ISessionView? view = null;
             await T.Until(() => (view = T.Tabs(w).Skip(1).Select(t => T.Fld(t, "View")).OfType<ISessionView>().LastOrDefault()) is { State: SessionState.Connected }, seconds);
             await Task.Delay(200);

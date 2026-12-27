@@ -32,6 +32,7 @@ public partial class MainWindow
         split.ProfileChanged += () => ServerStore.Save(_servers);
         split.CloseRequested += () => CloseSplit(tab);
         split.ReconnectRequested += () => { CloseSplit(tab); OpenSplit(tab); };
+        split.BuildMenu = selected => TerminalMenu(tab, split, selected);
         AlertWhenCommandEnds(tab, split);
         host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         host.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -119,6 +120,49 @@ public partial class MainWindow
         else if (ssh.StartLog() is { } started) ssh.ShowNotice(L.T("開始記錄終端機輸出：") + started, false);
         else ssh.ShowNotice(L.T("無法建立記錄檔（文件資料夾無法寫入）"), false);
         UpdateToolbar();
+    }
+
+    /// <summary>終端機的右鍵選單：有選取文字時處理那段文字，沒有時是終端機的功能。</summary>
+    ContextMenu TerminalMenu(Tab tab, SshView ssh, string selected)
+    {
+        var menu = new ContextMenu { FontFamily = SystemFonts.MessageFontFamily, FontSize = 14 };
+        TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
+        UseOpaqueMenuWindow(menu);
+        MenuItem Item(string glyph, string header, Action? click, bool enabled = true, string keys = "")
+        {
+            var item = new MenuItem { Header = header, IsEnabled = enabled, InputGestureText = keys, Icon = MenuIcon.Of(glyph) };
+            if (click != null) item.Click += (_, _) => Dispatcher.BeginInvoke(click); // 等選單關好再做
+            menu.Items.Add(item);
+            return item;
+        }
+        bool live = ssh.State == SessionState.Connected;
+        string text = selected.Trim();
+        if (text.Length > 0)
+        {
+            bool oneLine = !text.Contains('\n');
+            Item("\uE8C8", L.T("複製"), () => ssh.CopySelection(selected), keys: "Ctrl+Shift+C");
+            Item("\uE77F", L.T("貼上"), ssh.PasteClipboard, live, "Ctrl+Shift+V");
+            Item("\uE751", L.T("放進輸入列"), () => ssh.PutInInput(text), live && oneLine); // 多行會立刻執行，不提供
+            menu.Items.Add(new Separator());
+            Item("\uE721", L.T("搜尋這段文字"), () => ssh.OpenSearch(text), oneLine);
+            if (AiSettings.Current.Enabled) Item("\uE8BD", L.T("問 AI 助理"), () => ssh.AskAi(selected), live, "Ctrl+Shift+A");
+            if (RemotePathIn(text) is { } path) Item("\uE8B7", L.T("在檔案（SFTP）開啟"), () => OpenCounterpart(tab, path));
+            return menu;
+        }
+        Item("\uE77F", L.T("貼上"), ssh.PasteClipboard, live, "Ctrl+Shift+V");
+        Item("\uE8B3", L.T("全選"), ssh.SelectAll);
+        menu.Items.Add(new Separator());
+        if (live) FillSnippets(Item("\uE943", L.T("指令片段"), null), tab, ssh);
+        Item("\uE721", L.T("搜尋"), () => ssh.OpenSearch(), keys: "Ctrl+Shift+F");
+        Item("\uE75C", L.T("清除畫面"), ssh.ClearScreen);
+        return menu;
+    }
+
+    /// <summary>選取的文字是遠端的完整路徑（/ 或 ~ 開頭、沒有空白）時回傳路徑，不是就回傳 null。</summary>
+    internal static string? RemotePathIn(string text)
+    {
+        text = text.Trim().Trim('"', '\'', '`', ',', ';', ':', '(', ')');
+        return (text == "~" || text.StartsWith('/') || text.StartsWith("~/")) && !text.Any(char.IsWhiteSpace) ? text : null;
     }
 
     /// <summary>指令片段選單：點一下送出並執行；最後一項編輯清單。</summary>

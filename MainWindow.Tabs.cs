@@ -231,7 +231,7 @@ public partial class MainWindow
         {
             if (live)
             {
-                Item("\uE721", L.T("搜尋"), Here(ssh.OpenSearch), keys: "Ctrl+Shift+F");
+                Item("\uE721", L.T("搜尋"), Here(() => ssh.OpenSearch()), keys: "Ctrl+Shift+F");
                 FillSnippets(Item("\uE943", L.T("指令片段"), null), tab, ssh);
                 if (AiSettings.Current.Enabled) Item("\uE8BD", L.T("AI 助理"), Here(ssh.ToggleAi), keys: "Ctrl+Shift+A");
             }
@@ -453,12 +453,16 @@ public partial class MainWindow
     /// SSH 終端機 ↔ 檔案（SFTP）：開同一台的另一種分頁，放在這個分頁旁邊，沿用這個分頁的密碼（不必再輸入）；
     /// 那種分頁已經開著就切過去。
     /// </summary>
-    void OpenCounterpart(Tab tab)
+    void OpenCounterpart(Tab tab, string? path = null)
     {
         if (tab.View is not { Profile.IsSsh: true } view) return;
         bool files = view is not SftpView;
-        if (_tabs.FirstOrDefault(t => t.View?.Profile == view.Profile && (t.View is SftpView) == files && t.View.State != SessionState.Ended) is { } open) SelectTab(open);
-        else _ = ConnectToAsync(view.Profile, files, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1);
+        if (_tabs.FirstOrDefault(t => t.View?.Profile == view.Profile && (t.View is SftpView) == files && t.View.State != SessionState.Ended) is { } open)
+        {
+            SelectTab(open);
+            if (path != null && open.View is SftpView sftp) _ = sftp.OpenPathAsync(path);
+        }
+        else _ = ConnectToAsync(view.Profile, files, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1, openPath: path);
     }
 
     void SendCtrlAltDel() => SendCtrlAltDel(_active.View);

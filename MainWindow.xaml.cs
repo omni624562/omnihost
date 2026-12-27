@@ -92,6 +92,7 @@ public partial class MainWindow : Window
                 SshView.HostStatusEnabled = ShowHostStatus.IsChecked;
                 if (s.Length >= 16) savedList = s[15] == "1";
                 if (s.Length >= 17) ShowRecent.IsChecked = s[16] == "1"; // 預設開啟
+                if (s.Length >= 18) SshView.RightClickMenu = TerminalMenuOn.IsChecked = s[17] == "1"; // 預設開啟
                 if (s.Length >= 15) TabAlerts.IsChecked = s[14] == "1"; // 預設開啟
             }
             else if (s.Length >= 4)
@@ -259,6 +260,12 @@ public partial class MainWindow : Window
         SaveSettings();
     }
 
+    void TerminalMenuOn_Click(object sender, RoutedEventArgs e)
+    {
+        SshView.RightClickMenu = TerminalMenuOn.IsChecked;
+        SaveSettings();
+    }
+
     void ShowFromTray()
     {
         Show();
@@ -297,7 +304,8 @@ public partial class MainWindow : Window
                  string.Join("\t", _collapsedGroups), RequireHello.IsChecked ? "1" : "0",
                  RestoreTabs.IsChecked ? "1" : "0", _openTabsAtClose ?? _savedTabs, IdleLock.IsChecked ? "1" : "0",
                  CloseToTray.IsChecked ? "1" : "0", _language, ShowHostStatus.IsChecked ? "1" : "0",
-                 TabAlerts.IsChecked ? "1" : "0", _listView ? "1" : "0", ShowRecent.IsChecked ? "1" : "0"]);
+                 TabAlerts.IsChecked ? "1" : "0", _listView ? "1" : "0", ShowRecent.IsChecked ? "1" : "0",
+                 TerminalMenuOn.IsChecked ? "1" : "0"]);
         }
         catch (IOException) { }
     }

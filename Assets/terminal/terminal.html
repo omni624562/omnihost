@@ -152,14 +152,13 @@
     e.preventDefault(); e.stopPropagation();
     post({ type: 'paste' });
   }, true);
-  // 右鍵：有選取就複製，沒有就貼上（同 Windows Terminal）
+  // 右鍵：由主程式決定跳出選單，或有選取就複製、沒有就貼上
   document.addEventListener('contextmenu', e => {
     e.preventDefault();
     if (statusEl.contains(e.target)) return; // 狀態列上按右鍵不貼上
-    const s = term.getSelection();
-    if (s) { post({ type: 'copy', data: s }); term.clearSelection(); }
-    else post({ type: 'paste' });
+    post({ type: 'context', data: term.getSelection(), shift: e.shiftKey, x: e.clientX, y: e.clientY });
   });
+  document.addEventListener('mousedown', () => post({ type: 'press' }), true); // 點終端機就收起右鍵選單
 
   // 主機狀態列：items = [{ label, value, level, right }]，沒有資料就收起來
   const statusEl = document.getElementById('status');
@@ -414,8 +413,9 @@
     if (at) { i = matches.findIndex(m => m.y > at.y || (m.y === at.y && m.x >= at.x)); if (i < 0) i = matches.length; i += dir; }
     showMatch(i);
   }
-  function openSearch() {
+  function openSearch(text) {
     search.style.display = 'flex'; document.body.classList.add('searching');
+    if (text) { q.value = text; findAll(); showMatch(matches.length - 1); }
     q.focus(); q.select(); updateMarks();
   }
   function closeSearch() {
@@ -436,7 +436,10 @@
     if (m.type === 'output') term.write(m.data);
     else if (m.type === 'focus') term.focus();
     else if (m.type === 'cursor') term.write('', () => post({ type: 'cursor', line: cursorLine() })); // 等前面的輸出都畫完
-    else if (m.type === 'search') openSearch();
+    else if (m.type === 'search') openSearch(m.text);
+    else if (m.type === 'selectAll') term.selectAll();
+    else if (m.type === 'clearSelection') term.clearSelection();
+    else if (m.type === 'clear') { if (term.buffer.active.type === 'normal') term.clear(); } // vim 等全螢幕程式的畫面不清
     else if (m.type === 'ai') post({ type: 'ai', data: term.getSelection() });
     else if (m.type === 'toast') showToast(m.text, m.sticky);
     else if (m.type === 'broadcast') {

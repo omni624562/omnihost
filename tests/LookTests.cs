@@ -240,8 +240,8 @@ static class LookTests
                 }
             }
 
-        // 設定檔的行號：同步剪貼簿 1、解析度 2、重開分頁 8、主機狀態 13、背景提醒 14
-        foreach (var (name, line) in new[] { ("ClipboardSync", 1), ("FollowWindowSize", 2), ("RestoreTabs", 8), ("ShowHostStatus", 13), ("TabAlerts", 14) })
+        // 設定檔的行號：同步剪貼簿 1、解析度 2、重開分頁 8、主機狀態 13、背景提醒 14、右鍵選單 17
+        foreach (var (name, line) in new[] { ("ClipboardSync", 1), ("FollowWindowSize", 2), ("RestoreTabs", 8), ("ShowHostStatus", 13), ("TabAlerts", 14), ("TerminalMenuOn", 17) })
         {
             var toggle = (System.Windows.Controls.Primitives.ToggleButton)T.Fld(d, name)!;
             var option = (Option)T.Fld(w, name)!;
