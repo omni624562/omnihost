@@ -168,6 +168,10 @@ static class MoreTests
         T.Ok((await FontOf("x', serif; \"\\")).StartsWith("'x, serif; ', "), "名稱裡的引號與反斜線會去掉");
         T.Eq(await FontOf(""), standard, "改回預設");
 
+        T.Section("打字時不隱藏滑鼠游標");
+        using (var ask = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell", $"-NoProfile -Command \"(Get-CimInstance Win32_Process -Filter 'ProcessId={web.CoreWebView2.BrowserProcessId}').CommandLine\"") { RedirectStandardOutput = true, CreateNoWindow = true })!)
+            T.Has(await ask.StandardOutput.ReadToEndAsync(), "HideCursorWhileTyping", "WebView2 收到關閉的參數");
+
         T.Section("設定裡的字型");
         async Task<string> Now() { await Task.Delay(300); return await web.CoreWebView2.ExecuteScriptAsync("term.options.fontFamily.split(',')[0] + '|' + term.options.fontSize"); }
         T.Eq(await Now(), "\"'Cascadia Mono'|14\"", "沒改過設定：預設字型與字級");

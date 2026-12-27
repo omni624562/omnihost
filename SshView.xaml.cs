@@ -201,11 +201,25 @@ public partial class SshView : UserControl, ISessionView
         return ShellDirectory(ssh);
     }
 
+    /// <summary>
+    /// 關掉 WebView2 的「打字時隱藏滑鼠游標」：新版藏起來後可能不再顯示，整個程式（包括設定視窗）都看不到游標
+    /// （WebView2Feedback #5708）。同一個資料夾不能同時用不同的參數，舊版 OmniHost 可能還開著，所以換一個資料夾。
+    /// </summary>
+    static Task<CoreWebView2Environment> CreateEnvironmentAsync()
+    {
+        _ = Task.Run(() => // 舊版用的資料夾只有快取；還在使用中刪不掉就下次再刪
+        {
+            try { if (Directory.Exists(AppPaths.File("WebView2"))) Directory.Delete(AppPaths.File("WebView2"), true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        });
+        return CoreWebView2Environment.CreateAsync(null, AppPaths.File("Terminal"), new() { AdditionalBrowserArguments = "--disable-features=HideCursorWhileTyping" });
+    }
+
     /// <summary>建立 WebView2、載入終端機頁面，等頁面回報欄列數。</summary>
     async Task<(int, int)> InitTerminalAsync()
     {
         _ready = new TaskCompletionSource<(int, int)>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _environment ??= CoreWebView2Environment.CreateAsync(null, AppPaths.File("WebView2"));
+        _environment ??= CreateEnvironmentAsync();
         await Web.EnsureCoreWebView2Async(await _environment);
         var core = Web.CoreWebView2;
         core.Settings.AreDefaultContextMenusEnabled = false;   // 右鍵交給終端機（複製／貼上）
