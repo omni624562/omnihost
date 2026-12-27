@@ -157,7 +157,7 @@ public partial class MainWindow : Window
             Lock();
             ContentRendered += (_, _) => _ = UnlockAsync();
         }
-        ContentRendered += (_, _) => ReportListProblem();
+        ContentRendered += (_, _) => { CrashLog.Report(this); ReportListProblem(); };
         // 重開上次的分頁：視窗顯示後再連（鎖定中就等解鎖後）
         ContentRendered += (_, _) => { if (!_locked) RestoreLastTabs(); };
 

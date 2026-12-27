@@ -535,6 +535,28 @@ static class UiTests
         T.Inv(w, "ReportListProblem");
         T.Ok(ServerStore.Problem == null, "只說一次");
 
+        T.Section("當掉時留下記錄");
+        string crashed = Path.Combine(T.Out, "crash-data");
+        var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "crash", Path.Combine(T.Out, "crash-out"), T.Repo, T.Lang }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+        start.Environment["OMNIHOST_DATA"] = crashed;
+        using (var child = T.Track(System.Diagnostics.Process.Start(start)!))
+        {
+            _ = child.StandardError.ReadToEndAsync();
+            await T.Until(() => child.HasExited, 40);
+            T.Ok(child.HasExited && child.ExitCode != 0, "沒有人處理的錯誤：程式結束");
+        }
+        string record = Path.Combine(crashed, "crash.txt"), unread = Path.Combine(T.Data, "crash.txt"), seen = Path.Combine(T.Data, "crash-last.txt");
+        string logged = File.Exists(record) ? File.ReadAllText(record) : "";
+        T.Ok(logged.StartsWith("OmniHost " + AboutDialog.Version) && logged.Contains("InvalidOperationException: test-crash") && logged.Contains("   at "), "記下版本、錯誤和發生的位置");
+        var none = new DialogBot(w, "crash-none");
+        CrashLog.Report(w);
+        T.Eq((await none.Done()).Count, 0, "沒有當掉過就不說");
+        File.WriteAllText(unread, logged);
+        var crash = new DialogBot(w, "crash", T.IdCancel);
+        CrashLog.Report(w);
+        T.Has((await crash.Done(1)).SingleOrDefault() ?? "", "test-crash", "下次啟動時說明，並顯示錯誤");
+        T.Ok(!File.Exists(unread) && File.Exists(seen) && File.ReadAllText(seen) == logged, "只說一次，記錄留著");
+
         T.Section("關於 OmniHost");
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
         T.Eq((menu.Items[^1] as MenuItem)?.Header as string, T.Tr("關於 OmniHost…"), "設定選單最下面有「關於 OmniHost…」");

@@ -11,6 +11,7 @@ public partial class App : Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
+        CrashLog.Install();
         base.OnStartup(e);
         MenuMotion.TurnOff();
         Appearance.Start();

@@ -104,6 +104,7 @@ static class T
         (Out, Repo, Lang) = (Path.GetFullPath(a[1]), Path.GetFullPath(a[2]), a[3]);
         if (!PrepareData()) return 2;
         Directory.CreateDirectory(Out);
+        if (group == "crash") { Crash(); return 0; }
         Log($"== {group}（{Lang}）");
         // 卡住時（例如跳出沒預期的視窗）自己結束，不留下程式
         var watchdog = new Timer(_ => { Ok(false, "逾時 120 秒，測試中止"); KillChildren(); Environment.Exit(3); }, null, 120_000, Timeout.Infinite);
@@ -137,6 +138,17 @@ static class T
         catch (Exception e) { Ok(false, "例外：" + e); }
         GC.KeepAlive(watchdog);
         return Finish();
+    }
+
+    [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
+    /// <summary>由 about 組另外啟動：啟動主程式後故意丟出沒人處理的例外，看有沒有留下記錄。</summary>
+    static void Crash()
+    {
+        SetErrorMode(3); // 不跳 Windows 的錯誤視窗
+        Start(null);
+        Window.ShowActivatedProperty.OverrideMetadata(typeof(MainWindow), new FrameworkPropertyMetadata(false));
+        Dispatcher.CurrentDispatcher.BeginInvoke(() => throw new InvalidOperationException("test-crash"), DispatcherPriority.ApplicationIdle);
+        App.EntryPoint!.Invoke(null, BindingFlags.DoNotWrapExceptions, null, App.EntryPoint.GetParameters().Length == 0 ? null : [Array.Empty<string>()], null);
     }
 
     // 測試自己啟動的程式：逾時中止時一併結束，不留在背景
