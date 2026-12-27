@@ -280,7 +280,7 @@ public partial class MainWindow
     }
 
     /// <summary>這台開著的終端機分頁（優先用連線成功的，可以沿用密碼）。</summary>
-    Tab? OpenTerminal(ServerProfile p) => _tabs.Where(t => t.View is SshView { State: not SessionState.Ended } v && v.Profile == p)
+    Tab? OpenTerminal(ServerProfile p) => _tabs.Where(t => t.View is SshView { State: not SessionState.Ended, TailPath: null } v && v.Profile == p)
         .OrderByDescending(t => t.View!.State == SessionState.Connected).FirstOrDefault();
 
     /// <summary>磚的選單「再開一個分頁」：這台已經有開著的終端機時才出現（點磚是切過去）。</summary>
@@ -320,7 +320,7 @@ public partial class MainWindow
         string? pass = KnownPass(tab);
         int index = _tabs.IndexOf(tab);
         CloseTab(tab);
-        _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: pass, at: index, number: tab.Number);
+        _ = ConnectToAsync(view.Profile, view is SftpView, knownPass: pass, at: index, number: tab.Number, openPath: (view as SshView)?.TailPath);
     }
 
     /// <summary>一次關閉多個分頁；目前的分頁也在裡面時，先切到 keep。</summary>
@@ -457,7 +457,7 @@ public partial class MainWindow
     {
         if (tab.View is not { Profile.IsSsh: true } view) return;
         bool files = view is not SftpView;
-        if (_tabs.FirstOrDefault(t => t.View?.Profile == view.Profile && (t.View is SftpView) == files && t.View.State != SessionState.Ended) is { } open)
+        if (_tabs.FirstOrDefault(t => t.View?.Profile == view.Profile && (t.View is SftpView) == files && t.View is not SshView { TailPath: not null } && t.View.State != SessionState.Ended) is { } open)
         {
             SelectTab(open);
             if (path != null && open.View is SftpView sftp) _ = sftp.OpenPathAsync(path);
@@ -519,12 +519,15 @@ public partial class MainWindow
         ServerStore.Save(_servers);
         foreach (var t in _tabs.Where(t => t.View?.Profile == p))
         {
-            t.Title.Text = TabTitle(p, false, t.Number);
+            t.Title.Text = TabTitle(t.View!, t.Number);
             t.Window?.Refresh(t.Title.Text, StateBrush(t.View!));
             (t.View as VncView)?.ApplyViewOnly();
         }
         if (_active.View?.Profile == p) SelectTab(_active); // 視窗標題與工具列
     }
+
+    static string TabTitle(ISessionView view, int number) => view is SshView { TailPath: { } path }
+        ? $"{path[(path.LastIndexOf('/') + 1)..]} · {view.Profile.DisplayName}" : TabTitle(view.Profile, view is SftpView, number);
 
     static string TabTitle(ServerProfile p, bool files, int number = 1) =>
         (files ? L.F($"{p.DisplayName}（檔案）") : IsViewOnly(p) ? L.F($"{p.DisplayName}（唯讀）") : p.DisplayName) + (number > 1 ? $" ({number})" : "");

@@ -19,6 +19,7 @@ static class EditTests
         await trust.Done(1);
         string local = Directory.CreateDirectory(Path.Combine(T.Out, "local")).FullName;
         await (Task)T.Inv(view, "ShowLocalAsync", local)!; // 截圖不拍使用者的資料夾
+        await Tail(w, server, view);
         await Delete(w, view);
         await Edit(w, server, view, local);
     }
@@ -27,6 +28,55 @@ static class EditTests
     static ListView List(SftpView view) => (ListView)T.Fld(view, "RemoteList")!;
     static FileItem? Item(SftpView view, string name) => List(view).Items.Cast<FileItem>().SingleOrDefault(i => i.Name == name);
     static Task Show(SftpView view, string path) => (Task)T.Inv(view, "ShowRemoteAsync", path)!;
+
+    static async Task Tail(MainWindow w, ServerProfile server, SftpView view)
+    {
+        T.Section("即時查看記錄檔");
+        T.Eq(SshView.TailCommand("/var/log/it's $(reboot).log"), "tail -n 200 -F -- '/var/log/it'\\''s $(reboot).log'", "檔名包在引號裡，不會被當成指令");
+        MiniSftp.Files["/home/app.log"] = new() { Data = Bytes("x") };
+        MiniSftp.Files["/home/bad\rname"] = new() { Data = Bytes("x") };
+        await Show(view, "/home");
+        Visibility Offered(string name)
+        {
+            List(view).SelectedItem = Item(view, name);
+            T.Inv(view, "RemoteMenu_Opened", null, null);
+            return ((MenuItem)T.Fld(view, "RemoteMenuTail")!).Visibility;
+        }
+        MiniSftp.Files["/home/dir"] = new() { Dir = true };
+        await Show(view, "/home");
+        T.Ok(Offered("app.log") == Visibility.Visible && Offered("dir") == Visibility.Collapsed && Offered("bad\rname") == Visibility.Collapsed, "只有檔案能看；檔名有控制字元的不行");
+        MiniSftp.Files.Remove("/home/bad\rname");
+        MiniSftp.Files.Remove("/home/dir");
+
+        server.StartupCommand = "cd /srv";
+        server.KeepSession = true;
+        async Task<object> Opened(Action open)
+        {
+            lock (MiniSsh.Typed) MiniSsh.Typed.Clear();
+            open();
+            object? Found() => T.Tabs(w).SingleOrDefault(t => T.Fld(t, "View") is SshView { State: SessionState.Connected });
+            await T.Until(() => Found() != null && MiniSsh.TypedText.EndsWith('\r'), 20);
+            await Task.Delay(300);
+            return Found()!;
+        }
+        List(view).SelectedItem = Item(view, "app.log");
+        var tab = await Opened(() => T.Inv(view, "RemoteTail_Click", null, null));
+        T.Eq(MiniSsh.TypedText, "tail -n 200 -F -- '/home/app.log'\r", "開一個終端機分頁直接執行，不跑登入後的指令、不進 tmux");
+        T.Eq(((TextBlock)T.Fld(tab, "Title")!).Text, "app.log · " + server.DisplayName, "分頁名稱寫出檔名");
+        T.Ok(T.Tabs(w).IndexOf(tab) == T.Tabs(w).FindIndex(t => T.Fld(t, "View") == view) + 1, "放在檔案分頁旁邊");
+        T.Shot(w, "tail");
+        tab = await Opened(() => T.Inv(w, "ReconnectTab", tab));
+        T.Eq(MiniSsh.TypedText, "tail -n 200 -F -- '/home/app.log'\r", "重新連線後繼續看同一個檔案");
+        T.Ok(T.Inv(w, "OpenTerminal", server) == null, "不當成這台的終端機：按磚會另外開");
+        server.StartupCommand = "";
+        server.KeepSession = false;
+        _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0, null);
+        await T.Until(() => T.Tabs(w).Count(t => T.Fld(t, "View") is SshView { State: SessionState.Connected }) == 2, 20);
+        T.Eq(((TextBlock)T.Fld(T.Tabs(w)[^1], "Title")!).Text, server.DisplayName, "另外開的終端機還是第一個，沒有編號");
+        T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+        T.Inv(w, "CloseTab", tab);
+        T.Inv(w, "SelectTab", T.Tabs(w).Single(t => T.Fld(t, "View") == view));
+    }
 
     static async Task Delete(MainWindow w, SftpView view)
     {

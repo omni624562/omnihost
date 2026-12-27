@@ -27,7 +27,7 @@ public partial class MainWindow
         {
             VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
             AskPassphrase = () => AskKeyPassphrase(main.Profile),
-            SessionName = SessionName(tab.Number, split: true),
+            SessionName = SessionName(tab.Number, split: true) + (main.TailPath != null ? "-tail" : ""),
         };
         split.ProfileChanged += () => ServerStore.Save(_servers);
         split.CloseRequested += () => CloseSplit(tab);
@@ -262,15 +262,15 @@ public partial class MainWindow
 
     /// <summary>同步輸入打開時，從 source 打的字要轉送到的其他已連線 SSH 終端機分頁（source 自己不在同步的範圍裡就不轉送）。</summary>
     IEnumerable<SshView> BroadcastTargets(SshView source) =>
-        !_broadcast || _active.View != source || !InBroadcast(source) ? []
-            : Views.OfType<SshView>().Where(v => v != source && v.State == SessionState.Connected && InBroadcast(v));
+        !_broadcast || _active.View != source || source.TailPath != null || !InBroadcast(source) ? []
+            : Views.OfType<SshView>().Where(v => v != source && v.State == SessionState.Connected && v.TailPath == null && InBroadcast(v));
 
     void ToggleBroadcast()
     {
         // 打開前先列出會收到的分頁：一按就會把打的字送到每一台
         if (!_broadcast)
         {
-            var tabs = _tabs.Where(t => t.View is SshView { State: SessionState.Connected }).ToList();
+            var tabs = _tabs.Where(t => t.View is SshView { State: SessionState.Connected, TailPath: null }).ToList();
             var choices = tabs.Select(t => new ConfirmDialog.Choice(t.Title.Text)).ToList();
             if (ConfirmDialog.Ask(this, L.T("同步輸入"),
                     L.T("打開後，你在下面勾選的任何一個 SSH 分頁打的字、貼上的內容和指令片段，都會同時送到其他勾選的分頁："),

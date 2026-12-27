@@ -103,7 +103,8 @@ public partial class SshView : UserControl, ISessionView
             if (Profile.AutoLog) Toast(LogPath != null ? L.T("開始記錄終端機輸出：") + LogPath : L.T("無法建立記錄檔（文件資料夾無法寫入）"));
             _ = StartForwardsAsync(ssh);
             _ = HostStatusLoopAsync(ssh);
-            if (Profile.KeepSession) await EnterSessionAsync(ssh);
+            if (TailPath != null) Send(TailCommand(TailPath) + "\r");
+            else if (Profile.KeepSession) await EnterSessionAsync(ssh);
             else if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r"); // 登入後自動執行
             UpdateDetail();
             FocusScreen();
@@ -130,6 +131,12 @@ public partial class SshView : UserControl, ISessionView
             }
         }
     }
+
+    /// <summary>這個分頁用來即時查看的檔案（從檔案分頁打開）：登入後直接顯示它，不執行登入後的指令，也不進 tmux。</summary>
+    public string? TailPath { get; init; }
+
+    /// <summary>先列出最後 200 行，再持續顯示新增的內容；-F：檔案輪替後接著看新的那個。</summary>
+    internal static string TailCommand(string path) => $"tail -n 200 -F -- '{path.Replace("'", "'\\''")}'";
 
     // ── 斷線後接回原本的工作（tmux） ─────────────
 

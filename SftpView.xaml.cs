@@ -74,6 +74,8 @@ public partial class SftpView : UserControl, ISessionView
     public event Action? LoggedIn;
     public event Action? CloseRequested;
     public event Action? ReconnectRequested;
+    /// <summary>要在終端機分頁即時查看遠端的這個檔案。</summary>
+    public event Action<string>? TailRequested;
 
     public Func<string, string, string, bool>? VerifyHostKey { get; init; }
     public Func<string?>? AskPassphrase { get; init; }
@@ -479,6 +481,7 @@ public partial class SftpView : UserControl, ISessionView
         RemoteMenuEdit.Visibility = Show(file != null);
         RemoteMenuEndEdit.Visibility = Show(file != null && RemoteEdits.Find(ServerKey, file.FullPath) != null);
         RemoteMenuEditor.Visibility = Show(file != null && EditorStore.Load() != null); // 還沒選過時，按「編輯」就會問
+        RemoteMenuTail.Visibility = Show(file != null && !file.Name.Any(char.IsControl)); // 檔名會打進終端機，不能有控制字元
         RemoteMenuDownload.Visibility = Show(n > 0);
         RemoteMenuMode.Visibility = Show(n > 0);
         RemoteMenuRename.Visibility = Show(n == 1);
@@ -504,6 +507,11 @@ public partial class SftpView : UserControl, ISessionView
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { SetTransferText(L.F($"無法重新命名：{ex.Message}"), StatusKind.Error); }
         await ShowRemoteAsync(_remotePath);
+    }
+
+    void RemoteTail_Click(object sender, RoutedEventArgs e)
+    {
+        if (RemoteList.SelectedItem is FileItem { IsDir: false } file) TailRequested?.Invoke(file.FullPath);
     }
 
     async void RemoteMode_Click(object sender, RoutedEventArgs e)

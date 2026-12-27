@@ -32,7 +32,7 @@ public partial class MainWindow
 
     void RememberClosed(IEnumerable<Tab> tabs)
     {
-        foreach (var t in tabs.Where(t => t.View != null))
+        foreach (var t in tabs.Where(t => t.View is not (null or SshView { TailPath: not null })))
         {
             var entry = (t.View!.Profile, t.View is SftpView);
             _closed.Remove(entry);
