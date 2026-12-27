@@ -184,7 +184,7 @@ public partial class RdpView : UserControl, ISessionView
             adv.RedirectClipboard = Profile.RdpClipboard;
             adv.RedirectDrives = Profile.RdpDrives;
             adv.EnableAutoReconnect = true;
-            adv.SmartSizing = !Profile.RdpFollowSize; // 不跟隨時改為縮放顯示
+            adv.SmartSizing = !FollowsSize;
             adv.ContainerHandledFullScreen = 1;      // 全螢幕由容器處理，本程式不處理 → 快速鍵按了也不會進入全螢幕
             rdp.SecuredSettings3.AudioRedirectionMode = Profile.RdpAudio ? 0 : 2; // 0 = 本機播放，2 = 不播放
 
@@ -230,7 +230,7 @@ public partial class RdpView : UserControl, ISessionView
         ComEventsHelper.Combine(ocx, EventsIid, DispLoginComplete, new Action(OnLoginComplete));
         ComEventsHelper.Combine(ocx, EventsIid, DispDisconnected, new Action<int>(OnDisconnected));
         ComEventsHelper.Combine(ocx, EventsIid, DispFatalError, new Action<int>(code => _ended?.TrySetResult(L.F($"遠端桌面元件發生錯誤（代碼 {code}）"))));
-        ComEventsHelper.Combine(ocx, EventsIid, DispRemoteDesktopSizeChange, new Action<int, int>((w, h) => { _remoteW = w; _remoteH = h; UpdateDetail(); }));
+        ComEventsHelper.Combine(ocx, EventsIid, DispRemoteDesktopSizeChange, new Action<int, int>((w, h) => { _remoteW = w; _remoteH = h; UpdateDetail(); ScheduleResize(); }));
     }
 
     void OnLoginComplete()
@@ -387,10 +387,22 @@ public partial class RdpView : UserControl, ISessionView
         return (Math.Clamp(w, 640, 8192), Math.Clamp(h, 480, 8192));
     }
 
+    /// <summary>改遠端的解析度來配合視窗：這台的設定和 ⚙ 選單的都要開。不跟隨時改為縮放顯示。</summary>
+    bool FollowsSize => Profile.RdpFollowSize && FollowWindowSize();
+
     void ApplySizeToRemote()
     {
-        if (State != SessionState.Connected || !Profile.RdpFollowSize || !FollowWindowSize() || !IsVisible) return;
+        if (State != SessionState.Connected || !IsVisible) return;
         if (Window.GetWindow(this)?.WindowState == WindowState.Minimized || _ax?.Ocx is not { } ocx) return;
+        ((dynamic)ocx).AdvancedSettings9.SmartSizing = !FollowsSize; // 連線中也可能改設定
+        Host.Width = Host.Height = double.NaN;
+        if (!FollowsSize)
+        {
+            // 照遠端畫面的比例置中，周圍是黑底（元件自己留的邊是白色）
+            double scale = Math.Min(ScreenHost.ActualWidth / _remoteW, ScreenHost.ActualHeight / _remoteH);
+            (Host.Width, Host.Height) = (_remoteW * scale, _remoteH * scale);
+            return;
+        }
         var (w, h) = TargetSize();
         if (w == _requestedW && h == _requestedH) return;
         try

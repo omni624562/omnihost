@@ -435,7 +435,7 @@
                                 <MenuItem Header="{local:T '顏色…'}" Click="Colors_Click"/>
                                 <MenuItem x:Name="ClipboardSync" Header="{local:T '同步剪貼簿（VNC）'}" IsCheckable="True" IsChecked="True"/>
                                 <MenuItem x:Name="FollowWindowSize" Header="{local:T '解析度跟隨視窗'}" IsCheckable="True" IsChecked="True"
-                                          Checked="FollowWindowSize_Changed"/>
+                                          Checked="FollowWindowSize_Changed" Unchecked="FollowWindowSize_Changed"/>
                                 <MenuItem x:Name="ShowHostStatus" Header="{local:T 'SSH 終端機顯示主機狀態'}" IsCheckable="True" Click="ShowHostStatus_Click"
                                           ToolTip="{local:T '在終端機底部顯示 CPU、記憶體、磁碟用量（每 5 秒向主機查一次，只支援 Linux）'}"/>
                                 <MenuItem x:Name="TabAlerts" Header="{local:T '背景分頁提醒'}" IsCheckable="True" IsChecked="True" Click="TabAlerts_Click"
