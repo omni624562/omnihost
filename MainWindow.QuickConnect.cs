@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace OmniHost;
 
@@ -78,22 +79,28 @@ public partial class MainWindow
         string q = QuickBox.Text.Trim();
         bool Match(params string[] texts) => q.Length == 0 || texts.Any(t => t.Contains(q, StringComparison.CurrentCultureIgnoreCase));
         var list = new List<QuickItem>();
+        Func<FrameworkElement> Icon(ServerProfile p, bool files = false) => () =>
+        {
+            var (glyph, brushKey) = TabKind(p, files);
+            return MenuIcon.Of(glyph, 18, (Brush)FindResource(brushKey));
+        };
         var switchable = _tabs.Where(t => t != _home && t != _active && t.View != null && Match(t.Title.Text, t.View.Profile.Address, t.View.Profile.Group)).ToList();
         foreach (var t in switchable)
-            list.Add(new QuickItem(t.Title.Text, t.View!.Profile.Address, L.T("切換到分頁"), t.View.Profile.ColorBrush, () => SelectTab(t)));
+            list.Add(new QuickItem(t.Title.Text, t.View!.Profile.Address, L.T("切換到分頁"), t.View.Profile.ColorBrush, Icon(t.View.Profile, t.View is SftpView), () => SelectTab(t)));
         foreach (var c in Reopenable().Where(c => Match(c.Profile.DisplayName, c.Profile.Address)).Take(3))
-            list.Add(new QuickItem(TabTitle(c.Profile, c.Files), c.Profile.Address, L.T("重新開啟"), c.Profile.ColorBrush, () => ReopenClosed(c)));
+            list.Add(new QuickItem(TabTitle(c.Profile, c.Files), c.Profile.Address, L.T("重新開啟"), c.Profile.ColorBrush, Icon(c.Profile, c.Files), () => ReopenClosed(c)));
         // 開著的 SSH 選了就再開一個分頁；VNC、RDP 一台只開一個，已經列在「切換到分頁」的不再列一次
         foreach (var s in _servers.Where(s => Match(s.DisplayName, s.Address, s.Group) && (s.IsSsh || !switchable.Any(t => t.View!.Profile == s)))
                                   .OrderByDescending(s => s.LastConnected ?? DateTime.MinValue))
         {
             var open = s.IsSsh ? OpenTerminal(s) : null;
             bool current = !s.IsSsh && _active.View is { State: not SessionState.Ended } v && v.Profile == s;
-            list.Add(new QuickItem(s.DisplayName, s.Address, open != null ? L.T("再開一個分頁") : current ? L.T("目前的分頁") : s.KindText, s.ColorBrush,
+            list.Add(new QuickItem(s.DisplayName, s.Address, open != null ? L.T("再開一個分頁") : current ? L.T("目前的分頁") : s.KindText, s.ColorBrush, Icon(s),
                                    () => { if (open != null && _tabs.Contains(open)) OpenAnother(open); else ConnectServer(s); }));
         }
         foreach (var d in DirectTargets(q))
-            list.Add(new QuickItem(L.F($"直接連線到 {d.Address}"), L.T("不儲存到伺服器清單"), d.KindText, null, () => _ = ConnectToAsync(d)));
+            list.Add(new QuickItem(L.F($"直接連線到 {d.Address}"), L.T("不儲存到伺服器清單"), d.KindText, null, Icon(d), () => _ = ConnectToAsync(d)));
+        QuickHint.Visibility = QuickBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         QuickList.ItemsSource = list;
         QuickList.SelectedIndex = list.Count > 0 ? 0 : -1;
         QuickList.Visibility = list.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

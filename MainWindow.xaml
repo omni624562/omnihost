@@ -589,28 +589,71 @@
             <!-- 快速連線（Ctrl+Shift+K）：任何分頁都能叫出，打字篩選、Enter 連線；用 Popup 才能蓋在 RDP 上面 -->
             <Popup x:Name="QuickPopup" PlacementTarget="{Binding ElementName=ContentHost}" Placement="Center"
                    AllowsTransparency="True" StaysOpen="False" Closed="QuickPopup_Closed">
-                <Border Width="440" Margin="12" Padding="8" CornerRadius="8"
-                        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
-                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border Width="460" Margin="12" Padding="8,8,8,0" CornerRadius="8"
+                        Background="{DynamicResource ContextMenuBackground}"
+                        BorderBrush="{DynamicResource ContextMenuBorderBrush}" BorderThickness="1">
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.35" Color="Black"/>
                     </Border.Effect>
                     <StackPanel>
-                        <TextBox x:Name="QuickBox" AutomationProperties.Name="{local:T '快速連線搜尋'}"
-                                 TextChanged="QuickBox_TextChanged" PreviewKeyDown="QuickBox_PreviewKeyDown"/>
+                        <Grid>
+                            <TextBox x:Name="QuickBox" AutomationProperties.Name="{local:T '快速連線搜尋'}" Padding="34,6,10,6"
+                                     TextChanged="QuickBox_TextChanged" PreviewKeyDown="QuickBox_PreviewKeyDown"/>
+                            <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Margin="13,0,0,0"
+                                       VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock x:Name="QuickHint" Text="{local:T '搜尋伺服器或分頁，或輸入「帳號@主機」'}" Margin="38,0,0,0" VerticalAlignment="Center"
+                                       IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </Grid>
                         <TextBlock x:Name="QuickEmpty" Text="{local:T '找不到符合的伺服器或分頁。輸入「帳號@主機」可以不儲存直接連線'}" Margin="8,10,8,4" Visibility="Collapsed"
                                    TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                        <ListBox x:Name="QuickList" MaxHeight="320" Margin="0,6,0,0" Background="Transparent" BorderThickness="0"
+                        <ListBox x:Name="QuickList" MaxHeight="336" Margin="0,6,0,0" Padding="0" Background="Transparent" BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  AutomationProperties.Name="{local:T '快速連線清單'}" MouseLeftButtonUp="QuickList_MouseLeftButtonUp">
+                            <!-- 選取與滑過的底色和選單相同 -->
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="12,6">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MenuCurrentBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:QuickItem}">
                                     <DockPanel>
-                                        <Border DockPanel.Dock="Left" Width="4" Height="18" CornerRadius="2" Margin="0,0,8,0"
-                                                Background="{Binding ColorBrush}"/>
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Tag}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                        <ContentPresenter DockPanel.Dock="Left" Content="{Binding Icon}" Width="18" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Tag}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <DockPanel HorizontalAlignment="Left">
+                                                <!-- 伺服器的顏色標籤 -->
+                                                <Ellipse DockPanel.Dock="Right" Width="7" Height="7" Margin="8,1,0,0" Fill="{Binding ColorBrush}">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ColorBrush}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
                                             <TextBlock Text="{Binding Sub}" FontSize="12" TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                         </StackPanel>
@@ -618,8 +661,10 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Text="{local:T '↑↓ 選擇　Enter 連線或切換　Esc 關閉　輸入「帳號@主機」直接連線'}" FontSize="12" Margin="8,6,8,0" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <Border Margin="-8,8,-8,0" Padding="20,8" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                            <TextBlock Text="{local:T '↑↓ 選擇　Enter 連線或切換　Esc 關閉'}" FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </Border>
                     </StackPanel>
                 </Border>
             </Popup>

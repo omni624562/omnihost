@@ -141,6 +141,7 @@ static class MoreTests
         var again = ((ListBox)T.Fld(w, "QuickList")!).Items.Cast<QuickItem>().First(i => i.Title == profile.DisplayName);
         T.Eq(again.Tag, T.Tr("再開一個分頁"), "在這台的分頁按「＋」：列出「再開一個分頁」");
         T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual((ListBox)T.Fld(w, "QuickList")!)).Handle, "quick-again");
+        T.Ok(again.Icon is TerminalIcon, "快速連線面板有類型圖示");
         ((System.Windows.Controls.Primitives.Popup)T.Fld(w, "QuickPopup")!).IsOpen = false;
         again.Run();
         T.Ok(await T.Until(() => Terminals() == 2), "選了就開新分頁，不會沒反應");
