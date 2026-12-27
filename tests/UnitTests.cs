@@ -218,6 +218,7 @@ static class UnitTests
         HostStatusParsing();
         SafeWrite();
         NativeText();
+        Credentials();
         LanguageFile();
         Backups();
     }
@@ -444,6 +445,27 @@ static class UnitTests
                         x.Method.GetParameters().Any(p => p.ParameterType == typeof(char[]) || p.ParameterType == typeof(string) || p.ParameterType == typeof(StringBuilder)))
             .Select(x => x.Method.DeclaringType!.Name + "." + x.Method.Name);
         T.Eq(string.Join(", ", wrong), "", "有文字參數的都指定 Unicode");
+    }
+
+    /// <summary>真的寫進 Windows 認證管理員（用測試自己的前綴，做完刪掉）。兩種語言的測試輪流做，同時改會互相影響。</summary>
+    static void Credentials()
+    {
+        T.Section("Windows 認證管理員");
+        using var gate = new Mutex(false, @"Local\OmniHostTests.Credentials");
+        try { gate.WaitOne(30_000); } catch (AbandonedMutexException) { }
+        try
+        {
+            T.Ok(CredentialStore.Memory == null && CredentialStore.Load("127.0.0.9", 9) == null, "沒存過就沒有");
+            T.Ok(CredentialStore.Save("127.0.0.9", 9, "u", "測試-1") && CredentialStore.Load("127.0.0.9", 9) == "測試-1", "存得進去、讀得回來");
+            CredentialStore.Save("127.0.0.9", 9, "u", "測試-2");
+            T.Eq(CredentialStore.Load("127.0.0.9", 9), "測試-2", "再存一次就換掉");
+        }
+        finally
+        {
+            CredentialStore.Delete("127.0.0.9", 9);
+            T.Ok(CredentialStore.Load("127.0.0.9", 9) == null, "刪得掉");
+            gate.ReleaseMutex();
+        }
     }
 
     static void SafeWrite()

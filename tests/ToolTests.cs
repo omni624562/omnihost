@@ -625,18 +625,19 @@ static class ToolTests
         var view = await Open(w, server);
         var tab = T.Tabs(w)[^1];
         var bell = (TextBlock)T.Fld(tab, "Bell")!;
-        async Task Command(double seconds)
+        async Task Command(double seconds, bool notice = false)
         {
             T.Notices.Clear();
             await Task.Delay(1300); // 等前一個指令的檢查結束
             typeof(SshView).GetField("_runningSince", T.F)!.SetValue(view, DateTime.Now.AddSeconds(-seconds));
             view.SendInput("make\r");
-            await Task.Delay(2500);
+            if (notice) await T.Until(() => T.Notices.Count > 0, 10); // 電腦忙的時候會晚一點
+            else await Task.Delay(2500);
         }
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
         await Command(2);
         T.Ok(T.Notices.Count == 0 && bell.Visibility == Visibility.Collapsed, "很快就完成的指令不提醒");
-        await Command(75);
+        await Command(75, notice: true);
         T.Ok(T.Notices.Count == 1 && bell.Visibility == Visibility.Visible, "在別的分頁時，長指令完成會提醒（終端機沒顯示也看得出來）");
         T.Eq(T.Notices.FirstOrDefault().Text ?? "", T.Tr("指令執行完了，花了 {0}").Replace("{0}", T.Tr("{0} 分 {1} 秒").Replace("{0}", "1").Replace("{1}", "15")), "寫出花了多久");
         T.Shot(w, "tab-alert");

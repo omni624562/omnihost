@@ -37,6 +37,9 @@ static class CredentialStore
     [DllImport("advapi32.dll")]
     static extern void CredFree(IntPtr buffer);
 
+    /// <summary>測試用：有設定時存在這裡，不用認證管理員（很多程式同時改認證管理員時，Windows 會漏掉其中一些）。</summary>
+    internal static Dictionary<string, (string user, string password)>? Memory;
+
     static string Target(string host, int port) => $"{AppPaths.CredentialPrefix}:{host}:{port}";
     static IEnumerable<string> LegacyTargets(string host, int port) => AppPaths.LegacyCredentialPrefixes.Select(p => $"{p}:{host}:{port}");
 
@@ -55,6 +58,7 @@ static class CredentialStore
 
     static (string user, string password)? Read(string target)
     {
+        if (Memory != null) return Memory.TryGetValue(target, out var kept) ? kept : null;
         if (!CredRead(target, CredTypeGeneric, 0, out IntPtr p)) return null;
         try
         {
@@ -67,6 +71,7 @@ static class CredentialStore
 
     public static bool Save(string host, int port, string user, string password)
     {
+        if (Memory != null) { Memory[Target(host, port)] = (user, password); return true; }
         IntPtr blob = Marshal.StringToCoTaskMemUni(password);
         try
         {
@@ -86,6 +91,7 @@ static class CredentialStore
 
     public static void Delete(string host, int port)
     {
+        if (Memory != null) { foreach (string target in LegacyTargets(host, port).Prepend(Target(host, port))) Memory.Remove(target); return; }
         CredDelete(Target(host, port), CredTypeGeneric, 0);
         foreach (string target in LegacyTargets(host, port)) CredDelete(target, CredTypeGeneric, 0);
     }

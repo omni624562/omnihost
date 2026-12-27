@@ -76,7 +76,7 @@ static class VncTests
         var p = new ServerProfile { Kind = ServerKind.Vnc, Name = "Pi", Host = "127.0.0.1", Port = server.Port, User = "u" };
         T.Eq((string)T.Static("MainWindow", "TabTitle", p, false, 1)!, "Pi", "平常的分頁名稱");
         var view = new VncView(p, null) { FollowWindowSize = () => false };
-        var window = new Window { Content = view, Width = 700, Height = 540, ShowActivated = false, Owner = w };
+        var window = new Window { Content = view, Width = 700, Height = 540, ShowActivated = false, Owner = w, IsHitTestVisible = false }; // 真的滑鼠剛好經過時不算進去
         window.Show();
         _ = view.RunAsync("test", null!, _ => true);
         if (!await T.Until(() => view.State != SessionState.Connecting) || view.State != SessionState.Connected)

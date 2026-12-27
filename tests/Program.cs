@@ -105,6 +105,7 @@ static class T
         if (!PrepareData()) return 2;
         Directory.CreateDirectory(Out);
         if (group == "crash") { Crash(); return 0; }
+        if (group != "unit") CredentialStore.Memory = []; // 真的認證管理員由 unit 組測
         Log($"== {group}（{Lang}）");
         // 卡住時（例如跳出沒預期的視窗）自己結束，不留下程式
         var watchdog = new Timer(_ => { Ok(false, "逾時 120 秒，測試中止"); KillChildren(); Environment.Exit(3); }, null, 120_000, Timeout.Infinite);
