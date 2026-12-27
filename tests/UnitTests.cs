@@ -214,6 +214,54 @@ static class UnitTests
         Forwards();
         HostStatusParsing();
         LanguageFile();
+        Backups();
+    }
+
+    static void Backups()
+    {
+        T.Section("伺服器清單的備份");
+        string file = Path.Combine(T.Data, "servers.json"), dir = Path.Combine(T.Data, "backup"), today = Path.Combine(dir, $"servers-{DateTime.Now:yyyyMMdd}.json");
+        ServerProfile[] Of(params string[] names) => [.. names.Select(n => new ServerProfile { Name = n, Host = n })];
+        string Names() => string.Join(",", ServerStore.Load().Select(s => s.Name));
+        File.Delete(file);
+        T.Ok(Names() == "" && ServerStore.Problem == null, "第一次使用：空的清單，不算損壞");
+        ServerStore.Save([.. Of("a")]);
+        T.Ok(!Directory.Exists(dir), "還沒有舊的清單，不必備份");
+        ServerStore.Save([.. Of("a", "b")]);
+        ServerStore.Save([.. Of("a", "b", "c")]);
+        T.Ok(File.ReadAllText(today).Contains("\"a\"") && !File.ReadAllText(today).Contains("\"b\""), "一天備份一次，留的是當天修改前的清單");
+        T.Ok(Names() == "a,b,c" && !File.Exists(file + ".tmp"), "清單有存好，沒有留下暫存檔");
+
+        foreach (int day in Enumerable.Range(10, 9)) File.Copy(today, Path.Combine(dir, $"servers-202001{day}.json"));
+        File.Delete(today);
+        ServerStore.Save([.. Of("a", "b", "c", "d")]);
+        T.Eq(string.Join(",", Directory.GetFiles(dir).Select(f => Path.GetFileName(f)[8..^5]).Order()), "20200113,20200114,20200115,20200116,20200117,20200118," + DateTime.Now.ToString("yyyyMMdd"), "只留最近 7 份");
+
+        // 寫到一半停電最常見的兩種結果：內容只有一半、整個檔案都是 0
+        foreach (var (bad, what) in new[] { ("[{\"Name\":\"a\",", "只有一半"), (new string('\0', 400), "全部是 0") })
+        {
+            File.WriteAllText(file, bad);
+            T.Eq(Names(), "a,b,c", $"檔案{what}：用最新的備份");
+            T.Ok(ServerStore.Problem is { } p && p.Contains("servers-damaged-") && p.Contains("3"), "說明用了備份：" + T.OneLine(ServerStore.Problem ?? ""));
+            ServerStore.Problem = null;
+            T.Ok(Names() == "a,b,c" && ServerStore.Problem == null, "已經存好，下次啟動正常");
+        }
+        T.Ok(Directory.GetFiles(T.Data, "servers-damaged-*").Length > 0, "損壞的檔案有留著");
+        File.WriteAllText(today, "x");
+        File.WriteAllText(file, "x");
+        T.Eq(Names(), "a", "最新的備份也壞了，就用前一份");
+        ServerStore.Problem = null;
+        Directory.Delete(dir, true);
+        File.WriteAllText(file, "x");
+        T.Ok(Names() == "" && ServerStore.Problem!.Contains("servers-damaged-"), "沒有備份：說明原因，原本的檔案留著");
+        ServerStore.Problem = null;
+
+        ServerStore.Save([.. Of("a")]);
+        using (var hold = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            _ = Task.Run(async () => { await Task.Delay(300); hold.Dispose(); });
+            T.Ok(Names() == "a" && ServerStore.Problem == null, "檔案暫時被占用：等一下再讀，不當成損壞");
+        }
     }
 
     static void Defaults()

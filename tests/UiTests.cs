@@ -527,6 +527,14 @@ static class UiTests
 
     public static async Task About(MainWindow w)
     {
+        T.Section("伺服器清單損壞時的說明");
+        ServerStore.Problem = "test-problem";
+        var notice = new DialogBot(w, "list-problem", T.IdOk);
+        T.Inv(w, "ReportListProblem");
+        T.Has((await notice.Done(1)).Single(), "test-problem", "啟動後跳出說明");
+        T.Inv(w, "ReportListProblem");
+        T.Ok(ServerStore.Problem == null, "只說一次");
+
         T.Section("關於 OmniHost");
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
         T.Eq((menu.Items[^1] as MenuItem)?.Header as string, T.Tr("關於 OmniHost…"), "設定選單最下面有「關於 OmniHost…」");

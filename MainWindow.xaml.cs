@@ -150,6 +150,7 @@ public partial class MainWindow : Window
             Lock();
             ContentRendered += (_, _) => _ = UnlockAsync();
         }
+        ContentRendered += (_, _) => ReportListProblem();
         // 重開上次的分頁：視窗顯示後再連（鎖定中就等解鎖後）
         ContentRendered += (_, _) => { if (!_locked) RestoreLastTabs(); };
 
@@ -163,6 +164,14 @@ public partial class MainWindow : Window
         // 自動更新：清掉上次更新留下的舊檔；到了該檢查的時間就在背景查一次
         Updater.CleanUp();
         ContentRendered += (_, _) => { if (!AppPaths.IsOverridden) ShowUpdatedNotes(); _ = AutoUpdateCheckAsync(); };
+    }
+
+    /// <summary>啟動時伺服器清單壞掉：說明用了哪一份備份。</summary>
+    void ReportListProblem()
+    {
+        if (ServerStore.Problem is not { } problem) return;
+        ServerStore.Problem = null;
+        MessageBox.Show(this, problem, L.T("伺服器清單"), MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)

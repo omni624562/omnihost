@@ -279,27 +279,69 @@ public sealed class AddServerItem
     public static readonly AddServerItem Instance = new();
 }
 
-/// <summary>伺服器清單存在 %APPDATA%\OmniHost\servers.json。</summary>
+/// <summary>
+/// 伺服器清單存在 %APPDATA%\OmniHost\servers.json。
+/// 每天第一次存檔前，把原本的檔案備份到 backup 資料夾，保留最近 7 份；檔案壞掉時用最新的備份還原。
+/// </summary>
 static class ServerStore
 {
+    const int KeepBackups = 7;
     static readonly string Dir = AppPaths.DataDir;
+    static readonly string BackupDir = Path.Combine(AppPaths.DataDir, "backup");
     static readonly string FilePath = AppPaths.File("servers.json");
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
+    /// <summary>這次啟動時清單讀不出來：發生了什麼事，要告訴使用者；正常時是 null。</summary>
+    public static string? Problem;
+
     public static List<ServerProfile> Load()
     {
-        try
+        if (!File.Exists(FilePath)) return [];
+        if (Read(FilePath) is { } list)
         {
-            if (File.Exists(FilePath))
-            {
-                string text = File.ReadAllText(FilePath);
-                var list = JsonSerializer.Deserialize<List<ServerProfile>>(text) ?? [];
-                if (list.Count > 0 && !text.Contains("""Id""")) Save(list); // 舊設定檔：存下剛產生的 Id
-                return list;
-            }
+            if (list.Count > 0 && !File.ReadAllText(FilePath).Contains("""Id""")) Save(list); // 舊設定檔：存下剛產生的 Id
+            return list;
         }
-        catch (Exception e) when (e is IOException or JsonException) { }
+        // 讀不出來：先留下原本的檔案，再用最新的備份
+        string kept = $"servers-damaged-{DateTime.Now:yyyyMMdd-HHmmss}.json";
+        try { File.Copy(FilePath, Path.Combine(Dir, kept), true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { kept = "servers.json"; }
+        foreach (string file in Backups())
+            if (Read(file) is { Count: > 0 } saved)
+            {
+                Problem = L.F($"伺服器清單的檔案損壞，讀不出來。已改用 {File.GetLastWriteTime(file):yyyy/MM/dd HH:mm} 的備份，共 {saved.Count} 台；之後的修改可能不在裡面。") +
+                          "\n\n" + L.F($"原本的檔案留在：{Path.Combine(Dir, kept)}");
+                Save(saved);
+                return saved;
+            }
+        Problem = L.T("伺服器清單的檔案損壞，讀不出來，也沒有可以用的備份，所以清單是空的。") + "\n\n" + L.F($"原本的檔案留在：{Path.Combine(Dir, kept)}");
         return [];
+    }
+
+    /// <summary>讀不出來時回傳 null。檔案剛好被別的程式（例如防毒軟體）占用時稍等再試，不要當成損壞。</summary>
+    static List<ServerProfile>? Read(string path)
+    {
+        for (int i = 0; ; i++)
+            try { return JsonSerializer.Deserialize<List<ServerProfile>>(File.ReadAllText(path)) ?? []; }
+            catch (JsonException) { return null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (i == 10) return null;
+                Thread.Sleep(100);
+            }
+    }
+
+    /// <summary>備份檔，新的在前。</summary>
+    static List<string> Backups() =>
+        Directory.Exists(BackupDir) ? [.. Directory.GetFiles(BackupDir, "servers-*.json").OrderByDescending(f => f, StringComparer.Ordinal)] : [];
+
+    static void BackUp()
+    {
+        string today = Path.Combine(BackupDir, $"servers-{DateTime.Now:yyyyMMdd}.json");
+        if (File.Exists(today) || !File.Exists(FilePath) || Read(FilePath) is not { Count: > 0 }) return; // 空的或壞掉的不備份，免得擠掉好的
+        Directory.CreateDirectory(BackupDir);
+        File.Copy(FilePath, today);
+        foreach (string old in Backups().Skip(KeepBackups)) File.Delete(old);
     }
 
     /// <summary>存檔後通知（更新工作列跳躍清單）。</summary>
@@ -310,9 +352,18 @@ static class ServerStore
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(servers, Options));
+            try { BackUp(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // 不能備份也要存檔
+            // 先完整寫到另一個檔案再換過去：寫到一半當機或停電，原本的清單還在
+            string temp = FilePath + ".tmp";
+            using (var file = File.Create(temp))
+            {
+                JsonSerializer.Serialize(file, servers, Options);
+                file.Flush(flushToDisk: true);
+            }
+            File.Move(temp, FilePath, overwrite: true);
         }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Saved?.Invoke(servers);
     }
 }
