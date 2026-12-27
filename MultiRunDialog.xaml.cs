@@ -8,7 +8,7 @@ namespace OmniHost;
 /// <summary>勾選幾台 SSH 主機，執行同一個指令，結果並排比較。</summary>
 public partial class MultiRunDialog : Window
 {
-    sealed record Host(ServerProfile Server, CheckBox Box);
+    sealed record Host(ServerProfile Server, CheckBox Box, Border Row, TextBlock Mark);
     sealed record Card(ServerProfile Server, Border Frame, TextBlock Status, TextBox Output, Button Zoom);
 
     readonly List<Host> _hosts = [];
@@ -19,6 +19,7 @@ public partial class MultiRunDialog : Window
     CancellationTokenSource? _cts;
     List<Card> _cards = [];
     Card? _zoomed; // 單獨放大的那一台
+    static bool _side; // 結果並排（false = 上下），程式結束前記住
 
     /// <param name="group">只先勾選這個群組（null = 都不勾）。</param>
     public MultiRunDialog(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts, string? group)
@@ -30,7 +31,7 @@ public partial class MultiRunDialog : Window
         foreach (var s in ssh.GroupBy(s => s.Group).OrderBy(g => g.Key.Length == 0).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).SelectMany(g => g))
         {
             if (s.Group != last && ssh.Any(x => x.Group.Length > 0))
-                Hosts.Children.Add(new TextBlock { Text = s.Group.Length > 0 ? s.Group : L.T("未分組"), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) });
+                Hosts.Children.Add(new TextBlock { Text = s.Group.Length > 0 ? s.Group : L.T("未分組"), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 10, 0, 4) });
             last = s.Group;
             string blocked = MultiRun.Blocked(s, _known);
             var text = new StackPanel();
@@ -40,8 +41,12 @@ public partial class MultiRunDialog : Window
                                      HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, ToolTip = s.Address };
             AutomationProperties.SetName(box, s.DisplayName);
             box.Click += (_, _) => Refresh();
-            Hosts.Children.Add(box);
-            _hosts.Add(new(s, box));
+            // 右邊的記號：這一次執行成功或沒有成功
+            var mark = new TextBlock { FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(mark, Dock.Right);
+            var row = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 0, 10, 0), Margin = new Thickness(0, 0, 0, 3), Child = new DockPanel { Children = { mark, box } } };
+            Hosts.Children.Add(row);
+            _hosts.Add(new(s, box, row, mark));
         }
         if (ssh.Count == 0) Hosts.Children.Add(new TextBlock { Text = L.T("還沒有 SSH 伺服器"), Foreground = (Brush)FindResource("TextFillColorSecondaryBrush") });
         Refresh();
@@ -53,8 +58,12 @@ public partial class MultiRunDialog : Window
     void Refresh()
     {
         int usable = _hosts.Count(h => h.Box.IsEnabled), n = Selected.Count;
-        AllBox.IsEnabled = usable > 0;
-        AllBox.IsChecked = usable > 0 && n == usable;
+        AllButton.IsEnabled = usable > 0;
+        AllButton.Content = usable > 0 && n == usable ? L.T("全部取消") : L.T("全部選取");
+        HostCount.Text = L.F($"已選 {n} / {usable} 台");
+        foreach (var h in _hosts)
+            if (h.Box.IsChecked == true) h.Row.SetResourceReference(Border.BackgroundProperty, "MenuCurrentBrush");
+            else h.Row.Background = Brushes.Transparent;
         bool running = _cts != null;
         RunButton.Content = running ? L.T("停止") : n > 0 ? L.F($"執行（{n} 台）") : L.T("執行");
         RunButton.IsEnabled = running || n > 0 && CommandBox.Text.Trim().Length > 0;
@@ -63,7 +72,9 @@ public partial class MultiRunDialog : Window
 
     void All_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var h in _hosts.Where(h => h.Box.IsEnabled)) h.Box.IsChecked = AllBox.IsChecked == true;
+        var usable = _hosts.Where(h => h.Box.IsEnabled).ToList();
+        bool on = usable.Any(h => h.Box.IsChecked != true);
+        foreach (var h in usable) h.Box.IsChecked = on;
         Refresh();
     }
 
@@ -108,6 +119,9 @@ public partial class MultiRunDialog : Window
         var cts = _cts = new CancellationTokenSource();
         _done.Clear();
         Results.Children.Clear();
+        foreach (var h in _hosts) h.Mark.Text = "";
+        Hint.Visibility = Visibility.Collapsed;
+        ResultBar.Visibility = Visibility.Visible;
         var cards = _cards = servers.Select(NewCard).ToList();
         Zoom(null);
         Summary.Text = L.F($"執行中：{0}/{servers.Count}");
@@ -134,7 +148,7 @@ public partial class MultiRunDialog : Window
             if (r.ExitCode == 0) good++;
             Summary.Text = L.F($"執行中：{++finished}/{servers.Count}");
         }));
-        for (int i = 0; i < cards.Count; i++) _done.Add((cards[i].Server, cards[i].Status.Text, results[i]!.Output));
+        for (int i = 0; i < cards.Count; i++) _done.Add((cards[i].Server, cards[i].Status.Text, results[i]!.ExitCode == null ? results[i]!.Problem : results[i]!.Output));
         int bad = servers.Count - good;
         Summary.Text = bad == 0 ? L.F($"{good} 台都成功") : L.F($"{good} 台成功，{bad} 台沒有成功");
         _cts = null;
@@ -142,24 +156,25 @@ public partial class MultiRunDialog : Window
         Refresh();
     }
 
+    /// <summary>一台一張：上面一列是名稱、結果與放大，下面直接接輸出，只有一層外框。</summary>
     Card NewCard(ServerProfile s)
     {
-        var name = new TextBlock { Text = s.DisplayName, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = s.Address };
-        var status = new TextBlock { Text = L.T("等待中"), FontSize = 12, Margin = new Thickness(0, 2, 0, 6), TextWrapping = TextWrapping.Wrap };
+        var name = new TextBlock { Text = s.DisplayName, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = s.Address, VerticalAlignment = VerticalAlignment.Center };
+        var status = new TextBlock { Text = L.T("等待中"), FontSize = 12, Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         status.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         var output = new TextBox
         {
-            IsReadOnly = true, FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft JhengHei UI"), FontSize = 12, Visibility = Visibility.Collapsed,
+            Style = (Style)FindResource("PlainText"), IsReadOnly = true, FontSize = 12, Padding = new Thickness(12, 8, 4, 4),
             TextWrapping = TextWrapping.NoWrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalContentAlignment = VerticalAlignment.Top,
         };
         AutomationProperties.SetName(output, s.DisplayName);
-        var zoom = new Button { FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 12, Padding = new Thickness(7), VerticalAlignment = VerticalAlignment.Top };
+        var zoom = new Button { Style = (Style)FindResource("FlatButton"), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), Padding = new Thickness(7) };
         DockPanel.SetDock(zoom, Dock.Right);
-        var head = new DockPanel { Children = { zoom, new StackPanel { Children = { name, status } } } };
+        DockPanel.SetDock(status, Dock.Right);
+        var head = new Border { Height = 36, Padding = new Thickness(12, 0, 4, 0), CornerRadius = new CornerRadius(7, 7, 0, 0), Child = new DockPanel { Children = { zoom, status, name } } };
+        head.SetResourceReference(Border.BackgroundProperty, "SubtleFillColorSecondaryBrush");
         DockPanel.SetDock(head, Dock.Top);
-        var frame = new Border { Child = new DockPanel { Children = { head, output } }, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(12, 10, 12, 12),
-                                 CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1) };
+        var frame = new Border { Child = new DockPanel { Children = { head, output } }, Margin = new Thickness(0, 0, 10, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
         frame.SetResourceReference(Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
         frame.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush");
         Results.Children.Add(frame);
@@ -177,44 +192,60 @@ public partial class MultiRunDialog : Window
             c.Frame.Visibility = card == null || c == card ? Visibility.Visible : Visibility.Collapsed;
             c.Zoom.Visibility = _cards.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             c.Zoom.Content = card == null ? "\uE740" : "\uE73F";
-            string tip = card == null ? L.T("只看這一台") : L.T("回到並排（Esc）");
+            string tip = card == null ? L.T("只看這一台") : L.T("回到全部（Esc）");
             c.Zoom.ToolTip = tip;
             AutomationProperties.SetName(c.Zoom, tip);
         }
         Arrange();
     }
 
-    /// <summary>每台平分視窗的高度；太多台時每台至少留 260，改用捲動。</summary>
+    /// <summary>每台平分視窗的高度；太多台時每台保留看得清楚的高度，改用捲動。</summary>
     void Arrange()
     {
+        LayoutButtons.Visibility = _cards.Count > 1 && _zoomed == null ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (button, on) in new[] { (StackButton, !_side), (SideButton, _side) })
+            if (on) button.SetResourceReference(BackgroundProperty, "MenuCurrentBrush");
+            else button.Background = Brushes.Transparent;
         int shown = _zoomed != null ? 1 : _cards.Count;
         if (shown == 0) return;
-        Results.Columns = shown == 1 ? 1 : 2;
-        int rows = (shown + 1) / 2;
-        Results.Height = rows * Math.Max(260, Math.Floor(Scroll.ActualHeight / rows));
+        Results.Columns = _side && shown > 1 ? 2 : 1;
+        int rows = (shown + Results.Columns - 1) / Results.Columns;
+        Results.Height = rows * Math.Max(_side ? 260 : 200, Math.Floor(Scroll.ActualHeight / rows));
+    }
+
+    void Layout_Click(object sender, RoutedEventArgs e)
+    {
+        _side = sender == SideButton;
+        Arrange();
     }
 
     void Scroll_SizeChanged(object sender, SizeChangedEventArgs e) => Arrange();
 
-    /// <summary>放大時 Esc 先回到並排，不關視窗。</summary>
+    /// <summary>Esc 關視窗；放大時先回到全部的結果。</summary>
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.Escape && _zoomed != null) { Zoom(null); e.Handled = true; }
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            if (_zoomed != null) Zoom(null); else Close();
+            e.Handled = true;
+        }
         base.OnPreviewKeyDown(e);
     }
 
-    static void Show(Card card, MultiRun.Result r)
+    void Show(Card card, MultiRun.Result r)
     {
         string secs = r.Seconds.ToString("0.0");
         card.Status.Text = r.ExitCode switch
         {
             0 => L.F($"✓ 成功，{secs} 秒"),
             { } code => L.F($"✕ 結束代碼 {code}，{secs} 秒"),
-            null => "✕ " + r.Problem,
+            null => L.T("✕ 沒有成功"),
         };
         card.Status.SetResourceReference(TextBlock.ForegroundProperty, r.ExitCode == 0 ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush");
-        card.Output.Text = r.Output.Length > 0 ? r.Output : L.T("（沒有輸出）");
-        card.Output.Visibility = r.ExitCode != null ? Visibility.Visible : Visibility.Collapsed;
+        card.Output.Text = r.ExitCode == null ? r.Problem : r.Output.Length > 0 ? r.Output : L.T("（沒有輸出）");
+        var mark = _hosts.First(h => h.Server == card.Server).Mark;
+        mark.Text = r.ExitCode == 0 ? "\uE73E" : "\uE711";
+        mark.SetResourceReference(TextBlock.ForegroundProperty, r.ExitCode == 0 ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush");
     }
 
     internal string AllText() => string.Join("\n\n", _done.Select(d => $"## {d.Server.DisplayName}\n{d.Status}" + (d.Output.Length > 0 ? "\n" + d.Output : "")));

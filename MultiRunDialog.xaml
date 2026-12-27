@@ -4,34 +4,92 @@
         xmlns:local="clr-namespace:OmniHost"
         Title="{local:T '對多台主機執行指令'}" Width="1000" Height="640" MinWidth="640" MinHeight="400"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Closed="Window_Closed">
-    <Grid Margin="20">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Window.Resources>
+        <!-- 沒有外框的文字框：指令和結果的外框由外層畫，不要框裡又有框 -->
+        <Style x:Key="PlainText" TargetType="TextBox">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft JhengHei UI"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="Transparent">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FlatButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="20,16,20,20">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <!-- 指令 -->
+        <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,14">
+            <Button x:Name="RunButton" DockPanel.Dock="Right" MinWidth="112" Margin="8,0,0,0" IsDefault="True" VerticalAlignment="Stretch"
+                    Style="{DynamicResource AccentButtonStyle}" Click="Run_Click"/>
+            <Border CornerRadius="6" BorderThickness="1" Background="{DynamicResource ControlFillColorDefaultBrush}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrongStrokeColorDefaultBrush}"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <TextBlock Text="$" FontFamily="Cascadia Mono, Consolas" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <Button x:Name="SnippetsButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Margin="4,3" Click="Snippets_Click" AutomationProperties.Name="{local:T '指令片段'}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{local:T '指令片段'}"/>
+                            <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <TextBox x:Name="CommandBox" Style="{StaticResource PlainText}" Padding="8,8" VerticalAlignment="Center"
+                             AutomationProperties.Name="{local:T '要執行的指令'}" TextChanged="Command_Changed"/>
+                </DockPanel>
+            </Border>
+        </DockPanel>
         <!-- 左邊：選主機 -->
-        <DockPanel Margin="0,0,20,0">
-            <CheckBox x:Name="AllBox" DockPanel.Dock="Top" Content="{local:T '全部選取'}" Margin="0,0,0,6" Click="All_Click"/>
+        <DockPanel Grid.Row="1" Margin="0,0,16,0">
+            <DockPanel DockPanel.Dock="Top" Height="30" Margin="0,0,0,4">
+                <Button x:Name="AllButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Click="All_Click"/>
+                <TextBlock x:Name="HostCount" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </DockPanel>
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="Hosts"/>
             </ScrollViewer>
         </DockPanel>
-        <!-- 右邊：指令與結果 -->
-        <DockPanel Grid.Column="1">
-            <DockPanel DockPanel.Dock="Top">
-                <Button x:Name="RunButton" DockPanel.Dock="Right" MinWidth="88" Margin="8,0,0,0" IsDefault="True" Click="Run_Click"/>
-                <Button x:Name="SnippetsButton" DockPanel.Dock="Right" Content="{local:T '指令片段'}" Margin="8,0,0,0" Click="Snippets_Click"/>
-                <TextBox x:Name="CommandBox" FontFamily="Cascadia Mono, Consolas, Microsoft JhengHei UI" AutomationProperties.Name="{local:T '要執行的指令'}" TextChanged="Command_Changed"/>
+        <!-- 右邊：結果 -->
+        <DockPanel Grid.Row="1" Grid.Column="1">
+            <DockPanel x:Name="ResultBar" DockPanel.Dock="Top" Height="30" Margin="0,0,0,4" Visibility="Hidden">
+                <Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="{local:T '複製全部結果'}" Click="Copy_Click"/>
+                <StackPanel x:Name="LayoutButtons" DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,8,0">
+                    <Button x:Name="StackButton" Style="{StaticResource FlatButton}" Content="{local:T '上下'}" ToolTip="{local:T '一台一列，寬的結果看得完整'}" Click="Layout_Click"/>
+                    <Button x:Name="SideButton" Style="{StaticResource FlatButton}" Content="{local:T '並排'}" ToolTip="{local:T '一列兩台，方便比較'}" Click="Layout_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="Summary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
-            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                       Text="{local:T '每台另開一條背景連線執行，最多等 60 秒；不能執行需要輸入的指令（例如 sudo 要密碼時）。結果只顯示在這裡，不會儲存。'}"/>
-            <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" SizeChanged="Scroll_SizeChanged">
-                <!-- 兩欄並排，方便比較；高度填滿視窗，太多台時才捲動（見 Arrange） -->
-                <UniformGrid x:Name="Results" Columns="2" VerticalAlignment="Top"/>
-            </ScrollViewer>
-        </DockPanel>
-        <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0">
-            <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="{local:T '關閉'}" MinWidth="72" IsCancel="True"/>
-            <Button x:Name="CopyButton" DockPanel.Dock="Right" Content="{local:T '複製全部結果'}" Margin="0,0,8,0" IsEnabled="False" Click="Copy_Click"/>
-            <TextBlock x:Name="Summary" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <Grid>
+                <!-- 還沒執行時的說明 -->
+                <TextBlock x:Name="Hint" TextWrapping="Wrap" MaxWidth="440" TextAlignment="Center" LineHeight="22" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Text="{local:T '每台另開一條背景連線執行，最多等 60 秒；不能執行需要輸入的指令（例如 sudo 要密碼時）。結果只顯示在這裡，不會儲存。'}"/>
+                <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" SizeChanged="Scroll_SizeChanged">
+                    <!-- 高度填滿視窗，太多台時才捲動（見 Arrange） -->
+                    <UniformGrid x:Name="Results" Columns="1" VerticalAlignment="Top"/>
+                </ScrollViewer>
+            </Grid>
         </DockPanel>
     </Grid>
 </Window>

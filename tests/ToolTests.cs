@@ -62,7 +62,7 @@ static class ToolTests
             MiniSsh.Exec = c => { lock (ran) ran.Add(c); return c == "uptime" ? " 10:00 up 3 days, load average: 0.10\n" : null; };
             var d = new MultiRunDialog(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path, "正式") { Owner = w, ShowActivated = false };
             d.Show();
-            var boxes = ((StackPanel)T.Fld(d, "Hosts")!).Children.OfType<CheckBox>().ToDictionary(b => System.Windows.Automation.AutomationProperties.GetName(b));
+            var boxes = ((StackPanel)T.Fld(d, "Hosts")!).Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).ToDictionary(b => System.Windows.Automation.AutomationProperties.GetName(b));
             var command = (TextBox)T.Fld(d, "CommandBox")!;
             var run = (Button)T.Fld(d, "RunButton")!;
             var summary = (TextBlock)T.Fld(d, "Summary")!;
@@ -91,12 +91,19 @@ static class ToolTests
             await Finish();
             string text = d.AllText();
             T.Eq(ran.Count(c => c == "systemctl restart nginx"), 2, "確認後才執行");
-            T.Ok(text.Contains("## web-1") && text.Contains("127") && text.Contains("## db-down\n✕ "), "結束代碼與連不上的原因都看得到");
+            T.Ok(text.Contains("## web-1") && text.Contains("127") && text.Contains("## db-down\n" + T.Tr("✕ 沒有成功") + "\n"), "結束代碼與連不上的原因都看得到");
 
             command.Text = "uptime";
             Click(run);
             await Finish();
             T.Shot(d, "multi-run");
+            foreach (var (theme, palette) in new[] { ("dark", ""), ("light", "forest") })
+            {
+                Appearance.Set(new(theme, Palette: palette));
+                await Task.Delay(300);
+                T.Shot(d, "multi-run-" + theme + palette);
+            }
+            Appearance.Set(new());
             T.Eq(summary.Text, T.Tr("{0} 台成功，{1} 台沒有成功").Replace("{0}", "2").Replace("{1}", "1"), "連不上的算沒有成功");
 
             // 結果填滿視窗、單獨放大一台
@@ -108,11 +115,17 @@ static class ToolTests
             var scroll = (ScrollViewer)T.Fld(d, "Scroll")!;
             var grid = (System.Windows.Controls.Primitives.UniformGrid)T.Fld(d, "Results")!;
             var frames = grid.Children.OfType<Border>().ToList();
-            Button ZoomButton(Border f) => ((DockPanel)((DockPanel)f.Child).Children[0]).Children.OfType<Button>().Single();
-            double Lowest() => ((FrameworkElement)((DockPanel)frames[0].Child).Children[1]).TranslatePoint(new Point(0, ((FrameworkElement)((DockPanel)frames[0].Child).Children[1]).ActualHeight), scroll).Y;
+            Button ZoomButton(Border f) => ((DockPanel)((Border)((DockPanel)f.Child).Children[0]).Child).Children.OfType<Button>().Single();
+            double Lowest() => ((FrameworkElement)((DockPanel)frames[^1].Child).Children[1]).TranslatePoint(new Point(0, ((FrameworkElement)((DockPanel)frames[^1].Child).Children[1]).ActualHeight), scroll).Y;
             T.Ok(scroll.ScrollableHeight == 0 && Lowest() > scroll.ActualHeight - 40, $"兩台：填滿視窗高度（{Lowest():0} / {scroll.ActualHeight:0}）");
             T.Shot(d, "multi-fill");
+            double full = frames[0].ActualWidth;
+            T.Ok(Math.Abs(full + 10 - scroll.ViewportWidth) < 2, "預設上下排列：每台和視窗同寬");
+            Click((Button)T.Fld(d, "SideButton")!);
+            await Task.Delay(200);
             double half = frames[0].ActualWidth;
+            T.Ok(half < full * 0.55 && scroll.ScrollableHeight == 0 && Lowest() > scroll.ActualHeight - 40, "並排：一列兩台，填滿高度");
+            T.Shot(d, "multi-side");
             Click(ZoomButton(frames[1]));
             await Task.Delay(300);
             T.Ok(!frames[0].IsVisible && frames[1].ActualWidth > half * 1.8, "放大：只剩那一台，寬度加倍");
@@ -120,7 +133,7 @@ static class ToolTests
             var esc = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(d)!, 0, System.Windows.Input.Key.Escape) { RoutedEvent = UIElement.PreviewKeyDownEvent };
             command.RaiseEvent(esc);
             await Task.Delay(300);
-            T.Ok(esc.Handled && d.IsVisible && frames.All(f => f.IsVisible), "Esc 回到並排，不關視窗");
+            T.Ok(esc.Handled && d.IsVisible && frames.All(f => f.IsVisible), "Esc 回到全部的結果，不關視窗");
             d.Height = 400;
             boxes["db-down"].IsChecked = true;
             Click(run);
