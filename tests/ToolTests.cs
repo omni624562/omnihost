@@ -207,6 +207,48 @@ static class ToolTests
             Appearance.Set(new());
             T.Eq(summary.Text, T.Tr("{0} 台成功，{1} 台沒有成功").Replace("{0}", "2").Replace("{1}", "1"), "連不上的算沒有成功");
 
+            // 比對：web-1、web-2 誰拿到哪一份不固定，所以只看分組
+            var compare = (Button)T.Fld(d, "CompareButton")!;
+            var groups = (StackPanel)T.Fld(d, "Groups")!;
+            string Same(int n) => T.Tr("{0} 台相同").Split("||")[^1].Replace("{0}", n.ToString());
+            string Differ(int n) => T.Tr("{0} 台不同").Split("||")[n == 1 ? 0 : ^1].Replace("{0}", n.ToString());
+            string[] Marked(int i) => [.. ((StackPanel)((Border)groups.Children[i]).Child).Children.OfType<RichTextBox>().Single().Document.Blocks.Where(b => b.BorderThickness.Left > 0)
+                .Select(b => new System.Windows.Documents.TextRange(b.ContentStart, b.ContentEnd).Text)];
+            Click(compare);
+            await Task.Delay(300);
+            T.Has(summary.Text, Same(2) + T.Tr("、") + Differ(1), "比對：兩台結果相同，連不上的另外一組");
+            T.Ok(groups.IsVisible && groups.Children.Count == 2 && !((UIElement)T.Fld(d, "Results")!).IsVisible, "相同的歸成一張");
+            T.Eq(Marked(1).Length, 0, "沒有執行完的不標不同的行");
+            T.Shot(d, "multi-compare");
+            string md = d.ExportText();
+            File.WriteAllText(Path.Combine(T.Out, "multi-export.md"), md);
+            T.Ok(md.Contains("```\nuptime\n```") && md.Contains("## " + Same(2) + "\n\nweb-1" + T.Tr("、") + "web-2 · " + T.Tr("✓ 成功")) && System.Text.RegularExpressions.Regex.Matches(md, "load average").Count == 1, "匯出：寫出指令，相同的結果只寫一次");
+            var done = (List<(ServerProfile Server, string Status, string Output, int? Code)>)T.Fld(d, "_done")!;
+            var kept = done.ToList();
+            void Results(params string[] outputs) { done.Clear(); done.AddRange(outputs.Select((o, i) => (all[i], "", o, (int?)0))); T.Inv(d, "ShowGroups"); }
+            Results("a\nb\nc\n", "a\r\nb\r\nc", "a\nX\nY\nc", "a\nc");
+            T.Eq(string.Join("|", Marked(1)).ReplaceLineEndings("\n"), "X\nY", "只標出不同的行；換行方式不同不算");
+            var note = ((StackPanel)((Border)groups.Children[2]).Child).Children.OfType<TextBlock>().Single();
+            T.Ok(Marked(2).Length == 0 && note.ToolTip as string == "b", "只是少了幾行時，寫出少了什麼");
+            Results("a", "b", "c");
+            T.Ok(summary.Text.EndsWith(T.Tr("每台的結果都不同")) && Enumerable.Range(0, 3).All(i => Marked(i).Length == 0), "每台都不同時不標顏色");
+            Results("NAME=\"Ubuntu\"\nVERSION=\"24.04.3 LTS\"\nID=ubuntu", "NAME=\"Ubuntu\"\nVERSION=\"24.04.3 LTS\"\nID=ubuntu", "NAME=\"Ubuntu\"\nVERSION=\"22.04.5 LTS\"\nID=ubuntu", "NAME=\"Ubuntu\"\nID=ubuntu");
+            foreach (string theme in new[] { "light", "dark" })
+            {
+                Appearance.Set(new(theme));
+                await Task.Delay(300);
+                T.Shot(d, "multi-compare-" + theme);
+            }
+            Appearance.Set(new());
+            done.Clear();
+            done.AddRange(kept);
+            Click(run);
+            T.Ok(((UIElement)T.Fld(d, "Results")!).Visibility == Visibility.Visible && ((UIElement)T.Fld(d, "Groups")!).Visibility == Visibility.Collapsed && !compare.IsEnabled, "執行中看得到每一台的進度");
+            await Finish();
+            T.Ok(groups.IsVisible && groups.Children.Count == 2, "執行完回到比對");
+            Click((Button)T.Fld(d, "StackButton")!);
+            T.Ok(!groups.IsVisible && summary.Text == T.Tr("{0} 台成功，{1} 台沒有成功").Replace("{0}", "2").Replace("{1}", "1"), "回到上下排列");
+
             // 結果填滿視窗、單獨放大一台
             MiniSsh.Exec = _ => string.Concat(Enumerable.Range(1, 60).Select(i => $"-rw-r--r-- 1 nan nan {i * 1000,9} Dec 21 08:0{i % 10} a-rather-long-file-name-{i}.tar.gz\n"));
             boxes["db-down"].IsChecked = false;

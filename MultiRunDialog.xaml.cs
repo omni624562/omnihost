@@ -12,7 +12,7 @@ public partial class MultiRunDialog : Window
     sealed record Card(ServerProfile Server, Border Frame, TextBlock Status, TextBox Output, Button Zoom);
 
     readonly List<Host> _hosts = [];
-    readonly List<(ServerProfile Server, string Status, string Output)> _done = [];
+    readonly List<(ServerProfile Server, string Status, string Output, int? Code)> _done = [];
     readonly IReadOnlyList<TunnelProfile> _tunnels;
     readonly TunnelManager _manager;
     readonly Dictionary<string, string> _known;
@@ -34,7 +34,7 @@ public partial class MultiRunDialog : Window
             Title = L.T("把檔案傳到多台主機");
             Prompt.Text = L.T("傳到");
             Prompt.ClearValue(TextBlock.FontFamilyProperty);
-            SnippetsButton.Visibility = Visibility.Collapsed;
+            SnippetsButton.Visibility = CompareButton.Visibility = ExportButton.Visibility = Visibility.Collapsed;
             AutomationProperties.SetName(CommandBox, L.T("遠端資料夾"));
             CommandBox.Text = target;
             FilesText.Text = L.T("要傳的項目：") + string.Join(L.T("、"), files.Select(System.IO.Path.GetFileName));
@@ -85,7 +85,8 @@ public partial class MultiRunDialog : Window
         RunButton.Content = running ? L.T("停止") : _files != null ? (n > 0 ? L.F($"上傳（{n} 台）") : L.T("上傳")) : n > 0 ? L.F($"執行（{n} 台）") : L.T("執行");
         string text = CommandBox.Text.Trim();
         RunButton.IsEnabled = running || n > 0 && (_files != null ? text.StartsWith('/') : text.Length > 0); // SFTP 不認得 ~，要完整路徑
-        CopyButton.IsEnabled = !running && _done.Count > 0;
+        CopyButton.IsEnabled = ExportButton.IsEnabled = !running && _done.Count > 0;
+        CompareButton.IsEnabled = !running && _done.Count > 1;
     }
 
     void All_Click(object sender, RoutedEventArgs e)
@@ -135,6 +136,7 @@ public partial class MultiRunDialog : Window
     async Task RunAsync(string command, List<ServerProfile> servers)
     {
         var cts = _cts = new CancellationTokenSource();
+        (_command, _ranAt) = (command, DateTime.Now);
         _done.Clear();
         Results.Children.Clear();
         foreach (var h in _hosts) h.Mark.Text = "";
@@ -198,12 +200,13 @@ public partial class MultiRunDialog : Window
                 return skipped.Length > 0 && r.ExitCode == 0 ? r with { Output = r.Output + "\n" + skipped } : r;
             });
         }
-        for (int i = 0; i < cards.Count; i++) _done.Add((cards[i].Server, cards[i].Status.Text, results[i]!.ExitCode == null ? results[i]!.Problem : results[i]!.Output));
+        for (int i = 0; i < cards.Count; i++) _done.Add((cards[i].Server, cards[i].Status.Text, results[i]!.ExitCode == null ? results[i]!.Problem : results[i]!.Output, results[i]!.ExitCode));
         int bad = servers.Count - good;
-        Summary.Text = bad == 0 ? L.F($"{good} 台都成功") : L.F($"{good} 台成功，{bad} 台沒有成功");
+        Summary.Text = _summary = bad == 0 ? L.F($"{good} 台都成功") : L.F($"{good} 台成功，{bad} 台沒有成功");
         _cts = null;
         cts.Dispose();
         Refresh();
+        if (Comparing) { Arrange(); ShowGroups(); }
     }
 
     static long SizeOf(string path)
@@ -263,9 +266,12 @@ public partial class MultiRunDialog : Window
     void Arrange()
     {
         LayoutButtons.Visibility = _cards.Count > 1 && _zoomed == null ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var (button, on) in new[] { (StackButton, !_side), (SideButton, _side) })
+        foreach (var (button, on) in new[] { (StackButton, !_compare && !_side), (SideButton, !_compare && _side), (CompareButton, _compare) })
             if (on) button.SetResourceReference(BackgroundProperty, "MenuCurrentBrush");
             else button.Background = Brushes.Transparent;
+        Results.Visibility = Comparing ? Visibility.Collapsed : Visibility.Visible;
+        Groups.Visibility = Comparing ? Visibility.Visible : Visibility.Collapsed;
+        if (Comparing) return;
         int shown = _zoomed != null ? 1 : _cards.Count;
         if (shown == 0) return;
         Results.Columns = _side && shown > 1 ? 2 : 1;
@@ -275,8 +281,11 @@ public partial class MultiRunDialog : Window
 
     void Layout_Click(object sender, RoutedEventArgs e)
     {
-        _side = sender == SideButton;
+        _compare = sender == CompareButton;
+        if (!_compare) _side = sender == SideButton;
         Arrange();
+        if (Comparing) ShowGroups(); else Summary.Text = _summary;
+        Scroll.ScrollToTop();
     }
 
     void Scroll_SizeChanged(object sender, SizeChangedEventArgs e) => Arrange();
