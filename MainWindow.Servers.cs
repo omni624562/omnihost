@@ -86,6 +86,11 @@ public partial class MainWindow
                                || s.Group.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.Note.Contains(q, StringComparison.OrdinalIgnoreCase)).Cast<object>().ToList();
         Sync(_serverCards, shown);
+        // 已經依最近連線排序時，最上面本來就是最近的，不重複列
+        var recent = !ShowRecent.IsChecked || q.Length > 0 || _sort == "recent" ? []
+            : _servers.Where(s => s.LastConnected != null).OrderByDescending(s => s.LastConnected).Take(5).Cast<object>().ToList();
+        Sync(_recentCards, recent);
+        RecentSection.Visibility = recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Sync(_tunnelCards, _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList());
         NoMatch.Visibility = q.Length > 0 && shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyHome.Visibility = _servers.Count == 0 && q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -132,6 +137,29 @@ public partial class MainWindow
         "recent" => _servers.OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).ToList(),
         _ => _servers,
     };
+
+    void ShowRecent_Click(object sender, RoutedEventArgs e) => RefreshServers();
+
+    // ── 磚／清單 ─────────────────────────────────────────
+
+    bool _listView;
+
+    void ViewButton_Click(object sender, RoutedEventArgs e) => SetListView(!_listView);
+
+    void SetListView(bool list)
+    {
+        _listView = list;
+        foreach (var (type, row) in new[] { (typeof(ServerProfile), "ServerRow"), (typeof(AddServerItem), "AddServerRow") })
+            if (list) ServerList.Resources[new DataTemplateKey(type)] = FindResource(row);
+            else ServerList.Resources.Remove(new DataTemplateKey(type));
+        ServerList.ItemsSource = null; // 換範本要重建項目
+        ServerList.ItemsSource = _serverCards;
+        // 按鈕顯示按了會變成哪一種
+        string tip = list ? L.T("改用磚顯示") : L.T("改用清單顯示");
+        ViewButton.Content = list ? "\uECA5" : "\uE8FD";
+        ViewButton.ToolTip = tip;
+        System.Windows.Automation.AutomationProperties.SetName(ViewButton, tip);
+    }
 
     // ── 磚的群組 ─────────────────────────────────────────
 
@@ -201,7 +229,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// 放在別的磚上：放到那塊磚的前面（放在右半邊就放到後面），並移進那塊磚的群組；
+    /// 放在別的磚上：放到那塊磚的前面（放在右半邊就放到後面；清單是下半邊），並移進那塊磚的群組；
     /// 放在群組標題上：移進該群組的最後；放在「新增伺服器」上：移出群組，排到未分組的最後。
     /// 目前畫面上的順序成為新的自訂順序。
     /// </summary>
@@ -215,7 +243,7 @@ public partial class MainWindow
         switch (target.DataContext)
         {
             case ServerProfile t:
-                at = order.IndexOf(t) + (e.GetPosition(target).X > target.ActualWidth / 2 ? 1 : 0);
+                at = order.IndexOf(t) + ((_listView ? e.GetPosition(target).Y > target.ActualHeight / 2 : e.GetPosition(target).X > target.ActualWidth / 2) ? 1 : 0);
                 src.Group = t.Group;
                 break;
             case GroupHeader h:
@@ -287,6 +315,7 @@ public partial class MainWindow
     }
 
     readonly System.Collections.ObjectModel.ObservableCollection<object> _serverCards = [];
+    readonly System.Collections.ObjectModel.ObservableCollection<object> _recentCards = [];
     readonly System.Collections.ObjectModel.ObservableCollection<object> _tunnelCards = [];
 
     /// <summary>只增刪有變動的項目，保留其他卡片（不整個重建清單）。</summary>

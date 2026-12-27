@@ -220,6 +220,118 @@
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+        <!-- 清單檢視（取代磚）：一台一行。裡面的第一個子項目要是按鈕，「⋯」靠它找到選單 -->
+        <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource TileButton}">
+            <Setter Property="Padding" Value="14,0,40,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="ServerRow">
+            <Border Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Padding="0,0,22,4">
+            <Grid Height="40" AllowDrop="True" DragOver="Tile_DragOver" Drop="Tile_Drop">
+                <Button x:Name="Tile" Style="{StaticResource RowButton}" Click="ServerConnect_Click"
+                        PreviewMouseLeftButtonDown="Tile_PreviewMouseLeftButtonDown" PreviewMouseMove="Tile_PreviewMouseMove"
+                        ContextMenu="{StaticResource ServerMenu}"
+                        AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '連線 {0}'}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="32"/>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="2*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="Glyph" Style="{StaticResource TileGlyph}" FontSize="18" HorizontalAlignment="Left" Text="&#xE7F4;"
+                                   Foreground="{StaticResource VncBrush}"/>
+                        <local:TerminalIcon x:Name="SshGlyph" Width="18" Height="18" StrokeThickness="1.1" Visibility="Collapsed" HorizontalAlignment="Left"
+                                            TextElement.Foreground="{StaticResource SshBrush}"/>
+                        <DockPanel Grid.Column="1" HorizontalAlignment="Left" Margin="0,0,12,0">
+                            <TextBlock DockPanel.Dock="Right" Text="&#xE70B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Margin="8,1,0,0"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       ToolTip="{Binding Note}" Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}"/>
+                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <TextBlock Grid.Column="2" Text="{Binding Address}" Margin="0,0,12,0" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <DockPanel Grid.Column="3" Margin="0,0,12,0">
+                            <Ellipse x:Name="StateDot" Width="7" Height="7" Margin="0,1,6,0" VerticalAlignment="Center" Visibility="Hidden"/>
+                            <TextBlock x:Name="Sub" Text="{Binding SubText}" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </DockPanel>
+                        <TextBlock Grid.Column="4" Text="{Binding LastConnectedShort}" ToolTip="{Binding LastConnectedText}" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
+                </Button>
+                <!-- 顏色標籤：左緣的色條 -->
+                <Border Width="4" HorizontalAlignment="Left" CornerRadius="6,0,0,6" IsHitTestVisible="False"
+                        Background="{Binding ColorBrush}" Visibility="{Binding HasColor, Converter={StaticResource BoolToVis}}"/>
+                <Button Style="{StaticResource TileMore}" VerticalAlignment="Center" Margin="0,0,6,0" Content="&#xE712;" Click="TileMore_Click"
+                        AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '更多 {0}'}}"/>
+            </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding OnlineState}" Value="Online">
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{StaticResource StateOk}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding OnlineState}" Value="Offline">
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{DynamicResource TextFillColorTertiaryBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TileStatus}" Value="Connecting">
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{StaticResource StateBusy}"/>
+                    <Setter TargetName="Sub" Property="Foreground" Value="{StaticResource StateBusy}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TileStatus}" Value="Connected">
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{StaticResource StateOk}"/>
+                    <Setter TargetName="Sub" Property="Foreground" Value="{StaticResource StateOk}"/>
+                    <Setter TargetName="Tile" Property="BorderBrush" Value="{StaticResource StateOk}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TileStatus}" Value="Ended">
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{StaticResource StateError}"/>
+                    <Setter TargetName="Sub" Property="Foreground" Value="{StaticResource StateError}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Rdp">
+                    <Setter TargetName="Glyph" Property="Text" Value="&#xE977;"/>
+                    <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource RdpBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Ssh">
+                    <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="SshGlyph" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="AddServerRow">
+            <Border Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Padding="0,0,22,4">
+                <Button Height="40" Style="{StaticResource RowButton}" Background="Transparent" AllowDrop="True" DragOver="Tile_DragOver" Drop="Tile_Drop"
+                        AutomationProperties.Name="{local:T '新增伺服器'}" Click="AddServer_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource TileGlyph}" Text="&#xE710;" FontSize="14" Width="32"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Text="{local:T '新增伺服器'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </Button>
+            </Border>
+        </DataTemplate>
         <!-- 群組標題：占滿一整行，按一下收合或展開；磚拖到這裡可移進群組 -->
         <DataTemplate DataType="{x:Type local:GroupHeader}">
             <Button Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,4,0,8"
@@ -450,6 +562,7 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{local:T '伺服器'}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <TextBlock x:Name="ServerSummary" Grid.Column="1" Margin="12,3,0,0" VerticalAlignment="Center"
@@ -464,7 +577,7 @@
                             </StackPanel>
                         </Button>
                         <!-- 磚的排序：自訂（可拖曳磚調整）、名稱、最近連線 -->
-                        <Button x:Name="SortButton" Grid.Column="3" Margin="0,0,8,0" Padding="10,5" Click="SortButton_Click"
+                        <Button x:Name="SortButton" Grid.Column="3" Margin="0,0,4,0" Padding="10,5" Click="SortButton_Click"
                                 Background="Transparent" BorderThickness="0" ToolTip="{local:T '磚的排列方式；自訂順序可直接拖曳磚調整'}"
                                 AutomationProperties.Name="{local:T '排序'}">
                             <StackPanel Orientation="Horizontal">
@@ -477,10 +590,15 @@
                                     <MenuItem x:Name="SortCustom" Header="{local:T '自訂順序（拖曳磚調整）'}" Tag="custom" IsCheckable="True" Click="SortMode_Click"/>
                                     <MenuItem x:Name="SortName" Header="{local:T '名稱'}" Tag="name" IsCheckable="True" Click="SortMode_Click"/>
                                     <MenuItem x:Name="SortRecent" Header="{local:T '最近連線'}" Tag="recent" IsCheckable="True" Click="SortMode_Click"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="ShowRecent" Header="{local:T '在最上面顯示最近連線'}" IsCheckable="True" IsChecked="True" Click="ShowRecent_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
-                        <Grid Grid.Column="4" Width="220">
+                        <!-- 磚／清單切換 -->
+                        <Button x:Name="ViewButton" Grid.Column="4" Margin="0,0,8,0" Padding="10,7" Click="ViewButton_Click" Background="Transparent" BorderThickness="0"
+                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>
+                        <Grid Grid.Column="5" Width="220">
                             <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
                                      Padding="30,5,10,5" ToolTip="{local:T 'Ctrl+F 搜尋，Enter 連線第一台，Esc 清除'}"
                                      AutomationProperties.Name="{local:T '搜尋伺服器'}"/>
@@ -506,6 +624,41 @@
                         </WrapPanel>
                         <TextBlock Text="{local:T '只想連一次？按 Ctrl+Shift+K，輸入「帳號@主機」就能不儲存直接連線。'}"
                                    TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                    <!-- 最近連線：最多五台，按一下連線 -->
+                    <StackPanel x:Name="RecentSection" Margin="0,0,0,10" Visibility="Collapsed">
+                        <TextBlock Text="{local:T '最近連線'}" FontSize="12" Margin="0,0,0,6" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <ItemsControl x:Name="RecentList">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource RowButton}" Height="34" Padding="12,0" Margin="0,0,8,6" Click="ServerConnect_Click"
+                                            ContextMenu="{StaticResource ServerMenu}" ToolTip="{Binding LastConnectedText}"
+                                            AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '連線 {0}'}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="Glyph" Style="{StaticResource TileGlyph}" FontSize="16" Margin="0,0,8,0" Text="&#xE7F4;" Foreground="{StaticResource VncBrush}"/>
+                                            <local:TerminalIcon x:Name="SshGlyph" Width="16" Height="16" StrokeThickness="1" Margin="0,0,8,0" Visibility="Collapsed"
+                                                                TextElement.Foreground="{StaticResource SshBrush}"/>
+                                            <TextBlock Text="{Binding DisplayName}" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Rdp">
+                                            <Setter TargetName="Glyph" Property="Text" Value="&#xE977;"/>
+                                            <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource RdpBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Ssh">
+                                            <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/>
+                                            <Setter TargetName="SshGlyph" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                     <ItemsControl x:Name="ServerList">
                         <ItemsControl.ItemsPanel>

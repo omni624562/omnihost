@@ -70,6 +70,7 @@ public partial class MainWindow : Window
                 label: L.F($"跳板主機「{t.DisplayName}」（{t.Host}:{t.Port}）")),
         };
         string savedSort = "custom";
+        bool savedList = false;
         try
         {
             var s = File.Exists(SettingsPath) ? File.ReadAllLines(SettingsPath) : [];
@@ -89,6 +90,8 @@ public partial class MainWindow : Window
                 if (s.Length >= 12) CloseToTray.IsChecked = s[11] == "1";
                 if (s.Length >= 14) ShowHostStatus.IsChecked = s[13] == "1"; // 預設關閉。第 13 行是語言（見 Lang.cs）
                 SshView.HostStatusEnabled = ShowHostStatus.IsChecked;
+                if (s.Length >= 16) savedList = s[15] == "1";
+                if (s.Length >= 17) ShowRecent.IsChecked = s[16] == "1"; // 預設開啟
                 if (s.Length >= 15) TabAlerts.IsChecked = s[14] == "1"; // 預設開啟
             }
             else if (s.Length >= 4)
@@ -119,7 +122,8 @@ public partial class MainWindow : Window
         Activated += (_, _) => RemoveNotice();
         TitleBar.SizeChanged += (_, _) => StatusText.MaxWidth = Math.Clamp(TitleBar.ActualWidth - 500, 60, 420); // 視窗窄時縮短狀態文字
         ContentHost.SizeChanged += (_, _) => { if (HandlePopup.IsOpen) PlaceHandle(); };
-        ServerList.ItemsSource = _serverCards;
+        SetListView(savedList);
+        RecentList.ItemsSource = _recentCards;
         TunnelList.ItemsSource = _tunnelCards;
         _home = AddTab(L.T("首頁"), HomePage, closable: false, icon: "", iconOnly: true);
         _active = _home;
@@ -293,7 +297,7 @@ public partial class MainWindow : Window
                  string.Join("\t", _collapsedGroups), RequireHello.IsChecked ? "1" : "0",
                  RestoreTabs.IsChecked ? "1" : "0", _openTabsAtClose ?? _savedTabs, IdleLock.IsChecked ? "1" : "0",
                  CloseToTray.IsChecked ? "1" : "0", _language, ShowHostStatus.IsChecked ? "1" : "0",
-                 TabAlerts.IsChecked ? "1" : "0"]);
+                 TabAlerts.IsChecked ? "1" : "0", _listView ? "1" : "0", ShowRecent.IsChecked ? "1" : "0"]);
         }
         catch (IOException) { }
     }

@@ -22,6 +22,7 @@ static class LookTests
     {
         w.Width = 1000;
         await Menus(w);
+        await Home(w);
         await Accents(w);
         await Frame(w);
         await Settings(w); // 最後會鎖定，放在最後
@@ -258,6 +259,64 @@ static class LookTests
         T.Inv(w, "Lock");
         await Task.Delay(300);
         T.Ok(Window() == null && !Application.Current.Windows.OfType<AccountsDialog>().Any(), "鎖定時關掉設定視窗和它打開的對話框");
+        Appearance.Set(new());
+    }
+
+    static async Task Home(MainWindow w)
+    {
+        T.Section("首頁：清單檢視與最近連線");
+        var servers = T.Servers(w).ToList();
+        var list = (ItemsControl)T.Fld(w, "ServerList")!;
+        var recent = (ItemsControl)T.Fld(w, "RecentList")!;
+        var section = (FrameworkElement)T.Fld(w, "RecentSection")!;
+        var view = (Button)T.Fld(w, "ViewButton")!;
+        var all = (List<ServerProfile>)T.Fld(w, "_servers")!;
+        var added = Enumerable.Range(1, 5).Select(i => new ServerProfile
+        {
+            Name = "host-" + i, Host = "127.0.0." + (20 + i), Kind = (ServerKind)(i % 3), Port = ServerProfile.DefaultPort((ServerKind)(i % 3)), User = i % 3 == 2 ? "pi" : "",
+            Group = i > 3 ? "Lab" : "", ColorTag = i == 2 ? "red" : "", Note = i == 1 ? "note" : "", LastConnected = i == 5 ? null : DateTime.Now.AddDays(-i + 1),
+        }).ToList();
+        all.AddRange(added);
+        T.Inv(w, "RefreshServers");
+        await Task.Delay(200);
+        T.Ok(section.IsVisible && recent.Items.Count <= 5 && recent.Items.Cast<ServerProfile>().Select(s => s.LastConnected).SequenceEqual(recent.Items.Cast<ServerProfile>().Select(s => s.LastConnected).OrderDescending()), "最近連線：最多五台，新的在前");
+        T.Ok(!recent.Items.Contains(added[4]), "沒連過的不列");
+        double Height() => ((FrameworkElement)list.ItemContainerGenerator.ContainerFromItem(added[0])).ActualHeight;
+        double tile = Height();
+        foreach (string theme in new[] { "light", "dark" })
+        {
+            Appearance.Set(new(theme));
+            T.Inv(w, "SetListView", false);
+            await Task.Delay(300);
+            T.Shot(w, "home-tiles-" + theme);
+            view.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Task.Delay(300);
+            T.Shot(w, "home-list-" + theme);
+        }
+        T.Ok(tile > 100 && Height() < 50, $"清單檢視一台一行（{tile:0} → {Height():0}）");
+        T.Ok(Math.Abs(((FrameworkElement)list.ItemContainerGenerator.ContainerFromItem(added[0])).ActualWidth - list.ActualWidth) < 1, "每一行和視窗同寬");
+        T.Eq((string)view.ToolTip, T.Tr("改用磚顯示"), "按鈕寫的是按了會變成哪一種");
+        double old = w.Width;
+        w.Width = 560;
+        await Task.Delay(300);
+        T.Shot(w, "home-list-narrow");
+        w.Width = old;
+        T.Inv(w, "SaveSettings");
+        var saved = System.IO.File.ReadAllLines(System.IO.Path.Combine(T.Data, "settings.txt"));
+        T.Ok(saved[15] == "1" && saved[16] == "1", "清單檢視與最近連線的開關有存檔");
+        var box = (TextBox)T.Fld(w, "SearchBox")!;
+        box.Text = "host-1";
+        await Task.Delay(100);
+        T.Ok(!section.IsVisible && list.Items.Count == 1, "搜尋時不顯示最近連線");
+        box.Text = "";
+        var show = (MenuItem)T.Fld(w, "ShowRecent")!;
+        show.IsChecked = false;
+        T.Inv(w, "RefreshServers");
+        T.Ok(!section.IsVisible, "可以關掉最近連線");
+        show.IsChecked = true;
+        all.RemoveAll(added.Contains);
+        T.Inv(w, "SetListView", false);
+        T.Inv(w, "RefreshServers");
         Appearance.Set(new());
     }
 

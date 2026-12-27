@@ -259,6 +259,9 @@ public sealed partial class ServerProfile : CardItem
     [JsonIgnore] public string Address => (User.Length > 0 ? User + "@" : "") + Host + (Port == DefaultPort(Kind) ? "" : ":" + Port);
     [JsonIgnore] public string LastConnectedText =>
         LastConnected is { } t ? L.T("上次連線：") + t.ToString("yyyy/MM/dd HH:mm") : L.T("尚未連線");
+    /// <summary>清單檢視的上次連線：今天、昨天寫時間，更早只寫日期。</summary>
+    [JsonIgnore] public string LastConnectedShort => LastConnected is not { } t ? L.T("尚未連線")
+        : t.Date == DateTime.Today ? L.F($"今天 {t:HH:mm}") : t.Date == DateTime.Today.AddDays(-1) ? L.F($"昨天 {t:HH:mm}") : t.ToString("yyyy/MM/dd");
 }
 
 /// <summary>卡片清單最後的「新增伺服器」項目。</summary>
