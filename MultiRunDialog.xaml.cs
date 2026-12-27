@@ -28,7 +28,8 @@ public partial class MultiRunDialog : Window
                           IReadOnlyList<string>? files = null, string target = "")
     {
         InitializeComponent();
-        if ((_files = files) != null)
+        _files = files;
+        if (files != null)
         {
             Title = L.T("把檔案傳到多台主機");
             Prompt.Text = L.T("傳到");
