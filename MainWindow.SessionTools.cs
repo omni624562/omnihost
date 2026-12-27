@@ -201,13 +201,6 @@ public partial class MainWindow
     void OpenMultiRun(string? group) =>
         new MultiRunDialog(_servers, _tunnels, _tunnelManager, KnownHostsPath, group) { Owner = this }.ShowDialog();
 
-    void Overview_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OverviewDialog(_servers, _tunnels, _tunnelManager, KnownHostsPath) { Owner = this };
-        dlg.ShowDialog();
-        if (dlg.Chosen is { } server) ConnectServer(server);
-    }
-
     // ── 截圖（VNC、RDP）────────────────────────────────────
 
     /// <param name="owner">獨立視窗截圖時的視窗與畫面；省略 = 主視窗目前的分頁。</param>

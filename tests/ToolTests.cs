@@ -29,6 +29,7 @@ static class ToolTests
         await Alerts(w, server);
         await Multi(w, server);
         await Overview(w, server);
+        await Watch(w, server);
         await UploadMany(w, server);
     }
 
@@ -442,6 +443,109 @@ static class ToolTests
         {
             foreach (var s in saved) CredentialStore.Delete(s.KeyHost, s.Port);
             MiniSsh.Exec = null;
+        }
+    }
+
+    static async Task Watch(MainWindow w, ServerProfile server)
+    {
+        T.Section("主機總覽：自動更新與通知");
+        ServerProfile Copy(string name, string host) => new() { Kind = ServerKind.Ssh, Name = name, Host = host, Port = server.Port, User = "t" };
+        ServerProfile db = Copy("db-1", "127.0.0.1"), web = Copy("web-1", "localhost");
+        // 用量的判斷
+        string Usage(int cpu, int mem, int disk) => $"cpu 0 0 0 1000 0 0 0 0\nomnihost-next\n0.10 0.20 0.30 1/100 999\n5443200.00 100.00\nMemTotal: 1000000 kB\nMemAvailable: {1000000 - mem * 10000} kB\ncpu {cpu} 0 0 {1100 - cpu} 0 0 0 0\n4\n" +
+            $"Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000000 {disk * 10000} {1000000 - disk * 10000} {disk}% /\n";
+        OverviewDialog.Row Row(ServerProfile s, int cpu, int mem, int disk) => (OverviewDialog.Row)typeof(OverviewDialog).GetMethod("Read", T.F | System.Reflection.BindingFlags.Static)!.Invoke(null, [s, new MultiRun.Result(Usage(cpu, mem, disk), 0, "", 1)])!;
+        var told = new List<string>();
+        var rule = new HostWatch();
+        rule.Alert += (title, text) => told.Add(title + "|" + text);
+        string Report(bool watched, params OverviewDialog.Row[] rows) { told.Clear(); rule.Report(rows, watched); return string.Join(";", told); }
+        string Disk(int v) => T.Tr("磁碟已用 {0}%").Replace("{0}", v.ToString());
+        T.Eq(Report(false, Row(db, 1, 1, 95)), "", "沒開自動更新就不通知");
+        rule = new HostWatch();
+        rule.Alert += (title, text) => told.Add(title + "|" + text);
+        rule.Set(5, true);
+        T.Eq(Report(false, Row(db, 1, 1, 89)), "", "沒超過不通知");
+        T.Eq(Report(false, Row(db, 1, 1, 93)), "db-1|" + Disk(93), "超過 90% 通知");
+        T.Eq(Report(false, Row(db, 1, 1, 94)), "", "同一件事不重複通知");
+        T.Eq(Report(false, Row(db, 1, 1, 88)) + Report(false, Row(db, 1, 1, 91)), "", "在 90% 上下時不一直通知");
+        T.Eq(Report(false, Row(db, 1, 1, 80)) + Report(false, Row(db, 1, 1, 91)), "db-1|" + Disk(91), "恢復後又超過，再通知一次");
+        T.Eq(Report(false, Row(web, 99, 1, 1)) + Report(false, Row(web, 5, 1, 1)) + Report(false, Row(web, 99, 1, 1)), "", "CPU 只是一下子很高，不通知");
+        T.Eq(Report(false, Row(web, 98, 1, 1)), "web-1|" + T.Tr("CPU 用量 {0}%").Replace("{0}", "98"), "CPU 連續兩次都高才通知");
+        rule.Set(5, true);
+        T.Eq(Report(true, Row(web, 1, 95, 1)) + Report(false, Row(web, 1, 95, 1)), "", "正看著總覽時不通知");
+        var both = new HostWatch();
+        both.Set(1, true);
+        both.Alert += (title, text) => told.Add(title + "|" + text);
+        told.Clear();
+        both.Report([Row(db, 1, 1, 95), Row(web, 1, 92, 1)], false);
+        T.Ok(told.Count == 1 && told[0].Contains("db-1") && told[0].Contains("web-1"), "好幾台同時超過，合成一則");
+
+        // 主視窗：背景更新
+        var servers = T.Servers(w);
+        var before = servers.ToList();
+        var watch = (HostWatch)T.Fld(w, "_watch")!;
+        var timer = (System.Windows.Threading.DispatcherTimer)T.Fld(w, "_watchTimer")!;
+        string[] Saved() => File.ReadAllLines(Path.Combine(T.Data, "settings.txt"));
+        string known = Path.Combine(T.Data, "known_hosts.txt"), real = File.ReadAllLines(known).First(l => l.StartsWith("ssh:")).Split(' ', 2)[1], original = File.ReadAllText(known);
+        try
+        {
+            foreach (var s in new[] { db, web }) CredentialStore.Save(s.KeyHost, s.Port, s.User, "x");
+            File.WriteAllLines(known, File.ReadAllLines(known).Append($"ssh:localhost:{server.Port} {real}").Distinct());
+            servers.Clear();
+            servers.AddRange([db, web]);
+            T.Ok(!timer.IsEnabled && watch.Minutes == 0, "預設不自動更新");
+            int asked = 0, disk = 60;
+            MiniSsh.Exec = _ => { Interlocked.Increment(ref asked); return Usage(5, 20, disk); };
+            T.Notices.Clear();
+            async Task InDialog()
+            {
+                await T.Until(() => T.Fld(w, "_overview") is OverviewDialog { IsLoaded: true } o && ((Button)T.Fld(o, "RefreshButton")!).IsEnabled, 20);
+                var d = (OverviewDialog)T.Fld(w, "_overview")!;
+                var interval = (ComboBox)T.Fld(d, "Interval")!;
+                T.Ok(!((UIElement)T.Fld(d, "Notify")!).IsEnabled, "沒開自動更新時，通知的開關不能按");
+                interval.SelectedIndex = 1;
+                T.Ok(timer.IsEnabled && timer.Interval == TimeSpan.FromMinutes(1) && Saved()[18] == "1" && Saved()[19] == "1", "選「每 1 分鐘」：開始計時並存檔");
+                await Task.Delay(200);
+                T.Shot(d, "overview-watch");
+                (asked, disk) = (0, 96);
+                await (Task)T.Inv(w, "WatchAsync")!;
+                T.Ok(asked == 2 && T.Notices.Count == 1, "視窗開著時由視窗更新，還是會通知（視窗不在前景）");
+                d.Close();
+            }
+            var inside = InDialog(); // 總覽是強制回應視窗，先排好要在裡面做的事
+            T.Inv(w, "Overview_Click", null, null);
+            await inside;
+            asked = 0;
+            await (Task)T.Inv(w, "WatchAsync")!;
+            T.Ok(asked == 2 && T.Notices.Count == 1, "關掉視窗後在背景繼續查，不重複通知");
+            CredentialStore.Delete(web.KeyHost, web.Port);
+            asked = 0;
+            await (Task)T.Inv(w, "WatchAsync")!;
+            T.Eq(asked, 1, "沒有記住密碼的不查，也不跳出詢問");
+
+            // 登入被拒絕：不再自動重試
+            MiniSsh.Accept = (_, _) => false;
+            await (Task)T.Inv(w, "WatchAsync")!;
+            T.Ok(watch.Paused.Contains(db.Id), "登入失敗就暫停這一台");
+            MiniSsh.Accept = null;
+            asked = 0;
+            await (Task)T.Inv(w, "WatchAsync")!;
+            T.Eq(asked, 0, "之後不再自動登入，免得帳號被鎖");
+            var jump = new TunnelProfile { Host = "127.0.0.7", User = "t", RememberPassword = true };
+            var manager = (TunnelManager)T.Fld(w, "_tunnelManager")!;
+            T.Ok(!manager.IsQuiet(jump, new Dictionary<string, string> { ["ssh:127.0.0.7:22"] = "x" }), "跳板主機沒有存密碼：不自動查，免得跳出詢問");
+            watch.Set(0, true);
+            T.Ok(!timer.IsEnabled && Saved()[18] == "0", "選「不自動更新」就停止");
+        }
+        finally
+        {
+            MiniSsh.Exec = null;
+            MiniSsh.Accept = null;
+            watch.Set(0, true);
+            servers.Clear();
+            servers.AddRange(before);
+            File.WriteAllText(known, original);
+            foreach (var s in new[] { db, web }) CredentialStore.Delete(s.KeyHost, s.Port);
         }
     }
 

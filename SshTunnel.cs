@@ -24,6 +24,9 @@ public sealed class TunnelProfile : CardItem
     [JsonIgnore] public string StatusText { get; set; } = "";
 }
 
+/// <summary>跳板主機拒絕登入，或主機金鑰沒有被信任（不是網路問題，重試也一樣）。</summary>
+sealed class TunnelRefusedException(string message) : IOException(message);
+
 /// <summary>tunnel 卡片清單最後的「新增 tunnel」項目。</summary>
 public sealed class AddTunnelItem
 {
@@ -80,6 +83,16 @@ public sealed class TunnelManager
 
     /// <summary>目前有幾個連線正在使用這條 tunnel（顯示用）。</summary>
     public int UsersOf(Guid id) => _open.TryGetValue(id, out var o) && o.Ssh.IsConnected ? o.Users : 0;
+
+    /// <summary>不必詢問使用者就能用：已經開著，或記住了密碼、金鑰檔不用密語，而且信任過主機金鑰。在背景自動查詢前先看。</summary>
+    public bool IsQuiet(TunnelProfile t, IReadOnlyDictionary<string, string> known)
+    {
+        if (UsersOf(t.Id) > 0) return true;
+        if (!known.ContainsKey($"ssh:{t.Host}:{t.Port}")) return false;
+        if (!t.UseKeyFile) return t.RememberPassword && CredentialStore.Load(t.Host, t.Port) != null;
+        try { using var key = new PrivateKeyFile(t.KeyFile); return true; }
+        catch (Exception e) when (e is SshException or IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
 
     /// <summary>經由 tunnel 轉送到目標（從跳板的角度看的位址）。用完要 Dispose。</summary>
     public async Task<TunnelLease> ForwardAsync(TunnelProfile tunnel, string targetHost, int targetPort, CancellationToken ct)
@@ -177,13 +190,13 @@ public sealed class TunnelManager
         catch (Exception) when (rejected)
         {
             ssh.Dispose();
-            throw new IOException(L.T("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）"));
+            throw new TunnelRefusedException(L.T("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）"));
         }
         catch (SshAuthenticationException)
         {
             ssh.Dispose();
             if (!t.UseKeyFile) CredentialStore.Delete(t.Host, t.Port); // 記住的密碼不對了：清掉，下次連線會重新詢問
-            throw new IOException(L.F($"跳板主機「{t.DisplayName}」登入失敗，請確認帳號密碼"));
+            throw new TunnelRefusedException(L.F($"跳板主機「{t.DisplayName}」登入失敗，請確認帳號密碼"));
         }
         catch
         {

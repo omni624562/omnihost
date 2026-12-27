@@ -11,7 +11,11 @@ static class MultiRun
     public const int Seconds = 60, AtOnce = 8;
 
     /// <summary>一台的結果。ExitCode 是 null 代表沒有執行完，原因在 Problem。</summary>
-    public sealed record Result(string Output, int? ExitCode, string Problem, double Seconds);
+    public sealed record Result(string Output, int? ExitCode, string Problem, double Seconds)
+    {
+        /// <summary>登入被拒絕（密碼、金鑰、主機金鑰或跳板主機）：自動重試只會一直失敗，還可能讓帳號被鎖。</summary>
+        public bool Refused { get; init; }
+    }
 
     /// <summary>不能選的原因；可以執行就是空字串。</summary>
     /// <param name="known">已信任的主機金鑰（鍵 → 指紋）。</param>
@@ -124,7 +128,8 @@ static class MultiRun
                 : limit.IsCancellationRequested ? L.F($"超過 {Seconds} 秒沒有完成，已停止等待")
                 : needsPhrase ? L.T("金鑰檔需要密碼（passphrase），無法在背景登入")
                 : keyChanged ? L.T("主機金鑰和上次記錄的不同，沒有登入")
-                : OverlayLook.Friendly(ex), clock.Elapsed.TotalSeconds);
+                : OverlayLook.Friendly(ex), clock.Elapsed.TotalSeconds)
+                { Refused = !limit.IsCancellationRequested && (needsPhrase || keyChanged || ex is LoginFailedException or TunnelRefusedException) };
         }
         finally
         {

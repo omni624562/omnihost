@@ -24,14 +24,20 @@ public partial class MainWindow
             ShowFromTray();
             if (_tabs.Contains(tab)) SelectTab(tab);
         }
-        if (_showNotice != null) { _showNotice(tab.Title.Text, text, Open); return; }
+        ShowNotice(tab.Title.Text, text, Open);
+    }
+
+    /// <summary>跳出 Windows 通知；open：使用者按了通知。</summary>
+    void ShowNotice(string title, string text, Action open)
+    {
+        if (_showNotice != null) { _showNotice(title, text, open); return; }
         var icon = _tray;
         if (icon == null)
         {
             icon = _notice ??= NewTrayIcon();
             icon.Visible = true;
         }
-        icon.Notify(tab.Title.Text, text, Open);
+        icon.Notify(title, text, open);
     }
 
     static void ClearAlert(Tab tab)

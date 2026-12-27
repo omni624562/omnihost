@@ -70,7 +70,8 @@ public partial class MainWindow : Window
                 label: L.F($"跳板主機「{t.DisplayName}」（{t.Host}:{t.Port}）")),
         };
         string savedSort = "custom";
-        bool savedList = false;
+        bool savedList = false, watchNotify = true;
+        int watchMinutes = 0;
         try
         {
             var s = File.Exists(SettingsPath) ? File.ReadAllLines(SettingsPath) : [];
@@ -93,6 +94,8 @@ public partial class MainWindow : Window
                 if (s.Length >= 16) savedList = s[15] == "1";
                 if (s.Length >= 17) ShowRecent.IsChecked = s[16] == "1"; // 預設開啟
                 if (s.Length >= 18) SshView.RightClickMenu = TerminalMenuOn.IsChecked = s[17] == "1"; // 預設開啟
+                if (s.Length >= 19) _ = int.TryParse(s[18], out watchMinutes); // 主機總覽自動更新，預設關閉
+                if (s.Length >= 20) watchNotify = s[19] == "1";
                 if (s.Length >= 15) TabAlerts.IsChecked = s[14] == "1"; // 預設開啟
             }
             else if (s.Length >= 4)
@@ -115,6 +118,7 @@ public partial class MainWindow : Window
         }
         catch (IOException) { }
 
+        StartWatch(watchMinutes, watchNotify);
         EndReason.Watch();
         _edgeTimer.Tick += EdgeTimer_Tick;
         // 標題列收起時的小按鈕是獨立的 Popup 視窗，切到其他程式時要藏起來，才不會浮在別的程式上面
@@ -314,7 +318,7 @@ public partial class MainWindow : Window
                  RestoreTabs.IsChecked ? "1" : "0", _openTabsAtClose ?? _savedTabs, IdleLock.IsChecked ? "1" : "0",
                  CloseToTray.IsChecked ? "1" : "0", _language, ShowHostStatus.IsChecked ? "1" : "0",
                  TabAlerts.IsChecked ? "1" : "0", _listView ? "1" : "0", ShowRecent.IsChecked ? "1" : "0",
-                 TerminalMenuOn.IsChecked ? "1" : "0"]);
+                 TerminalMenuOn.IsChecked ? "1" : "0", _watch.Minutes.ToString(System.Globalization.CultureInfo.InvariantCulture), _watch.Notify ? "1" : "0"]);
         }
         catch (IOException) { }
     }

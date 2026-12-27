@@ -8,7 +8,7 @@ namespace OmniHost;
 public partial class OverviewDialog : Window
 {
     /// <summary>一台的查詢結果。Status 是 null 代表沒有用量，原因在 Problem（空白 = 還在查）；Blocked = 根本不能查。</summary>
-    sealed record Row(ServerProfile Server, bool Blocked, string Problem = "", HostStatus? Status = null, HostStatus? Before = null)
+    internal sealed record Row(ServerProfile Server, bool Blocked, string Problem = "", HostStatus? Status = null, HostStatus? Before = null)
     {
         public double Cpu => Status!.CpuBusy >= 0 && Before is { CpuBusy: >= 0 } b && Status.CpuTotal > b.CpuTotal
             ? Math.Clamp((Status.CpuBusy - b.CpuBusy) * 100.0 / (Status.CpuTotal - b.CpuTotal), 0, 100) : -1;
@@ -19,7 +19,7 @@ public partial class OverviewDialog : Window
         public int Rank => Blocked ? 5 : Status != null ? Highest >= Bad ? 0 : Highest >= Warn ? 2 : 3 : Problem.Length > 0 ? 1 : 4;
     }
 
-    const int Warn = 80, Bad = 90;
+    internal const int Warn = 80, Bad = 90;
 
     /// <summary>CPU 用量要隔一下查兩次相減，所以先取一次，過 1 秒再查全部。內容固定，不含任何使用者或遠端給的文字。</summary>
     internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command;
@@ -29,15 +29,23 @@ public partial class OverviewDialog : Window
     readonly IReadOnlyList<TunnelProfile> _tunnels;
     readonly TunnelManager _manager;
     readonly Dictionary<string, string> _known;
+    readonly HostWatch _watch;
     CancellationTokenSource? _cts;
     Row[] _rows = [];
 
     /// <summary>使用者按了哪一台（null = 只是關掉）。</summary>
     internal ServerProfile? Chosen { get; private set; }
 
-    public OverviewDialog(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts)
+    internal OverviewDialog(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts, HostWatch? watch = null)
     {
         InitializeComponent();
+        _watch = watch ?? new HostWatch();
+        foreach (int minutes in HostWatch.Choices)
+            Interval.Items.Add(new ComboBoxItem { Content = minutes == 0 ? L.T("不自動更新") : L.F($"每 {minutes} 分鐘更新"), Tag = minutes, IsSelected = minutes == _watch.Minutes });
+        Notify.IsChecked = _watch.Notify;
+        ShowWatch();
+        Interval.SelectionChanged += (_, _) => SaveWatch();
+        Notify.Click += (_, _) => SaveWatch();
         (_tunnels, _manager, _known) = (tunnels, manager, MultiRun.KnownHosts(knownHosts));
         _servers = [.. servers.Where(s => s.Kind == ServerKind.Ssh)];
         Fill(Header, [L.T("主機"), "CPU", L.T("記憶體"), L.T("磁碟（/）"), L.T("開機")]);
@@ -47,36 +55,70 @@ public partial class OverviewDialog : Window
 
     void Refresh_Click(object sender, RoutedEventArgs e) => _ = QueryAsync();
 
-    async Task QueryAsync()
+    void SaveWatch()
+    {
+        _watch.Set((int)((ComboBoxItem)Interval.SelectedItem).Tag, Notify.IsChecked == true);
+        ShowWatch();
+    }
+
+    void ShowWatch() => Notify.IsEnabled = WatchNote.IsEnabled = _watch.Minutes > 0;
+
+    /// <param name="auto">時間到了自動更新：查完才換掉畫面上的結果。</param>
+    internal async Task QueryAsync(bool auto = false)
     {
         if (_cts != null) return;
         var cts = _cts = new CancellationTokenSource();
         RefreshButton.IsEnabled = false;
-        var rows = _rows = [.. _servers.Select(s => MultiRun.Blocked(s, _known) is { Length: > 0 } why ? new Row(s, true, why) : new Row(s, false))];
-        int total = rows.Count(r => !r.Blocked), finished = 0;
-        Show(total > 0 ? L.F($"查詢中：{0}/{total}") : "");
-        using var gate = new SemaphoreSlim(MultiRun.AtOnce);
-        await Task.WhenAll(Enumerable.Range(0, rows.Length).Where(i => !rows[i].Blocked).Select(async i =>
+        if (!auto) _watch.Paused.Clear();
+        var rows = await QueryAllAsync(_servers, _tunnels, _manager, _known, _watch.Paused, auto, (now, finished, total) =>
         {
-            var s = rows[i].Server;
-            await gate.WaitAsync();
-            try
-            {
-                if (cts.IsCancellationRequested) return;
-                rows[i] = Read(s, await MultiRun.RunAsync(s, _tunnels.FirstOrDefault(t => t.Id == s.TunnelId), _manager, _known, Command, cts.Token));
-            }
-            finally { gate.Release(); }
-            if (!cts.IsCancellationRequested) Show(L.F($"查詢中：{++finished}/{total}"));
-        }));
+            if (auto || cts.IsCancellationRequested) return;
+            _rows = now;
+            Show(total > 0 ? L.F($"查詢中：{finished}/{total}") : "");
+        }, cts.Token);
         _cts = null;
         bool closed = cts.IsCancellationRequested;
         cts.Dispose();
         if (closed) return;
+        _rows = rows;
         string time = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         int attention = rows.Count(r => r.Rank <= 2);
         Show(_servers.Count == 0 ? L.T("還沒有 SSH 伺服器")
-            : L.F($"{_servers.Count} 台") + " · " + (total == 0 ? L.T("沒有可以查詢的主機") : (attention > 0 ? L.F($"{attention} 台要注意") : L.T("都正常")) + " · " + L.F($"{time} 查詢")));
+            : L.F($"{_servers.Count} 台") + " · " + (rows.All(r => r.Blocked) ? L.T("沒有可以查詢的主機") : (attention > 0 ? L.F($"{attention} 台要注意") : L.T("都正常")) + " · " + L.F($"{time} 查詢")));
         RefreshButton.IsEnabled = true;
+        _watch.Report(rows, IsActive);
+    }
+
+    /// <summary>查詢全部主機。progress：目前的結果、查完幾台、共幾台。</summary>
+    /// <param name="paused">登入被拒絕過的主機：自動更新時不再試，等使用者按「重新查詢」。</param>
+    internal static async Task<Row[]> QueryAllAsync(IReadOnlyList<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, IReadOnlyDictionary<string, string> known,
+                                                    HashSet<Guid> paused, bool auto, Action<Row[], int, int>? progress, CancellationToken ct)
+    {
+        TunnelProfile? Via(ServerProfile s) => tunnels.FirstOrDefault(t => t.Id == s.TunnelId);
+        Row First(ServerProfile s) => MultiRun.Blocked(s, known) is { Length: > 0 } why ? new(s, true, why)
+            : !auto ? new(s, false)
+            : paused.Contains(s.Id) ? new(s, false, L.T("登入失敗，已暫停自動更新；確認後按「重新查詢」"))
+            : Via(s) is { } t && !manager.IsQuiet(t, known) ? new(s, true, L.T("跳板主機要輸入密碼，不自動更新")) : new(s, false);
+        Row[] rows = [.. servers.Select(First)];
+        var todo = Enumerable.Range(0, rows.Length).Where(i => rows[i] is { Blocked: false, Problem: "" }).ToList();
+        int finished = 0;
+        progress?.Invoke(rows, 0, todo.Count);
+        using var gate = new SemaphoreSlim(MultiRun.AtOnce);
+        await Task.WhenAll(todo.Select(async i =>
+        {
+            var s = servers[i];
+            await gate.WaitAsync();
+            try
+            {
+                if (ct.IsCancellationRequested) return;
+                var r = await MultiRun.RunAsync(s, Via(s), manager, known, Command, ct);
+                if (r.Refused) paused.Add(s.Id);
+                rows[i] = Read(s, r);
+            }
+            finally { gate.Release(); }
+            progress?.Invoke(rows, ++finished, todo.Count);
+        }));
+        return rows;
     }
 
     static Row Read(ServerProfile s, MultiRun.Result r)
