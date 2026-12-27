@@ -7,6 +7,16 @@ using OmniHost;
 /// <summary>快速連線面板（切換分頁、重新開啟、直接連線）、匯入 OpenSSH／PuTTY、空首頁、同步輸入的對象、終端機與檔案互開。</summary>
 static class MoreTests
 {
+    static IEnumerable<T> Inside<T>(DependencyObject from) where T : DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(from); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(from, i);
+            if (child is T found) yield return found;
+            foreach (var deeper in Inside<T>(child)) yield return deeper;
+        }
+    }
+
     static ContextMenu? OpenMenu(DependencyObject? o)
     {
         if (o is null or ContextMenu) return o as ContextMenu;
@@ -198,6 +208,20 @@ static class MoreTests
         ComboBox ui = (ComboBox)T.Fld(fonts, "UiFonts")!, code = (ComboBox)T.Fld(fonts, "CodeFonts")!, sizes = (ComboBox)T.Fld(fonts, "TerminalSizes")!;
         T.Ok(await T.Until(() => code.Items.Contains("Consolas") && ui.Items.Contains("Microsoft JhengHei UI")), "列出這台電腦的字型");
         T.Ok(ui.SelectedIndex == 0 && code.SelectedIndex == 0 && !code.Items.Contains("Microsoft JhengHei UI") && !ui.Items.Contains("Wingdings"), "一開始是預設；程式碼只列等寬字型，不列符號字型");
+        fonts.UpdateLayout();
+        foreach (string name in new[] { "Themes", "Titles", "UiFonts", "CodeFonts", "TerminalSizes" })
+        {
+            var list = (ComboBox)T.Fld(fonts, name)!;
+            var place = Inside<ContentPresenter>(list).First(p => p.TemplatedParent == list);
+            double room = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(place).Width - place.Margin.Left - place.Margin.Right;
+            // 字型名稱長短不一，只看預設那一項；其他選單每一項都要放得下
+            foreach (string text in list.Items.Cast<object>().Take(name.EndsWith("Fonts") ? 1 : 99).Select(i => i is ComboBoxItem c ? (string)c.Content : (string)i))
+            {
+                var line = new TextBlock { Text = text, FontFamily = list.FontFamily, FontSize = list.FontSize };
+                line.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                if (line.DesiredSize.Width > room || text.Length > 5 && name == "TerminalSizes") T.Ok(line.DesiredSize.Width <= room, $"下拉選單放得下「{text}」（{line.DesiredSize.Width:0} / {room:0}）");
+            }
+        }
         code.SelectedItem = "Consolas";
         sizes.SelectedItem = "18";
         T.Eq(await Now(), "\"'Consolas'|18\"", "開著的終端機立刻換");

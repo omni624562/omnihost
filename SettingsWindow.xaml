@@ -192,7 +192,7 @@
                 <TextBlock Text="{local:T '顏色'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '程式外觀'}" BorderThickness="0">
-                        <ComboBox x:Name="Themes" Width="160" AutomationProperties.Name="{local:T '程式外觀'}" SelectionChanged="Theme_Changed">
+                        <ComboBox x:Name="Themes" Width="190" AutomationProperties.Name="{local:T '程式外觀'}" SelectionChanged="Theme_Changed">
                             <ComboBoxItem Content="{local:T '跟隨 Windows'}" Tag=""/>
                             <ComboBoxItem Content="{local:T '淺色'}" Tag="light"/>
                             <ComboBoxItem Content="{local:T '深色'}" Tag="dark"/>
@@ -215,7 +215,7 @@
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '標題列'}">
                         <StackPanel>
-                            <ComboBox x:Name="Titles" Width="160" HorizontalAlignment="Right" AutomationProperties.Name="{local:T '標題列'}" SelectionChanged="Title_Changed">
+                            <ComboBox x:Name="Titles" Width="190" HorizontalAlignment="Right" AutomationProperties.Name="{local:T '標題列'}" SelectionChanged="Title_Changed">
                                 <ComboBoxItem Content="{local:T '跟著程式外觀'}" Tag="tab"/>
                                 <ComboBoxItem Content="{local:T '固定淺色'}" Tag="light"/>
                                 <ComboBoxItem Content="{local:T '固定深色'}" Tag="dark"/>
@@ -245,7 +245,7 @@
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '終端機字級'}"
                                                Tag="{local:T '只調整一台：在它的終端機按 Ctrl+= 或 Ctrl+-，按 Ctrl+0 恢復'}">
-                        <ComboBox x:Name="TerminalSizes" Width="110" AutomationProperties.Name="{local:T '終端機字級'}" SelectionChanged="Font_Changed"/>
+                        <ComboBox x:Name="TerminalSizes" Width="150" AutomationProperties.Name="{local:T '終端機字級'}" SelectionChanged="Font_Changed"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
                 <TextBlock Text="{local:T '預覽'}" Style="{StaticResource GroupTitle}"/>
