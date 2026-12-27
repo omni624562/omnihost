@@ -196,8 +196,7 @@
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '標題列'}">
                         <StackPanel>
                             <WrapPanel x:Name="Titles">
-                                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '跟著分頁'}" Tag="tab" Margin="0,0,16,0" Click="Title_Click"
-                                             ToolTip="{local:T '遠端畫面用深色，首頁與檔案跟著程式外觀'}"/>
+                                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '跟著程式外觀'}" Tag="tab" Margin="0,0,16,0" Click="Title_Click"/>
                                 <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '固定淺色'}" Tag="light" Margin="0,0,16,0" Click="Title_Click"/>
                                 <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '固定深色'}" Tag="dark" Margin="0,0,16,0" Click="Title_Click"/>
                                 <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '自選顏色'}" Tag="custom" Click="Title_Click"/>
@@ -238,14 +237,16 @@
                             <DockPanel>
                                 <Grid x:Name="RemoteBar" DockPanel.Dock="Top" Height="32">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="6,0">
-                                        <TextBlock Text="{local:T '首頁'}" Style="{StaticResource PreviewTab}" Margin="10,5"/>
-                                        <Border CornerRadius="6,6,0,0" Padding="10,5" Background="#0C0C0C">
-                                            <TextBlock Text="web-1" FontSize="12" Foreground="White"/>
+                                        <TextBlock x:Name="RemoteOther" Text="{local:T '首頁'}" Style="{StaticResource PreviewTab}" Margin="10,5"/>
+                                        <Border CornerRadius="6,6,0,0" Padding="10,5" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+                                            <TextBlock Text="web-1" Style="{StaticResource PreviewTab}"/>
                                         </Border>
                                     </StackPanel>
                                 </Grid>
-                                <Border Height="96" Padding="12" Background="#0C0C0C">
+                                <Border Height="96" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" Padding="6">
+                                    <Border Padding="8" CornerRadius="6" Background="#0C0C0C">
                                     <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="#CCCCCC"><Run Foreground="#16C60C" Text="user@web-1"/><Run Text=":~ $"/></TextBlock>
+                                    </Border>
                                 </Border>
                             </DockPanel>
                         </Border>

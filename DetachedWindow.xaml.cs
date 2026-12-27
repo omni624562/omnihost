@@ -28,7 +28,7 @@ public partial class DetachedWindow : Window
     }
 
     /// <summary>標題列依「顏色」的設定上色（與主視窗相同）。</summary>
-    void PaintTitle() => Appearance.Ink(TitleBar, Appearance.Paint(TitleBar, _view is not (SftpView or SshView { FollowsApp: true })));
+    void PaintTitle() => Appearance.Ink(TitleBar, Appearance.Paint(TitleBar));
 
     public void SetContent(FrameworkElement content, ISessionView view, string glyph, Brush glyphBrush)
     {

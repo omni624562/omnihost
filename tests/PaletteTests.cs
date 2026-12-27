@@ -211,7 +211,7 @@ static class PaletteTests
             Appearance.Set(new(dark ? "dark" : "light", "tab", Palette: "forest"));
             await Task.Delay(300);
             T.Shot(own, "pal-window-" + (dark ? "dark" : "light"));
-            T.Ok(((SolidColorBrush)((Panel)T.Fld(own, "TitleBar")!).Background).Color == Palettes.All[0].For(dark).Surface, "標題列" + (dark ? "深色" : "淺色") + "跟著配色");
+            T.Ok(((SolidColorBrush)((Panel)T.Fld(own, "TitleBar")!).Background).Color == Appearance.Strip(Palettes.All[0].For(dark)), "標題列" + (dark ? "深色" : "淺色") + "跟著配色");
         }
         T.Has(File.ReadAllText(Path.Combine(T.Data, "appearance.json")), "\"forest\"", "設定有存檔");
         Appearance.Set(new());

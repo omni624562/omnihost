@@ -9,7 +9,7 @@
         <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
                       CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
-    <DockPanel x:Name="Root" Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}">
+    <DockPanel x:Name="Root" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
         <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="40" Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>

@@ -11,7 +11,7 @@ namespace OmniHost;
 /// <summary>程式外觀（淺色／深色）與標題列顏色，存在設定資料夾的 appearance.json。改了立刻套用。</summary>
 static class Appearance
 {
-    /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"。Title："dark"（固定深色）、"light"（固定淺色）、"tab"（跟著分頁）、"custom"（自選，用 Custom）。
+    /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"。Title："dark"（固定深色）、"light"（固定淺色）、"tab"（跟著程式外觀）、"custom"（自選，用 Custom）。
     /// Palette：配色風格，""＝Windows 原本的顏色。Accent：自選的強調色，""＝跟著配色。</summary>
     public sealed record Settings(string Theme = "", string Title = "dark", string Custom = "#1F3A5F", string Palette = "", string Accent = "");
 
@@ -143,20 +143,21 @@ static class Appearance
         catch (Exception e) when (e is FormatException or NotSupportedException) { return null; }
     }
 
-    /// <summary>固定深色比深色外觀的視窗底色（#202020）亮一點，首頁的頁籤才看得出來；跟著分頁時只用在遠端畫面。</summary>
-    static readonly Color Dark = Color.FromRgb(0x32, 0x32, 0x32), DarkRemote = Color.FromRgb(0x20, 0x20, 0x20), Light = Color.FromRgb(0xDA, 0xDA, 0xDA);
+    /// <summary>固定深色比深色外觀的視窗底色（#202020）亮一點，目前的頁籤才看得出來。</summary>
+    static readonly Color Dark = Color.FromRgb(0x32, 0x32, 0x32), Light = Color.FromRgb(0xDA, 0xDA, 0xDA);
+
+    /// <summary>配色的標題列底色：比框的底色再深（深色外觀是再亮）一點，目前的分頁和工具列那一區才浮得出來。</summary>
+    public static Color? Strip(Palettes.Colors? p) => p == null ? null : Palettes.Mix(p.Text, p.Surface, 0.12);
 
     /// <summary>設定標題列的底色，傳回上面的文字要用的顏色（null = 跟著程式外觀）。</summary>
-    /// <param name="remote">目前是深色的遠端畫面（VNC、RDP、終端機），不是首頁、檔案或跟隨程式配色的終端機。</param>
-    public static ResourceDictionary? Paint(Panel bar, bool remote)
+    public static ResourceDictionary? Paint(Panel bar)
     {
-        if (Current.Title == "tab" && !remote)
+        if (Current.Title == "tab" && Palette == null)
         {
             bar.SetResourceReference(Panel.BackgroundProperty, "SolidBackgroundFillColorBaseAltBrush");
             return null;
         }
-        var back = Current.Title switch { "custom" => Parse(Current.Custom) ?? Dark, "tab" => Palette?.Dark.Surface ?? DarkRemote,
-                                               "light" => Palette?.Light.Surface ?? Light, _ => Palette?.Dark.Surface ?? Dark };
+        var back = Current.Title switch { "custom" => Parse(Current.Custom) ?? Dark, "light" => Strip(Palette?.Light) ?? Light, "tab" => Strip(Palette!.For(IsDark))!.Value, _ => Strip(Palette?.Dark) ?? Dark };
         bar.Background = new SolidColorBrush(back);
         return InkOn(back);
     }

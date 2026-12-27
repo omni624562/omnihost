@@ -29,22 +29,42 @@ static class LookTests
 
     static async Task Frame(MainWindow w)
     {
-        T.Section("圓角內容區");
+        T.Section("分頁、工具列、外框連成一區");
         var frame = (ContentFrame)T.Fld(w, "Frame")!;
         var host = (Grid)T.Fld(w, "ContentHost")!;
-        Rect Place() => frame.TransformToAncestor((Visual)T.Fld(w, "Root")!).TransformBounds(new Rect(frame.RenderSize));
-        T.Eq(frame.Margin, new Thickness(6), "離視窗邊緣 6");
-        T.Eq(frame.CornerRadius, new CornerRadius(10), "圓角 10");
-        T.Ok(host.Clip is RectangleGeometry { RadiusX: 9 } clip && Math.Abs(clip.Rect.Width - host.ActualWidth) < 1 && Math.Abs(clip.Rect.Height - host.ActualHeight) < 1, "內容照圓角切");
-        double wide = w.ActualWidth;
-        T.Ok(Math.Abs(Place().Right - ((FrameworkElement)T.Fld(w, "Root")!).ActualWidth + 6) < 1, "右邊也留 6");
-        w.Width = 900;
-        await Task.Delay(200);
-        T.Ok(((RectangleGeometry)host.Clip).Rect.Width < wide - 90 && Math.Abs(((RectangleGeometry)host.Clip).Rect.Width - host.ActualWidth) < 1, "改變視窗大小後重新切");
+        var root = (FrameworkElement)T.Fld(w, "Root")!;
+        var toolbar = (FrameworkElement)T.Fld(w, "Toolbar")!;
+        Rect Place(FrameworkElement e) => e.TransformToAncestor(root).TransformBounds(new Rect(e.RenderSize));
+        T.Ok(!toolbar.IsVisible && frame.Margin == new Thickness(0) && Math.Abs(Place(frame).Top - 40) < 1, "首頁沒有工具列，內容直接接在分頁下面");
         if (await UiTests.ConnectSsh(w) is not SshView ssh) return;
         await Task.Delay(500);
         var content = (FrameworkElement)T.Fld(T.Tabs(w).Last(), "Content")!;
+        var header = (Border)T.Fld(T.Tabs(w).Last(), "Header")!;
         T.Ok(content.Margin == new Thickness(3) && Of(frame.Background) == ssh.TerminalColor, "終端機往內縮 3，四個角是終端機的底色");
+        T.Ok(toolbar.IsVisible && Math.Abs(Place(header).Bottom - Place(toolbar).Top) < 0.6 && Math.Abs(Place(toolbar).Width - root.ActualWidth) < 1, "目前的分頁直接接到工具列，中間沒有縫");
+        T.Ok(Of(header.Background) == Of(((DockPanel)toolbar).Background) && Of(header.Background) == Of(((Panel)root).Background), "分頁、工具列、外圍同一個顏色");
+        T.Ok(Math.Abs(Place(frame).Top - Place(toolbar).Bottom - 6) < 1 && Math.Abs(Place(frame).Right - root.ActualWidth + 6) < 1, "畫面四周留 6");
+        T.Ok(host.Clip is RectangleGeometry { RadiusX: 7 } clip && Math.Abs(clip.Rect.Width - host.ActualWidth) < 1, "內容照圓角切");
+        w.Width = 900;
+        await Task.Delay(200);
+        T.Ok(Math.Abs(((RectangleGeometry)host.Clip).Rect.Width - host.ActualWidth) < 1, "改變視窗大小後重新切");
+        T.Eq(((TextBlock)T.Fld(w, "ToolbarState")!).Text, T.Tr("已連線"), "工具列左邊是連線狀態");
+        var disconnect = (FrameworkElement)T.Fld(w, "DisconnectButton")!;
+        w.Width = 480;
+        await Task.Delay(200);
+        T.Ok(((Panel)disconnect.Parent).Children.OfType<Button>().Where(x => x.IsVisible).All(x => Place(x).Left >= 0 && Place(x).Right <= root.ActualWidth), "視窗最窄時，工具列的按鈕都還在視窗裡");
+        T.Shot(w, "frame-narrow");
+        w.Width = 900;
+        // RDP、VNC：外圍是視窗的底色，沒有黑邊
+        foreach (var kind in new[] { ServerKind.Vnc, ServerKind.Rdp })
+        {
+            var p = new ServerProfile { Name = kind.ToString(), Kind = kind, Host = "127.0.0.1" };
+            ISessionView view = kind == ServerKind.Vnc ? new VncView(p, null) : new RdpView(p, null);
+            var box = new Grid { Background = Brushes.White };
+            frame.Show(view, box, full: false);
+            T.Ok(Of(frame.Background) == Of(((Panel)root).Background) && box.Margin == new Thickness(0) && frame.CornerRadius.TopLeft == (kind == ServerKind.Vnc ? 8 : 0), kind + "：外圍是視窗的底色，沒有黑邊");
+        }
+        T.Inv(w, "UpdateFrame");
         foreach (var (name, s) in new[] { ("default", new Appearance.Settings("light")), ("light-tab", new("light", "tab")), ("dark", new("dark")), ("forest", new("light", "light", Palette: "forest")), ("purple", new("light", "light", Accent: "#7A4FC4")) })
         {
             Appearance.Set(s);
@@ -56,7 +76,10 @@ static class LookTests
             }
         }
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
-        T.Ok(Of(frame.Background) == Appearance.TerminalBack && T.Tabs(w)[0] is { } home && ((FrameworkElement)T.Fld(home, "Content")!).Margin == new Thickness(0), "首頁不內縮，底色是視窗底色");
+        T.Ok(Of(frame.Background) == Appearance.TerminalBack && !toolbar.IsVisible, "回到首頁：工具列收起來，底色是視窗底色");
+        foreach (var p in Palettes.All)
+            foreach (var c in new[] { p.Light, p.Dark })
+                T.Ok(Palettes.Contrast(Appearance.Strip(c)!.Value, c.Back) >= 1.2, $"{p.Key}：標題列和目前的分頁分得出來（{Palettes.Contrast(Appearance.Strip(c)!.Value, c.Back):0.00}）");
         ContextMenu round = null!;
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((m, _) => round = (ContextMenu)m));
         var handle = (System.Windows.Controls.Primitives.Popup)T.Fld(w, "HandlePopup")!;
@@ -74,7 +97,10 @@ static class LookTests
         // 全螢幕：不真的放大視窗，只看框的樣子
         frame.Show(ssh, content, full: true);
         T.Ok(frame.Margin == new Thickness(0) && frame.BorderThickness == new Thickness(0) && host.Clip == null && content.Margin == new Thickness(0), "全螢幕：不留框，畫面用滿整個螢幕");
-        T.Inv(w, "UpdateFrame");
+        // 標題列和工具列一起移進浮出的標題列，再一起放回來
+        var top = (FrameworkElement)T.Fld(w, "TopBar")!;
+        T.Ok(toolbar.Parent == top && ((FrameworkElement)T.Fld(w, "TitleBar")!).Parent == top && ((Button)T.Fld(w, "FullscreenButton")!).Parent == disconnect.Parent, "全螢幕鈕在工具列，和標題列一起收起");
+        T.Inv(w, "SelectTab", T.Tabs(w).Last());
         T.Eq(frame.Margin, new Thickness(6), "離開全螢幕：框回來");
         Appearance.Set(new());
     }

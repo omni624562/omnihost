@@ -4,15 +4,15 @@ using System.Windows.Media;
 
 namespace OmniHost;
 
-/// <summary>分頁內容外面的圓角框，主視窗與獨立視窗共用：離視窗邊緣 6px，全螢幕時不留框。</summary>
+/// <summary>
+/// 分頁內容，主視窗與獨立視窗共用。遠端畫面離視窗邊緣 6px，露出來的一圈是視窗的底色，和目前的分頁、工具列連成一區；
+/// 首頁與檔案本來就是視窗的底色，不必留。全螢幕時也不留。
+/// </summary>
 public sealed class ContentFrame : Border
 {
-    const double Gap = 6, Radius = 10;
-    /// <summary>
-    /// RDP 與終端機的畫面是 Win32 子視窗，切不出圓角：畫面仍是方的，往內縮一點，四個角露出同色的底，
-    /// 看起來就是圓角。VNC 一樣處理，遠端畫面的角落才不會被切掉。
-    /// </summary>
-    const double ScreenInset = 3;
+    const double Gap = 6, Radius = 8;
+    /// <summary>終端機是 Win32 子視窗，切不出圓角：往內縮一點，四個角露出同色的底，看起來就是圓角。</summary>
+    const double TerminalInset = 3;
 
     public ContentFrame()
     {
@@ -23,13 +23,14 @@ public sealed class ContentFrame : Border
     /// <summary>依分頁內容更新外框。這圈間距也讓滑鼠拉得到視窗的邊框（子視窗貼到邊緣時會擋住）。</summary>
     internal void Show(ISessionView? view, FrameworkElement? content, bool full)
     {
-        Margin = new Thickness(full ? 0 : Gap);
-        BorderThickness = new Thickness(full ? 0 : 1);
-        CornerRadius = new CornerRadius(full ? 0 : Radius);
-        bool screen = MainWindow.IsScreen(view);
-        if (content != null) content.Margin = new Thickness(screen && !full ? ScreenInset : 0);
-        if (!screen) SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
-        else Background = view is SshView ssh ? new SolidColorBrush(ssh.TerminalColor) : Brushes.Black;
+        bool framed = MainWindow.IsScreen(view) && !full;
+        Margin = new Thickness(framed ? Gap : 0);
+        BorderThickness = new Thickness(framed ? 1 : 0);
+        // RDP 也是子視窗，但畫面沒有固定的底色可以補角，維持方角
+        CornerRadius = new CornerRadius(framed && view is not RdpView ? Radius : 0);
+        if (content != null) content.Margin = new Thickness(framed && view is SshView ? TerminalInset : 0);
+        if (view is SshView ssh) Background = new SolidColorBrush(ssh.TerminalColor);
+        else SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
         ClipChild();
     }
 

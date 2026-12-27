@@ -96,7 +96,7 @@ public partial class MainWindow
         UpdateFrame();
     }
 
-    /// <summary>內容外面的圓角框；只有標題列收起來（遠端畫面全螢幕）時不留。</summary>
+    /// <summary>內容和視窗邊緣的間距；標題列收起來（遠端畫面全螢幕）時不留。</summary>
     void UpdateFrame()
     {
         if (_active != null) Frame.Show(_active.View, _active.Content, _titleHidden);
@@ -120,8 +120,8 @@ public partial class MainWindow
         var chrome = WindowChrome.GetWindowChrome(this);
         if (hide)
         {
-            Root.Children.Remove(TitleBar);
-            TitleBarPopup.Child = TitleBar;
+            Root.Children.Remove(TopBar);
+            TitleBarPopup.Child = TopBar;
             chrome.CaptionHeight = 0; // 畫面最上方不能被當成拖曳區
             _edgeTimer.Start();
             CoverTaskbar(true);
@@ -133,8 +133,8 @@ public partial class MainWindow
             ShowHandle(false);
             TitleBarPopup.IsOpen = false;
             TitleBarPopup.Child = null;
-            TitleBar.Width = double.NaN;
-            Root.Children.Insert(0, TitleBar);
+            TopBar.Width = double.NaN;
+            Root.Children.Insert(0, TopBar);
             chrome.CaptionHeight = TitleBar.Height;
             _edgeTimer.Stop();
         }
@@ -220,7 +220,7 @@ public partial class MainWindow
         if (!TitleBarPopup.IsOpen) return;
         var cursor = System.Windows.Forms.Cursor.Position;
         var p = ContentHost.PointFromScreen(new Point(cursor.X, cursor.Y));
-        bool over = p.X >= 0 && p.X <= ContentHost.ActualWidth && p.Y >= -2 && p.Y <= TitleBar.ActualHeight + 30;
+        bool over = p.X >= 0 && p.X <= ContentHost.ActualWidth && p.Y >= -2 && p.Y <= TopBar.ActualHeight + 30;
         if (over) _titleEntered = true;
         if (SettingsButton.ContextMenu?.IsOpen == true || _tabs.Any(t => t.Header.ContextMenu?.IsOpen == true)) return;
         if (_titleEntered ? !over : DateTime.Now - _titleOpenedAt > TimeSpan.FromSeconds(3))
@@ -393,7 +393,7 @@ public partial class MainWindow
     void OpenTitleBar()
     {
         ShowHandle(false);
-        TitleBar.Width = ContentHost.ActualWidth;
+        TopBar.Width = ContentHost.ActualWidth;
         TitleBarPopup.HorizontalOffset = 0;
         TitleBarPopup.VerticalOffset = 0;
         TitleBarPopup.IsOpen = true;

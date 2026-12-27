@@ -91,8 +91,8 @@ public partial class SettingsWindow
         Picker.Visibility = now.Title == "custom" ? Visibility.Visible : Visibility.Collapsed;
         ShowSwatch(Swatches, Presets, now.Custom);
         ShowSwatch(Accents, AccentPresets, now.Accent);
-        Appearance.Ink(HomeOther, Appearance.Paint(HomeBar, false));
-        Appearance.Ink(RemoteBar, Appearance.Paint(RemoteBar, true));
+        Appearance.Ink(HomeOther, Appearance.Paint(HomeBar));
+        Appearance.Ink(RemoteOther, Appearance.Paint(RemoteBar));
     }
 
     void Change(Appearance.Settings settings) { Appearance.Set(settings); Refresh(); }

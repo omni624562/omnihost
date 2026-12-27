@@ -57,9 +57,9 @@ static class ColorTests
 
         Appearance.Set(new("light", "tab"));
         T.Inv(w, "SelectTab", home);
-        T.Ok(Light(Of(bar.Background)) > 0.5, "跟著分頁：首頁是淺色");
+        T.Ok(Light(Of(bar.Background)) > 0.5, "跟著程式外觀：首頁是淺色");
         T.Inv(w, "SelectTab", remote);
-        T.Eq(Of(bar.Background).ToString(), "#FF202020", "跟著分頁：遠端畫面是深色");
+        T.Ok(Light(Of(bar.Background)) > 0.5, "跟著程式外觀：遠端畫面也是淺色");
         Appearance.Set(new("light", "light"));
         T.Eq(Of(bar.Background).ToString(), "#FFDADADA", "固定淺色：遠端畫面也是淺色");
         T.Inv(w, "SelectTab", home);

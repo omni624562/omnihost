@@ -82,15 +82,25 @@ public partial class MainWindow
                                  CornerRadius = new CornerRadius(0, 0, 2, 2), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
             headerGrid.Children.Add(strip);
         }
-        // 頁籤是一塊圓角底，和下方的圓角內容分開；作用中的頁籤與內容同色
+        // 作用中的頁籤往下接到工具列，底部兩側用弧角接過去；沒選到的是透明的，看不到弧角
         var header = new Border
         {
-            Margin = new Thickness(0, 0, 2, 0),
-            CornerRadius = new CornerRadius(8),
-            Height = 30,
+            Margin = new Thickness(iconOnly ? 8 : 0, 0, 2, 0), // 首頁左邊留弧角的位置
+            CornerRadius = new CornerRadius(8, 8, 0, 0),
+            Height = 34,
             Child = headerGrid,
-            VerticalAlignment = VerticalAlignment.Center,
         };
+        foreach (bool left in new[] { true, false })
+        {
+            var curve = new Path
+            {
+                Data = Geometry.Parse(left ? "M8,0 L8,8 L0,8 A8,8 0 0 0 8,0 Z" : "M0,0 L0,8 L8,8 A8,8 0 0 1 0,0 Z"),
+                Margin = left ? new Thickness(-8, 0, 0, 0) : new Thickness(0, 0, -8, 0), IsHitTestVisible = false,
+                HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            };
+            curve.SetBinding(Shape.FillProperty, new System.Windows.Data.Binding(nameof(Border.Background)) { Source = header });
+            headerGrid.Children.Add(curve);
+        }
 
         var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView,
                             Select = select, ColorStrip = strip, Bell = bell };
@@ -319,23 +329,21 @@ public partial class MainWindow
 
     /// <summary>
     /// 標題列依「顏色」的設定上色。文字顏色設在標題列的每一塊，不設在整條上：
-    /// 作用中的頁籤和下方內容同色，首頁與檔案的頁籤要維持程式外觀的文字顏色。
+    /// 作用中的頁籤和下方的工具列同一個底色，要維持程式外觀的文字顏色。
     /// </summary>
     void PaintTitle()
     {
-        bool remote = _active.View is VncView or RdpView or SshView { FollowsApp: false };
-        var ink = Appearance.Paint(TitleBar, remote);
+        var ink = Appearance.Paint(TitleBar);
         Appearance.Ink(TabButtons, ink);
         foreach (var part in TitleBar.Children.OfType<StackPanel>()) Appearance.Ink(part, ink);
         foreach (var t in _tabs)
         {
-            Appearance.Ink(t.Header, t != _active ? ink : remote ? Appearance.WhiteInk : null);
-            Appearance.Mark(t.Header, t == _active && t.View?.Profile.HasColor != true);
-            // 作用中頁籤與下方內容同色：遠端畫面是黑底（SSH 終端機是它的底色），首頁與檔案是視窗底色
-            if (t != _active) t.Header.Background = Brushes.Transparent;
-            else if (t.View is SshView ssh) t.Header.Background = new SolidColorBrush(ssh.TerminalColor);
-            else if (remote) t.Header.Background = Brushes.Black;
-            else t.Header.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+            bool on = t == _active;
+            Appearance.Ink(t.Header, on ? null : ink);
+            Appearance.Mark(t.Header, on && t.View?.Profile.HasColor != true);
+            if (on) t.Header.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+            else t.Header.Background = Brushes.Transparent;
+            Panel.SetZIndex(t.Header, on ? 1 : 0); // 弧角蓋在旁邊的頁籤上面
         }
     }
 
@@ -388,11 +396,13 @@ public partial class MainWindow
         _ => DotError,
     };
 
-    /// <summary>依目前分頁切換標題列右側：首頁顯示狀態；連線分頁顯示精簡細節、中斷、截圖。</summary>
+    /// <summary>依目前分頁切換標題列的狀態文字與工具列（首頁沒有工具列）。</summary>
     void UpdateToolbar()
     {
         var v = _active.View;
         IdleStatus.Visibility = v == null || Environment.TickCount64 < _statusShownUntil ? Visibility.Visible : Visibility.Collapsed;
+        Toolbar.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
+        ToolbarState.Text = v?.State switch { null => "", SessionState.Connecting => L.T("連線中…"), SessionState.Connected => L.T("已連線"), _ => L.T("已中斷") };
         DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotButton.Visibility = v is VncView or RdpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         CadButton.Visibility = v != null && IsViewOnly(v.Profile) ? Visibility.Collapsed : ScreenshotButton.Visibility;
