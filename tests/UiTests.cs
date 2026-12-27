@@ -544,12 +544,18 @@ static class UiTests
         FrameworkElement? watched = null;
         EventHandler watch = (_, _) => { if (watched?.RenderTransform is { } t && PresentationSource.FromVisual(watched) is System.Windows.Interop.HwndSource { IsDisposed: false } shown && IsWindowVisible(shown.Handle)) moved = Math.Max(moved, Math.Abs(t.Value.OffsetY)); };
         System.Windows.Media.CompositionTarget.Rendering += watch;
+        int taken = 0; // 被別的視窗（同時跑的其他測試）搶走焦點時選單本來就會關掉：那次不算，重開再看
         for (int i = 1; i <= 3; i++)
         {
+            bool lost = false;
+            EventHandler deactivated = (_, _) => lost = true;
+            w.Deactivated += deactivated;
             menu.ApplyTemplate();
             watched = (FrameworkElement)menu.Template.FindName("Border", menu);
             ((Button)T.Fld(w, "SettingsButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await Task.Delay(400);
+            w.Deactivated -= deactivated;
+            if (lost && !menu.IsOpen && taken++ < 5) { i--; moved = 0; await Task.Delay(300); continue; }
             T.Ok(menu.IsOpen && moved < 0.5, $"第 {i} 次打開選單，直接出現在定位（位移 {moved:0.0}）");
             if (i < 3) { menu.IsOpen = false; await Task.Delay(200); }
             moved = 0;
