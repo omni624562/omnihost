@@ -173,7 +173,7 @@ public partial class MainWindow
             taskbar.HrInit();
             taskbar.MarkFullscreenWindow(hwnd, cover);
         }
-        catch (COMException) { }
+        catch (Exception e) when (e is COMException or NotImplementedException) { } // 沒有工作列（檔案總管沒在執行）時是後者
         const int GWL_STYLE = -16, WS_CAPTION = 0x00C00000;
         const int SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20;
         long style = GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();

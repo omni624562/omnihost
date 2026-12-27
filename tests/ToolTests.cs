@@ -246,11 +246,13 @@ static class ToolTests
             var r = await MultiRun.RunAsync(web1, null, (TunnelManager)T.Fld(w, "_tunnelManager")!, known, "uptime", default);
             T.Ok(r.ExitCode == null && r.Problem == T.Tr("主機金鑰和上次記錄的不同，沒有登入"), "主機金鑰不同就不登入");
             // 停止
-            MiniSsh.Exec = _ => { Thread.Sleep(3000); return ""; };
+            using var release = new ManualResetEventSlim(); // 指令要 15 秒；電腦很忙時登入會慢，但遠比等指令跑完快
+            MiniSsh.Exec = _ => { release.Wait(15000); return ""; };
             var stop = new CancellationTokenSource(500);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             r = await MultiRun.RunAsync(web2, null, (TunnelManager)T.Fld(w, "_tunnelManager")!, known, "sleep 9", stop.Token);
-            T.Ok(r.ExitCode == null && clock.ElapsedMilliseconds < 2500, $"按停止馬上停（{clock.ElapsedMilliseconds} ms）：{r.Problem}");
+            T.Ok(r.ExitCode == null && clock.ElapsedMilliseconds < 8000, $"按停止馬上停，不等指令跑完（{clock.ElapsedMilliseconds} ms）：{r.Problem}");
+            release.Set();
             d.Close();
         }
         finally

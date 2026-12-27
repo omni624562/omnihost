@@ -111,6 +111,7 @@ static class UnitTests
         var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
         bool passed = false;
+        string status = ""; // 沒通過時寫出 Windows 說的原因
         var server = Task.Run(async () =>
         {
             while (true)
@@ -129,7 +130,8 @@ static class UnitTests
                         string challenge = scheme;
                         if (token != null && scheme != "Basic")
                         {
-                            string? next = auth.GetOutgoingBlob(token, out _);
+                            string? next = auth.GetOutgoingBlob(token, out var code);
+                            status += " " + code;
                             if (auth.IsAuthenticated) passed = true;
                             else if (next != null) challenge += " " + next;
                         }
@@ -163,6 +165,7 @@ static class UnitTests
         }
         catch (System.Net.Http.HttpRequestException e) { message = Updater.Describe(e); }
         finally { Updater.MakeHandler = make; listener.Stop(); }
+        if (!passed) message += status;
         return passed;
     }
 
