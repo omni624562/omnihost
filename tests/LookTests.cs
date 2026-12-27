@@ -64,6 +64,22 @@ static class LookTests
         dialog.Show();
         await Task.Delay(300);
         T.Shot(dialog, "icon-dialog");
+        // 顏色標籤：整列都點得到，不是只有圓點和字
+        ((ListBox)T.Fld(dialog, "Sections")!).SelectedIndex = 3;
+        var colors = (ComboBox)T.Fld(dialog, "ColorBox")!;
+        for (int i = 0; i < 3 && colors.ItemContainerGenerator.ContainerFromIndex(6) is not ComboBoxItem { IsVisible: true }; i++) { colors.IsDropDownOpen = true; await Task.Delay(400); }
+        var missed = new List<string>();
+        for (int i = 0; i < colors.Items.Count; i++)
+        {
+            var item = (ComboBoxItem)colors.ItemContainerGenerator.ContainerFromIndex(i);
+            var popup = (UIElement)PresentationSource.FromVisual(item).RootVisual;
+            foreach (double y in new[] { 0.15, 0.5, 0.85 })
+            foreach (double x in new[] { 0.04, 0.5, 0.95 })
+                if (popup.InputHitTest(item.TranslatePoint(new Point(item.ActualWidth * x, item.ActualHeight * y), popup)) is not Visual hit || !(hit == item || item.IsAncestorOf(hit))) missed.Add($"{i}@{x},{y}");
+        }
+        T.Eq(string.Join(" ", missed), "", "顏色標籤整列都能用滑鼠點");
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual((Visual)colors.ItemContainerGenerator.ContainerFromIndex(0))).Handle, "color-list");
+        colors.IsDropDownOpen = false;
         dialog.Close();
         // RDP、VNC：外圍是視窗的底色，沒有黑邊
         foreach (var kind in new[] { ServerKind.Vnc, ServerKind.Rdp })

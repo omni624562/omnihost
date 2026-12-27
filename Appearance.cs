@@ -49,6 +49,11 @@ static class Appearance
     public static void Start()
     {
         ApplyTheme();
+        // 下拉選單的列：系統範本沒有底色，文字以外的空白點不到，補上透明的底（Loaded 不會送到類別的處理常式，所以用第一次排版）
+        EventManager.RegisterClassHandler(typeof(ComboBoxItem), FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler((i, _) =>
+        {
+            if (VisualTreeHelper.GetChildrenCount((DependencyObject)i) > 0 && VisualTreeHelper.GetChild((DependencyObject)i, 0) is Panel { Background: null } row) row.Background = Brushes.Transparent;
+        }));
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((w, _) => PaintWindow((Window)w)));
         // 關著的選單收不到換色的通知（不在視窗裡）；打開過的選單直接掛上程式的資源，之後就會跟著換
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((m, _) =>
