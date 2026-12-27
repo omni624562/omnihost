@@ -505,6 +505,12 @@ public partial class MainWindow
         menu.IsOpen = true;
     }
 
+    /// <summary>跳到標題列由左數來第幾個分頁（Ctrl+Alt+1～9；首頁是 1，不含移到獨立視窗的分頁）。</summary>
+    void GoToTab(int number)
+    {
+        if (_tabs.Where(t => t.Window == null).ElementAtOrDefault(number - 1) is { } tab) SelectTab(tab);
+    }
+
     void StepTab(int step)
     {
         var shown = _tabs.Where(t => t.Window == null).ToList();

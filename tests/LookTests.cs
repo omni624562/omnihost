@@ -259,6 +259,7 @@ static class LookTests
         T.Inv(w, "Settings_Click", null, null);
         T.Ok(Application.Current.Windows.OfType<SettingsWindow>().Count() == 1, "再按一次不會多開一個");
         T.Eq(d.Pages.Children.Count, d.Sections.Items.Count, "每個分區都有一頁");
+        T.Eq(d.Shortcuts.Children.Count, 7, "快速鍵頁有三組");
 
         foreach (string theme in new[] { "light", "dark" })
             foreach (string palette in new[] { "", "forest" })

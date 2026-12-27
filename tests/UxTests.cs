@@ -5,6 +5,8 @@ using OmniHost;
 /// <summary>操作上的保護：搜尋、切換分頁、關閉前確認、同步輸入的提示、背景分頁重新連線。</summary>
 static class UxTests
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, uint msg, nint w, nint l);
+
     public static async Task Run(MainWindow w)
     {
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
@@ -56,6 +58,14 @@ static class UxTests
         T.Ok(ReferenceEquals(Active(), home), "下一個分頁（繞回首頁）");
         T.Inv(w, "StepTab", -1);
         T.Ok(ReferenceEquals(Active(), Tab()), "上一個分頁");
+        // 直接送快速鍵的訊息給自己的視窗，不模擬按鍵
+        void Hotkey(int number) => SendMessage(new System.Windows.Interop.WindowInteropHelper(w).Handle, 0x0312, 0x5150 + number, 0);
+        Hotkey(1);
+        T.Ok(ReferenceEquals(Active(), home), "Ctrl+Alt+1 是首頁");
+        Hotkey(2);
+        T.Ok(ReferenceEquals(Active(), Tab()), "Ctrl+Alt+2 是第一個連線分頁");
+        Hotkey(9);
+        T.Ok(ReferenceEquals(Active(), Tab()), "沒有那個分頁時不動");
 
         T.Section("關閉連線中的 SSH 分頁");
         var bot = new DialogBot(w, "close-cancel", T.IdCancel);

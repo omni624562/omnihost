@@ -360,6 +360,7 @@ public partial class MainWindow : Window
             if (msg == WM_CLIPBOARDUPDATE) SendLocalClipboard();
             if (msg == WM_HOTKEY && w == QuickHotkeyId) { OpenQuickConnect(); handled = true; }
             else if (msg == WM_HOTKEY && (w == PrevTabHotkeyId || w == NextTabHotkeyId)) { StepTab(w == NextTabHotkeyId ? 1 : -1); handled = true; }
+            else if (msg == WM_HOTKEY && w > TabHotkeyId && w <= TabHotkeyId + 9) { GoToTab((int)w - TabHotkeyId); handled = true; }
             else if (msg == WM_HOTKEY && w == FullscreenHotkeyId)
             {
                 if (_fullscreen) ExitFullscreen();
@@ -375,10 +376,12 @@ public partial class MainWindow : Window
             RegisterHotKey(source.Handle, PrevTabHotkeyId, MOD_CONTROL | MOD_ALT, 0x25 /* ← */);
             RegisterHotKey(source.Handle, NextTabHotkeyId, MOD_CONTROL | MOD_ALT, 0x27 /* → */);
             RegisterHotKey(source.Handle, FullscreenHotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x0D /* Enter */);
+            for (uint n = 1; n <= 9; n++)
+                if (!Types(0x30 + n, GetKeyboardLayout(0))) RegisterHotKey(source.Handle, TabHotkeyId + (int)n, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x30 + n);
         };
         Deactivated += (_, _) =>
         {
-            foreach (int id in new[] { QuickHotkeyId, PrevTabHotkeyId, NextTabHotkeyId, FullscreenHotkeyId }) UnregisterHotKey(source.Handle, id);
+            foreach (int id in new[] { QuickHotkeyId, PrevTabHotkeyId, NextTabHotkeyId, FullscreenHotkeyId }.Concat(Enumerable.Range(TabHotkeyId + 1, 9))) UnregisterHotKey(source.Handle, id);
         };
     }
 

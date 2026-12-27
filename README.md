@@ -41,6 +41,7 @@ Windows 上的遠端連線工具：把 VNC、Windows 遠端桌面（RDP）、SSH
 | 按鍵 | 作用 |
 |---|---|
 | Ctrl+Shift+K | 快速連線面板 |
+| Ctrl+Alt+1～9 | 跳到第幾個分頁（首頁是 1） |
 | Ctrl+Alt+← / → | 切換分頁 |
 | Ctrl+Alt+Enter | 全螢幕 |
 | Ctrl+F | 搜尋伺服器（首頁） |

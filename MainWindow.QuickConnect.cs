@@ -12,10 +12,20 @@ public partial class MainWindow
     // ── 快速連線（Ctrl+Shift+K） ─────────────────────────
     // 遠端畫面分頁的鍵盤由 RDP、終端機元件直接接收，視窗收不到按鍵，所以用系統快速鍵
 
-    const int WM_HOTKEY = 0x0312, QuickHotkeyId = 0x5148, PrevTabHotkeyId = 0x5149, NextTabHotkeyId = 0x514A, FullscreenHotkeyId = 0x514B;
+    const int WM_HOTKEY = 0x0312, QuickHotkeyId = 0x5148, PrevTabHotkeyId = 0x5149, NextTabHotkeyId = 0x514A, FullscreenHotkeyId = 0x514B, TabHotkeyId = 0x5150; // 第 1～9 個分頁是 TabHotkeyId + 1～9
     const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint mods, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+    [DllImport("user32.dll")] static extern int ToUnicodeEx(uint vk, uint scan, byte[] state, [Out] char[] text, int size, uint flags, IntPtr layout);
+    [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+
+    /// <summary>Ctrl+Alt+數字在這個鍵盤配置會打出字（例如德文鍵盤的 { [ ] }）：不能拿來當快速鍵。</summary>
+    internal static bool Types(uint vk, IntPtr layout)
+    {
+        var state = new byte[256];
+        state[0x11] = state[0xA2] = state[0x12] = state[0xA5] = 0x80; // Ctrl、左 Ctrl、Alt、右 Alt
+        return ToUnicodeEx(vk, 0, state, new char[8], 8, 4 /* 不影響鍵盤狀態 */, layout) != 0;
+    }
 
     void OpenQuickConnect()
     {

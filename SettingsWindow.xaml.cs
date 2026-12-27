@@ -12,6 +12,47 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         BuildColors();
+        BuildShortcuts();
+    }
+
+    /// <summary>快速鍵一覽；按鍵用空白分開，單獨的「～」「／」不畫框。</summary>
+    void BuildShortcuts()
+    {
+        void Group(string title, params (string Name, string? Note, string Keys)[] rows)
+        {
+            Shortcuts.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("GroupTitle") });
+            var list = new StackPanel();
+            foreach (var (name, note, keys) in rows)
+            {
+                var line = new StackPanel { Orientation = Orientation.Horizontal };
+                foreach (string key in keys.Split(' '))
+                {
+                    var text = new TextBlock { Text = key, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+                    if (key is "～" or "／") { text.Margin = new Thickness(4, 0, 0, 0); line.Children.Add(text); continue; }
+                    var cap = new Border { Child = text, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1, 1, 1, 2), Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(4, 0, 0, 0) };
+                    cap.SetResourceReference(Border.BorderBrushProperty, "ControlStrongStrokeColorDefaultBrush");
+                    cap.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush");
+                    line.Children.Add(cap);
+                }
+                list.Children.Add(new HeaderedContentControl { Style = (Style)FindResource("Row"), Header = name, Tag = note, Content = line, BorderThickness = new Thickness(0, list.Children.Count == 0 ? 0 : 1, 0, 0) });
+            }
+            Shortcuts.Children.Add(new Border { Style = (Style)FindResource("Card"), Child = list });
+        }
+        Group(L.T("分頁與視窗"),
+            (L.T("快速連線"), null, "Ctrl Shift K"),
+            (L.T("直接跳到第幾個分頁"), L.T("由左到右數，首頁是 1"), "Ctrl Alt 1 ～ 9"),
+            (L.T("上一個或下一個分頁"), null, "Ctrl Alt ← ／ →"),
+            (L.T("全螢幕"), L.T("連線分頁；再按一次離開"), "Ctrl Alt Enter"));
+        Group(L.T("首頁與檔案分頁"),
+            (L.T("搜尋伺服器"), L.T("首頁"), "Ctrl F"),
+            (L.T("關閉分頁"), L.T("檔案分頁"), "Ctrl W"),
+            (L.T("重開剛關掉的分頁"), null, "Ctrl Shift T"));
+        Group(L.T("SSH 終端機"),
+            (L.T("複製"), null, "Ctrl Shift C"),
+            (L.T("貼上"), null, "Ctrl Shift V"),
+            (L.T("搜尋內容"), null, "Ctrl Shift F"),
+            (L.T("AI 助理"), null, "Ctrl Shift A"),
+            (L.T("字級放大、縮小、還原"), null, "Ctrl + ／ - ／ 0"));
     }
 
     internal static void Bind(System.Windows.Controls.Primitives.ToggleButton toggle, Option option, RoutedEventHandler changed)

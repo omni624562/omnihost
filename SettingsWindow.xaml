@@ -157,6 +157,7 @@
                 <ListBoxItem AutomationProperties.Name="{local:T '安全'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '安全'}"/></StackPanel></ListBoxItem>
                 <ListBoxItem AutomationProperties.Name="{local:T '匯入與匯出'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8AB;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '匯入與匯出'}"/></StackPanel></ListBoxItem>
                 <ListBoxItem AutomationProperties.Name="{local:T 'AI 助理'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8BD;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T 'AI 助理'}"/></StackPanel></ListBoxItem>
+                <ListBoxItem AutomationProperties.Name="{local:T '快速鍵'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE765;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '快速鍵'}"/></StackPanel></ListBoxItem>
             </ListBox>
         </Border>
         <Border Background="{DynamicResource SettingsPageBrush}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
@@ -371,6 +372,9 @@
                         <Button x:Name="Ai" Content="{local:T '設定…'}" MinWidth="80" AutomationProperties.Name="{local:T 'AI 助理…'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
+            </StackPanel>
+            <StackPanel x:Name="Shortcuts" Visibility="Collapsed">
+                <TextBlock Text="{local:T '快速鍵'}" Style="{StaticResource Heading}"/>
             </StackPanel>
             </Grid>
         </ScrollViewer>
