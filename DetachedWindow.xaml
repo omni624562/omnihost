@@ -18,7 +18,7 @@
             </Grid.ColumnDefinitions>
             <DockPanel Margin="14,0,8,0">
                 <Grid Margin="0,0,8,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="KindIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Margin="0,0,3,2"/>
+                    <ContentPresenter x:Name="KindIcon" Margin="0,0,3,2"/>
                     <Ellipse x:Name="Dot" Width="7" Height="7" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
                 </Grid>
                 <!-- 伺服器的顏色標籤 -->

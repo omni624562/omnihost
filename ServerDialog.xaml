@@ -42,7 +42,7 @@
         <ListBox x:Name="Sections" Margin="8,12" Background="Transparent" BorderThickness="0" SelectedIndex="0"
                  AutomationProperties.Name="{local:T '設定分區'}" SelectionChanged="Sections_SelectionChanged">
             <ListBoxItem AutomationProperties.Name="{local:T '基本'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '基本'}"/></StackPanel></ListBoxItem>
-            <ListBoxItem x:Name="KindItem"><StackPanel Orientation="Horizontal"><TextBlock x:Name="KindIcon" Style="{StaticResource NavIcon}"/><TextBlock x:Name="KindNav"/></StackPanel></ListBoxItem>
+            <ListBoxItem x:Name="KindItem"><StackPanel Orientation="Horizontal"><ContentPresenter x:Name="KindIcon" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock x:Name="KindNav"/></StackPanel></ListBoxItem>
             <ListBoxItem AutomationProperties.Name="{local:T '網路'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE968;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '網路'}"/></StackPanel></ListBoxItem>
             <ListBoxItem AutomationProperties.Name="{local:T '整理'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8EC;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '整理'}"/></StackPanel></ListBoxItem>
         </ListBox>

@@ -33,8 +33,7 @@ public partial class DetachedWindow : Window
     public void SetContent(FrameworkElement content, ISessionView view, string glyph, Brush glyphBrush)
     {
         _view = view;
-        KindIcon.Text = glyph;
-        KindIcon.Foreground = glyphBrush;
+        KindIcon.Content = MenuIcon.Of(glyph, 15, glyphBrush);
         Host.Children.Add(content);
         UpdateFrame();
     }

@@ -191,7 +191,9 @@ public partial class ServerDialog : Window
         EncodingLabel.Visibility = EncodingBox.Visibility = ViewOnlyBox.Visibility = vnc ? Visibility.Visible : Visibility.Collapsed;
         RdpOptions.Visibility = rdp ? Visibility.Visible : Visibility.Collapsed;
         KindHeader.Text = KindNav.Text = ssh ? L.T("終端機") : L.T("畫面");
-        KindIcon.Text = ssh ? "\uE756" : "\uE7F4";
+        var icon = MenuIcon.Of(ssh ? "\uE756" : "\uE7F4");
+        icon.Opacity = 1; // 和其他分區的圖示一樣深
+        KindIcon.Content = icon;
         System.Windows.Automation.AutomationProperties.SetName(KindItem, KindNav.Text);
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;

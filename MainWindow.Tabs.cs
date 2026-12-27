@@ -40,9 +40,11 @@ public partial class MainWindow
         {
             var badge = new Grid { Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             if (kind is { } k)
-                badge.Children.Add(new TextBlock { Text = k.glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                                                   FontSize = 15, Foreground = (Brush)FindResource(k.brushKey),
-                                                   Margin = new Thickness(0, 0, 3, 2) });
+            {
+                var type = MenuIcon.Of(k.glyph, 15, (Brush)FindResource(k.brushKey));
+                type.Margin = new Thickness(0, 0, 3, 2);
+                badge.Children.Add(type);
+            }
             dot = kind == null
                 ? new Ellipse { Width = 8, Height = 8 }
                 : new Ellipse { Width = 7, Height = 7, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };

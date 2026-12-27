@@ -274,7 +274,6 @@ public partial class MainWindow
         // Display 排版讓字對齊像素（子選單也會沿用）；主選單另外改成不透明視窗，才能用 ClearType
         TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
         UseOpaqueMenuWindow(menu);
-        var iconFont = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         MenuItem Item(string glyph, string header, Action? click, ItemsControl? parent = null)
         {
             var item = new MenuItem
@@ -299,14 +298,9 @@ public partial class MainWindow
             row.Children.Add(title);
             if (tab.View?.Profile.ColorBrush is { } tag)
                 row.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = tag, Margin = new Thickness(8, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            var icon = new TextBlock { FontFamily = iconFont, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
-            if (tab.View is { } tv)
-            {
-                var (glyph, brushKey) = TabKind(tv.Profile, tv is SftpView);
-                icon.Text = glyph;
-                icon.Foreground = (Brush)FindResource(brushKey);
-            }
-            else icon.Text = "\uE80F"; // 首頁
+            var (glyph, brushKey) = tab.View is { } tv ? TabKind(tv.Profile, tv is SftpView) : ("\uE80F", "TextFillColorPrimaryBrush"); // 首頁
+            var icon = MenuIcon.Of(glyph, 14, (Brush)FindResource(brushKey));
+            icon.VerticalAlignment = VerticalAlignment.Center;
             var mark = new Grid(); // 短線畫在圖示左邊的空白處，名稱才會和其他項目對齊
             mark.Children.Add(icon);
             if (on)
@@ -341,7 +335,7 @@ public partial class MainWindow
         var settings = Item("\uE713", L.T("設定"), null);
         foreach (var src in SettingsButton.ContextMenu.Items)
         {
-            if (src is MenuItem m) Item(((TextBlock)m.Icon).Text, (string)m.Header, () => m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, m)), settings);
+            if (src is MenuItem m) Item((string)((FrameworkElement)m.Icon).Tag, (string)m.Header, () => m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, m)), settings);
             else settings.Items.Add(new Separator());
         }
         menu.Items.Add(new Separator());

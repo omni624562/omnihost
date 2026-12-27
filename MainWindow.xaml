@@ -150,8 +150,12 @@
                     </Button.ToolTip>
                     <StackPanel Width="148">
                         <Border x:Name="IconBack" Style="{StaticResource TileIcon}" Background="{StaticResource VncBack}">
-                            <TextBlock x:Name="Glyph" Style="{StaticResource TileGlyph}" Text="&#xE7F4;"
-                                       Foreground="{StaticResource VncBrush}"/>
+                            <Grid>
+                                <TextBlock x:Name="Glyph" Style="{StaticResource TileGlyph}" Text="&#xE7F4;"
+                                           Foreground="{StaticResource VncBrush}"/>
+                                <local:TerminalIcon x:Name="SshGlyph" Width="26" Height="26" StrokeThickness="1.6" Visibility="Collapsed"
+                                                    TextElement.Foreground="{StaticResource SshBrush}"/>
+                            </Grid>
                         </Border>
                         <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,0"
                                    TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -210,8 +214,8 @@
                     <Setter TargetName="IconBack" Property="Background" Value="{StaticResource RdpBack}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Kind}" Value="Ssh">
-                    <Setter TargetName="Glyph" Property="Text" Value="&#xE756;"/>
-                    <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource SshBrush}"/>
+                    <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="SshGlyph" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="IconBack" Property="Background" Value="{StaticResource SshBack}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
