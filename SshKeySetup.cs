@@ -11,7 +11,7 @@ namespace OmniHost;
 static class SshKeySetup
 {
     /// <summary>與 Windows 內建 ssh、scp 共用的金鑰。</summary>
-    public static string KeyPath =>
+    public static string KeyPath { get; internal set; } = // 測試時改到測試用的資料夾
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh", "id_ed25519");
 
     /// <summary>確保金鑰存在（沒有就產生，不設密語），回傳公鑰（一行）。</summary>

@@ -33,6 +33,7 @@ static class T
     {
         lock (Lock) { Console.WriteLine(s); File.AppendAllText(Path.Combine(Out, "log.txt"), s + "\n"); }
     }
+    static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
     public static void Section(string name) => Log("■ " + name);
     public static void Ok(bool ok, string what)
     {
@@ -98,7 +99,7 @@ static class T
     static int Main(string[] a)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        if (a.Length < 4) { Console.Error.WriteLine("用法：OmniHost.Tests <unit|import|paste|status|about|titlebar|ux|more|vnc|forward|ai|tools|sftp|accounts|palette|look|published> <輸出資料夾> <專案資料夾> <zh-TW|en>"); return 2; }
+        if (a.Length < 4) { Console.Error.WriteLine("用法：OmniHost.Tests <unit|import|paste|status|about|titlebar|ux|more|vnc|forward|ai|tools|multi|sftp|edit|panes|accounts|palette|look|published> <輸出資料夾> <專案資料夾> <zh-TW|en>"); return 2; }
         string group = a[0];
         (Out, Repo, Lang) = (Path.GetFullPath(a[1]), Path.GetFullPath(a[2]), a[3]);
         if (!PrepareData()) return 2;
@@ -121,7 +122,10 @@ static class T
                 case "forward": Start(MiniSsh.Start(Log)); RunUi(ForwardTests.Run); break;
                 case "ai": Start(MiniSsh.Start(Log)); RunUi(AiTests.Run); break;
                 case "tools": Start(MiniSsh.Start(Log)); RunUi(ToolTests.Run); break;
+                case "multi": Start(MiniSsh.Start(Log)); RunUi(ToolTests.RunMany); break;
                 case "sftp": Start(MiniSsh.Start(Log)); RunUi(SftpTests.Run); break;
+                case "edit": Start(MiniSsh.Start(Log)); RunUi(EditTests.Run); break;
+                case "panes": Start(MiniSsh.Start(Log)); RunUi(PaneTests.Run); break;
                 case "accounts": Start(MiniSsh.Start(Log)); RunUi(AccountTests.Run); break;
                 case "palette": Start(MiniSsh.Start(Log), hostStatus: true); RunUi(PaletteTests.Run); break;
                 case "look": Start(MiniSsh.Start(Log)); RunUi(LookTests.Run); break;

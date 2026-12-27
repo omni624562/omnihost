@@ -8,8 +8,10 @@ sealed class MiniSftp(Action<byte[]> send)
     /// <summary>再讀寫這麼多位元組就斷線（負數 = 不斷）。</summary>
     public static long DropAfter = -1;
     public static long Written, ReadBytes;
-    /// <summary>每次寫入都慢一點，讓測試來得及在傳到一半時取消。</summary>
-    public static volatile bool Slow;
+    /// <summary>寫到 6 MB 就停住，讓測試在傳到一半時取消。</summary>
+    public static volatile bool Hold;
+    /// <summary>這個路徑不能刪除（沒有權限）。</summary>
+    public static volatile string Locked = "";
 
     readonly Dictionary<string, string> _handles = [];
     readonly HashSet<string> _listed = [];
@@ -93,11 +95,13 @@ sealed class MiniSftp(Action<byte[]> send)
             case 6:
                 r.U(); int at = (int)r.U(); var data = r.S();
                 Count(data.Length); Written += data.Length;
-                if (Slow) Thread.Sleep(10);
+                while (Hold && at > 6 << 20) Thread.Sleep(10);
                 if (node.Data.Length < at + data.Length) Array.Resize(ref node.Data, at + data.Length);
                 data.CopyTo(node.Data, at);
                 Status(id, 0);
                 break;
+            case 13 or 15 when path == Locked: Status(id, 3); break;
+            case 15 when Files.Keys.Any(k => k.StartsWith(path + "/", StringComparison.Ordinal)): Status(id, 4); break; // 裡面還有東西的資料夾不能刪
             case 13 or 15: Files.Remove(path); Status(id, 0); break;
             default: Status(id, 8); break;
         }

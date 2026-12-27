@@ -9,7 +9,7 @@
 # 不會動到專案的 bin\、平常使用的設定（%APPDATA%\OmniHost）與已存的密碼；OmniHost 開著也可以跑。
 # 測試時會短暫出現幾個 OmniHost 視窗，不會搶走鍵盤焦點，跑完自己關閉。
 param(
-    [string[]]$Only = @('unit', 'import', 'paste', 'status', 'about', 'titlebar', 'ux', 'more', 'vnc', 'forward', 'ai', 'tools', 'sftp', 'accounts', 'palette', 'look'),
+    [string[]]$Only = @('unit', 'import', 'paste', 'status', 'about', 'titlebar', 'ux', 'more', 'vnc', 'forward', 'ai', 'tools', 'multi', 'sftp', 'edit', 'panes', 'accounts', 'palette', 'look'),
     [string[]]$Lang = @('zh-TW', 'en'),
     [string]$Published,
     [string]$Root = (Join-Path ([IO.Path]::GetTempPath()) 'OmniHostTests')
@@ -28,13 +28,13 @@ $log = dotnet build (Join-Path $PSScriptRoot 'OmniHost.Tests.csproj') -c Debug -
 if ($LASTEXITCODE -ne 0) { $log | Select-String ' error ' | ForEach-Object { "$_" } | Sort-Object -Unique | Select-Object -First 20 | Out-Host; Write-Host '建置失敗' -ForegroundColor Red; exit 1 }
 $exe = Join-Path $build 'bin\OmniHost.Tests\debug\OmniHost.Tests.exe'
 
-# 每一組、每種語言各用一個程式與一個全新的設定資料夾，同時執行；一次最多 16 個，太擠時靠計時判斷的檢查會誤判
+# 每一組、每種語言各用一個程式與一個全新的設定資料夾，同時執行；一次最多 10 個，太擠時靠計時判斷的檢查會誤判
 $started = @()
 $jobs = foreach ($group in $Only) {
     foreach ($l in $Lang) {
         $dir = Join-Path $run "$group-$l"
         New-Item -ItemType Directory -Force (Join-Path $dir 'out') | Out-Null
-        while (@($started | Where-Object { -not $_.HasExited }).Count -ge 16) { Start-Sleep -Milliseconds 200 }
+        while (@($started | Where-Object { -not $_.HasExited }).Count -ge 10) { Start-Sleep -Milliseconds 200 }
         $env:OMNIHOST_DATA = Join-Path $dir 'data'
         $job = [pscustomobject]@{
             Name = "$group（$l）"; Dir = $dir

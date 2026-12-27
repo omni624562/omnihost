@@ -1,0 +1,148 @@
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using OmniHost;
+
+/// <summary>SFTP 分頁會動到遠端檔案的功能：刪除、直接編輯後存回。用記憶體裡的測試伺服器。</summary>
+static class EditTests
+{
+    static byte[] Bytes(string s) => Encoding.UTF8.GetBytes(s);
+    static string? Remote(string path) { lock (MiniSftp.Files) return MiniSftp.Files.TryGetValue(path, out var n) ? Encoding.UTF8.GetString(n.Data) : null; }
+
+    public static async Task Run(MainWindow w)
+    {
+        var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
+        MiniSftp.Files["/home/keep.txt"] = new() { Data = Bytes("keep") };
+        var trust = new DialogBot(w, "trust", T.IdYes);
+        var view = await SftpTests.Open(w, server);
+        await trust.Done(1);
+        string local = Directory.CreateDirectory(Path.Combine(T.Out, "local")).FullName;
+        await (Task)T.Inv(view, "ShowLocalAsync", local)!; // 截圖不拍使用者的資料夾
+        await Delete(w, view);
+        await Edit(w, server, view, local);
+    }
+
+    static string Text(SftpView view) => ((TextBlock)T.Fld(view, "TransferText")!).Text;
+    static ListView List(SftpView view) => (ListView)T.Fld(view, "RemoteList")!;
+    static FileItem? Item(SftpView view, string name) => List(view).Items.Cast<FileItem>().SingleOrDefault(i => i.Name == name);
+    static Task Show(SftpView view, string path) => (Task)T.Inv(view, "ShowRemoteAsync", path)!;
+
+    static async Task Delete(MainWindow w, SftpView view)
+    {
+        T.Section("刪除遠端項目");
+        foreach (string dir in new[] { "/home/old", "/home/old/sub", "/home/old-2" }) MiniSftp.Files[dir] = new() { Dir = true };
+        foreach (string file in new[] { "/home/a.txt", "/home/old/1.txt", "/home/old/sub/2.txt", "/home/old/.hidden", "/home/old-2/3.txt" }) MiniSftp.Files[file] = new() { Data = Bytes("x") };
+        await Show(view, "/home");
+        async Task<string> Pick(int answer, params string[] names)
+        {
+            List(view).SelectedItems.Clear();
+            foreach (string name in names) List(view).SelectedItems.Add(Item(view, name));
+            var bot = new DialogBot(w, "delete", answer);
+            T.Inv(view, "RemoteDelete_Click", null, null);
+            string text = (await bot.Done()).FirstOrDefault() ?? "";
+            await T.Until(() => !view.Transferring, 10);
+            await Task.Delay(300);
+            return text;
+        }
+        string before = string.Join(",", MiniSftp.Files.Keys);
+        string ask = await Pick(T.IdCancel, "old", "a.txt");
+        T.Ok(ask.Contains("/home") && ask.Contains(T.Tr("，資料夾會連同裡面的內容一起刪除。")), "刪除前先確認：" + T.OneLine(ask));
+        T.Eq(string.Join(",", MiniSftp.Files.Keys), before, "按取消就不刪");
+
+        ask = await Pick(T.IdYes, "a.txt");
+        T.Lacks(ask, T.Tr("，資料夾會連同裡面的內容一起刪除。"), "只選檔案時不提資料夾");
+        T.Ok(Remote("/home/a.txt") == null && Item(view, "a.txt") == null && Item(view, "old") != null, "刪掉檔案，清單也更新：" + Text(view));
+
+        await Pick(T.IdYes, "old");
+        T.Ok(!MiniSftp.Files.Keys.Any(k => k == "/home/old" || k.StartsWith("/home/old/")), "刪掉資料夾和裡面的內容，包含隱藏檔與子資料夾");
+        T.Ok(Remote("/home/old-2/3.txt") == "x" && Remote("/home/keep.txt") == "keep", "名稱相近的資料夾和其他檔案不動");
+
+        // 有一項刪不掉：寫出是哪一個，不說成完成
+        MiniSftp.Files["/home/locked.txt"] = new() { Data = Bytes("x") };
+        MiniSftp.Locked = "/home/locked.txt";
+        await Show(view, "/home");
+        await Pick(T.IdYes, "locked.txt");
+        T.Ok(Text(view).Contains("locked.txt") && Remote("/home/locked.txt") != null && Item(view, "locked.txt") != null, "刪不掉時寫出是哪個檔案：" + Text(view));
+        MiniSftp.Locked = "";
+    }
+
+    static async Task Edit(MainWindow w, ServerProfile server, SftpView view, string local)
+    {
+        T.Section("編輯遠端檔案後存回");
+        EditorStore.Save(Environment.ProcessPath!); // 假的編輯程式：測試程式自己，參數不對會馬上結束，不開視窗
+        const string path = "/home/app.conf";
+        MiniSftp.Files[path] = new() { Data = Bytes("a=1\n") };
+        MiniSftp.Files["/home/photo.bin"] = new() { Data = [1, 0, 2, 0] };
+        await Show(view, "/home");
+        Task Open(string name) => (Task)T.Inv(view, "EditAsync", Item(view, name)!)!;
+        RemoteEdit Now() => RemoteEdits.Find(view.ServerKey, path)!;
+        // 存檔後每秒檢查一次、連續兩次相同才存回
+        async Task Save(string text) { await File.WriteAllTextAsync(Now().LocalPath, text); }
+        Task<bool> Sent(string text) => T.Until(() => Remote(path) == text && !Now().Busy, 10);
+
+        await Open("photo.bin");
+        T.Ok(RemoteEdits.Find(view.ServerKey, "/home/photo.bin") == null, "不是文字檔就不開啟：" + Text(view));
+        await Open("app.conf");
+        T.Ok(Now() is { } e && File.ReadAllText(e.LocalPath) == "a=1\n" && Path.GetFileName(e.LocalPath) == "app.conf", "下載到暫存資料夾，檔名不變");
+        T.Eq(Item(view, "app.conf")!.EditText, T.Tr("編輯中"), "清單標出編輯中");
+        string temp = Path.GetDirectoryName(Now().LocalPath)!;
+
+        await Save("a=2\n");
+        T.Ok(await Sent("a=2\n"), "存檔後自動存回伺服器：" + Text(view));
+        T.Ok(!Now().HasUnsent() && Item(view, "app.conf")!.EditText == T.Tr("編輯中"), "存回後沒有「未存回」");
+        await Task.Delay(200);
+        T.Shot(w, "sftp-edit");
+        await Save("");
+        T.Ok(await Sent(""), "清空的檔案也會存回");
+        await Save("a=2\n");
+        await Sent("a=2\n");
+
+        // 編輯時，伺服器上的檔案被別人改過
+        void Other() { lock (MiniSftp.Files) MiniSftp.Files[path] = new() { Data = Bytes("other"), Time = 1_700_009_999 }; }
+        Other();
+        var bot = new DialogBot(w, "edit-conflict", T.IdCancel);
+        await Save("a=3\n");
+        var texts = await bot.Done(10);
+        T.Ok(texts.Count == 1 && texts[0].Contains("app.conf") && Remote(path) == "other", "伺服器上的檔案被改過：先問，按取消就不蓋掉");
+        T.Ok(Now().HasUnsent() && Item(view, "app.conf")!.EditText == T.Tr("未存回") && File.ReadAllText(Now().LocalPath) == "a=3\n", "修改還在這台電腦上，標出「未存回」");
+        bot = new DialogBot(w, "edit-overwrite", T.IdYes);
+        await Save("a=33\n");
+        await bot.Done(10);
+        T.Ok(await Sent("a=33\n"), "選「用我的版本覆寫」才蓋掉");
+
+        lock (MiniSftp.Files) MiniSftp.Files.Remove(path);
+        bot = new DialogBot(w, "edit-missing", T.IdYes);
+        await Save("a=4\n");
+        await bot.Done(10);
+        T.Ok(await Sent("a=4\n"), "伺服器上的檔案不見了：同意後重新建立");
+
+        // 分頁關掉時存檔：先提醒，重新連線後自動存回
+        T.Inv(w, "CloseTab", T.Tabs(w).Single(t => T.Fld(t, "View") == view));
+        bot = new DialogBot(w, "edit-offline", T.IdOk);
+        await Save("a=55\n");
+        texts = await bot.Done(10);
+        T.Ok(texts.Count == 1 && texts[0].Contains("app.conf") && Remote(path) == "a=4\n", "檔案分頁沒有連線時存檔：提醒還沒存回");
+        view = await SftpTests.Open(w, server);
+        await (Task)T.Inv(view, "ShowLocalAsync", local)!;
+        T.Ok(await Sent("a=55\n"), "重新連線後自動存回");
+
+        // 結束編輯：有沒存回的修改要先問
+        Other();
+        bot = new DialogBot(w, "edit-conflict-2", T.IdCancel);
+        await Save("a=6\n");
+        await bot.Done(10);
+        List(view).SelectedItem = Item(view, "app.conf");
+        bot = new DialogBot(w, "edit-end", T.IdCancel);
+        T.Inv(view, "RemoteEndEdit_Click", null, null);
+        await bot.Done();
+        T.Ok(Now() != null && File.Exists(Now().LocalPath), "有修改沒存回時先問，按取消就繼續編輯");
+        bot = new DialogBot(w, "edit-end-2", T.IdYes);
+        T.Inv(view, "RemoteEndEdit_Click", null, null);
+        await bot.Done();
+        T.Ok(Now() == null && !Directory.Exists(temp) && Remote(path) == "other", "放棄修改：刪掉暫存檔，伺服器上的檔案不動");
+        T.Eq(Item(view, "app.conf")!.EditText, "", "清單不再標示");
+        T.Inv(w, "CloseTab", T.Tabs(w).Single(t => T.Fld(t, "View") == view));
+        RemoteEdits.CleanUp();
+    }
+}

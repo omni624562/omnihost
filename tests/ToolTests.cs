@@ -14,10 +14,19 @@ static class ToolTests
         await KeepSession(w, server);
         await Variables(w);
         await Ending(w, server);
-        await Alerts(w, server);
         await SaveText(w, server);
         await Highlight(w, server);
-        await RightClickMenu(w, server);
+    }
+
+    /// <summary>同時用到好幾台主機的功能；和上面分開跑，一組才不會太久。</summary>
+    public static async Task RunMany(MainWindow w)
+    {
+        var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
+        var trust = new DialogBot(w, "trust", T.IdYes);
+        await Open(w, server);
+        await trust.Done(1);
+        T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+        await Alerts(w, server);
         await Multi(w, server);
         await Overview(w, server);
     }
@@ -161,7 +170,7 @@ static class ToolTests
         }
     }
 
-    static async Task RightClickMenu(MainWindow w, ServerProfile server)
+    internal static async Task RightClickMenu(MainWindow w, ServerProfile server)
     {
         T.Section("終端機的右鍵選單");
         T.Ok(SshView.OpensMenu(false) && !SshView.OpensMenu(true), "預設：右鍵跳出選單，Shift＋右鍵直接複製或貼上");
@@ -390,7 +399,7 @@ static class ToolTests
         T.Eq(T.Notices.Count, 0, "自己關掉分頁不提醒");
     }
 
-    static async Task<SshView> Open(MainWindow w, ServerProfile server)
+    internal static async Task<SshView> Open(MainWindow w, ServerProfile server)
     {
         var before = Terminals(w);
         _ = T.Inv(w, "ConnectToAsync", server, false, null, "x", 0, -1, true, null, null, 0, null);
