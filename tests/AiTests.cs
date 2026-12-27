@@ -268,23 +268,23 @@ static class AiTests
             await Task.Delay(300);
         }
         await SaveFromMenu();
-        T.Eq(((TextBlock)T.Fld(w, "StatusText")!).Text, T.Tr("AI 助理已開啟：連上 SSH 後，按標題列的「AI」使用"), "在首頁存好後，標題列說明在哪裡使用");
+        T.Eq(((TextBlock)T.Fld(w, "StatusText")!).Text, T.Tr("AI 助理已開啟：連上 SSH 後，在分頁按右鍵選「AI 助理」"), "在首頁存好後，標題列說明在哪裡使用");
 
         var view = await UiTests.ConnectSsh(w);
         if (view == null) return;
         MiniSsh.Exec = c => c == AiClient.SystemCommand ? "Linux 6.6.31 aarch64\nPRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\n" : null;
         T.Section("終端機旁的面板");
         var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(view, "Web")!;
-        var toolbar = (Button)T.Fld(w, "AiButton")!;
-        T.Eq(toolbar.Visibility, Visibility.Visible, "開啟後標題列有 AI 鈕");
+        void ToggleAi() => T.PickTab(w, T.Fld(w, "_active")!, "AI 助理");
+        T.Ok(T.TabMenu(w, T.Fld(w, "_active")!).Any(m => (string)m.Header == T.Tr("AI 助理")), "開啟後分頁選單有「AI 助理」");
         s.UseLocal = false;
         await SaveFromMenu();
         T.Ok(await T.Until(() => ((ContentControl)T.Fld(view, "AiHost")!).Visibility == Visibility.Visible, 5), "在 SSH 分頁存好後直接打開面板");
-        Click(toolbar);
+        ToggleAi();
         T.Ok(await T.Until(() => ((ContentControl)T.Fld(view, "AiHost")!).Visibility == Visibility.Collapsed, 5), "再按一次收起來");
         await web.CoreWebView2.ExecuteScriptAsync("term.write('\\r\\nbind() to 0.0.0.0:80 failed\\r\\nDB_PASSWORD=hunter2\\r\\n', () => term.selectAll())");
         await Task.Delay(400);
-        Click(toolbar);
+        ToggleAi();
         T.Ok(await T.Until(() => T.Fld(view, "_ai") != null, 5), "按 AI 鈕打開面板");
         var ai = (AiPanel)T.Fld(view, "_ai")!;
         await Task.Delay(300);
@@ -561,7 +561,7 @@ static class AiTests
         MiniSsh.Exec = null;
 
         await web.CoreWebView2.ExecuteScriptAsync("term.clearSelection()");
-        Click(toolbar);
+        ToggleAi();
         T.Ok(await T.Until(() => ((ContentControl)T.Fld(view, "AiHost")!).Visibility == Visibility.Collapsed, 5), "沒有選取時再按一次就收起來");
         ai.Attach("");
         await Mouse("mousePressed", 20);

@@ -37,9 +37,6 @@ public partial class MainWindow
 
     internal static bool IsScreen(ISessionView? v) => v is VncView or RdpView or SshView;
 
-    // 按鈕可能在浮出的標題列上，等點擊處理完再移動標題列
-    void Fullscreen_Click(object sender, RoutedEventArgs e) => Dispatcher.BeginInvoke(() => { if (_fullscreen) ExitFullscreen(); else EnterFullscreen(); });
-
     void EnterFullscreen()
     {
         _maximizedBeforeFullscreen = WindowState == WindowState.Maximized;
@@ -110,18 +107,14 @@ public partial class MainWindow
     /// </summary>
     void UpdateTitleAutoHide()
     {
-        string tip = _fullscreen ? L.T("離開全螢幕（Ctrl+Alt+Enter）") : L.T("全螢幕（Ctrl+Alt+Enter）");
-        FullscreenButton.Content = _fullscreen ? "\uE73F" : "\uE740";
-        FullscreenButton.ToolTip = tip;
-        AutomationProperties.SetName(FullscreenButton, tip);
         bool hide = _fullscreen && WindowState == WindowState.Maximized && IsScreen(_active?.View);
         if (hide == _titleHidden) return;
         _titleHidden = hide;
         var chrome = WindowChrome.GetWindowChrome(this);
         if (hide)
         {
-            Root.Children.Remove(TopBar);
-            TitleBarPopup.Child = TopBar;
+            Root.Children.Remove(TitleBar);
+            TitleBarPopup.Child = TitleBar;
             chrome.CaptionHeight = 0; // 畫面最上方不能被當成拖曳區
             _edgeTimer.Start();
             CoverTaskbar(true);
@@ -133,8 +126,8 @@ public partial class MainWindow
             ShowHandle(false);
             TitleBarPopup.IsOpen = false;
             TitleBarPopup.Child = null;
-            TopBar.Width = double.NaN;
-            Root.Children.Insert(0, TopBar);
+            TitleBar.Width = double.NaN;
+            Root.Children.Insert(0, TitleBar);
             chrome.CaptionHeight = TitleBar.Height;
             _edgeTimer.Stop();
         }
@@ -220,7 +213,7 @@ public partial class MainWindow
         if (!TitleBarPopup.IsOpen) return;
         var cursor = System.Windows.Forms.Cursor.Position;
         var p = ContentHost.PointFromScreen(new Point(cursor.X, cursor.Y));
-        bool over = p.X >= 0 && p.X <= ContentHost.ActualWidth && p.Y >= -2 && p.Y <= TopBar.ActualHeight + 30;
+        bool over = p.X >= 0 && p.X <= ContentHost.ActualWidth && p.Y >= -2 && p.Y <= TitleBar.ActualHeight + 30;
         if (over) _titleEntered = true;
         if (SettingsButton.ContextMenu?.IsOpen == true || _tabs.Any(t => t.Header.ContextMenu?.IsOpen == true)) return;
         if (_titleEntered ? !over : DateTime.Now - _titleOpenedAt > TimeSpan.FromSeconds(3))
@@ -397,7 +390,7 @@ public partial class MainWindow
     void OpenTitleBar()
     {
         ShowHandle(false);
-        TopBar.Width = ContentHost.ActualWidth;
+        TitleBar.Width = ContentHost.ActualWidth;
         TitleBarPopup.HorizontalOffset = 0;
         TitleBarPopup.VerticalOffset = 0;
         TitleBarPopup.IsOpen = true;

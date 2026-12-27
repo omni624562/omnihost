@@ -369,10 +369,8 @@
     </Window.Resources>
     <!-- 自訂標題列會停用 Mica 半透明背景，沒設背景的地方會變黑，所以整個視窗給實色底 -->
     <DockPanel x:Name="Root" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
-        <!-- 標題列＋工具列：目前的分頁、工具列、內容外圍同一個顏色，連成一區；全螢幕時整塊移進 TitleBarPopup -->
-        <StackPanel x:Name="TopBar" DockPanel.Dock="Top">
-        <!-- 標題列：分頁、狀態與設定、視窗控制鈕 -->
-        <Grid x:Name="TitleBar" Height="40" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
+        <!-- 標題列：分頁、狀態與設定、視窗控制鈕。目前的分頁和內容外圍同一個顏色，連成一區；連線的功能在分頁的右鍵選單 -->
+        <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="40" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
               Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -407,6 +405,9 @@
                                WindowChrome.IsHitTestVisibleInChrome="True"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </StackPanel>
+                <!-- 正在記錄 SSH 終端機時才出現的紅色按鈕：看得出還在記錄，按一下可以停止 -->
+                <Button x:Name="LogButton" Style="{StaticResource TitleIconButton}" Content="&#xE7C8;" Foreground="#E24B4A" Visibility="Collapsed"
+                        AutomationProperties.Name="{local:T '存下終端機內容（記錄中）'}" Click="LogButton_Click"/>
                 <Button x:Name="SettingsButton" Style="{StaticResource TitleIconButton}" Content="&#xE713;"
                         ToolTip="{local:T '設定'}" AutomationProperties.Name="{local:T '設定'}" Click="SettingsButton_Click">
                     <Button.ContextMenu>
@@ -432,40 +433,6 @@
                         AutomationProperties.Name="{local:T '關閉視窗'}" Click="CloseWindow_Click"/>
             </StackPanel>
         </Grid>
-        <!-- 工具列：連線分頁才有，和目前的分頁同色 -->
-        <DockPanel x:Name="Toolbar" Height="32" Visibility="Collapsed" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,2,6,0">
-                <!-- 同步輸入：打開時，目前 SSH 分頁打的字也送到其他已連線的 SSH 分頁 -->
-                <Button x:Name="BroadcastButton" Style="{StaticResource TitleIconButton}" Content="&#xEC05;" Visibility="Collapsed"
-                        ToolTip="{local:T '同步輸入到所有 SSH 分頁（目前關閉）'}" AutomationProperties.Name="{local:T '同步輸入到所有 SSH 分頁（目前關閉）'}" Click="BroadcastButton_Click"/>
-                <!-- SSH 終端機 ↔ 檔案（SFTP）：開同一台的另一種分頁 -->
-                <Button x:Name="PairButton" Style="{StaticResource TitleIconButton}" Content="&#xE8B7;" Visibility="Collapsed" Click="PairButton_Click"/>
-                <!-- SSH 終端機分頁：常用指令片段 -->
-                <Button x:Name="SnippetButton" Style="{StaticResource TitleIconButton}" Content="&#xE943;" Visibility="Collapsed"
-                        ToolTip="{local:T '指令片段'}" AutomationProperties.Name="{local:T '指令片段'}" Click="SnippetButton_Click"/>
-                <!-- AI 助理：設定裡開啟後才出現 -->
-                <Button x:Name="AiButton" Style="{StaticResource TitleButton}" Content="AI" FontWeight="SemiBold" Width="34" Padding="0" Visibility="Collapsed"
-                        ToolTip="{local:T 'AI 助理：解釋選取的文字、寫出指令（Ctrl+Shift+A）'}" AutomationProperties.Name="{local:T 'AI 助理'}" Click="AiButton_Click"/>
-                <!-- SSH 分割窗格：右邊再開一個連到同一台的終端機 -->
-                <Button x:Name="SplitButton" Style="{StaticResource TitleIconButton}" Content="&#xE8A0;" Visibility="Collapsed"
-                        Click="SplitButton_Click"/>
-                <!-- 存下 SSH 終端機內容：目前內容存成 Markdown，或從現在起記錄成文字檔（記錄中圖示變紅） -->
-                <Button x:Name="LogButton" Style="{StaticResource TitleIconButton}" Content="&#xE7C8;" Visibility="Collapsed"
-                        Click="LogButton_Click"/>
-                <!-- 送出 Ctrl+Alt+Del 到遠端（VNC、RDP）；本機按這組鍵會被 Windows 攔下來 -->
-                <Button x:Name="CadButton" Style="{StaticResource TitleIconButton}" Content="&#xE765;" Visibility="Collapsed"
-                        ToolTip="{local:T '送出 Ctrl+Alt+Del'}" AutomationProperties.Name="{local:T '送出 Ctrl+Alt+Del'}" Click="CadButton_Click"/>
-                <Button x:Name="ScreenshotButton" Style="{StaticResource TitleIconButton}" Content="&#xE722;" Visibility="Collapsed"
-                        ToolTip="{local:T '截圖'}" AutomationProperties.Name="{local:T '截圖'}" Click="ScreenshotButton_Click"/>
-                <!-- 遠端畫面分頁才有：收起標題列、蓋住工作列，只留遠端畫面 -->
-                <Button x:Name="FullscreenButton" Style="{StaticResource TitleIconButton}" Visibility="Collapsed" Click="Fullscreen_Click"/>
-                <Button x:Name="DisconnectButton" Style="{StaticResource TitleIconButton}" Content="&#xE7E8;" Visibility="Collapsed"
-                        Click="DisconnectButton_Click"/>
-            </StackPanel>
-            <TextBlock x:Name="ToolbarState" Margin="14,2,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-        </DockPanel>
-        </StackPanel>
         <!-- 內容區：首頁與各連線分頁疊在一起，只顯示目前分頁 -->
         <local:ContentFrame x:Name="Frame">
         <Grid x:Name="ContentHost">

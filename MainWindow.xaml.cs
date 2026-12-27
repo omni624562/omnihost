@@ -246,9 +246,8 @@ public partial class MainWindow : Window
     {
         if (!AiSettingsDialog.Open(DialogOwner) || !AiSettings.Current.Enabled) return;
         if (_active.View is SshView { State: SessionState.Connected } ssh) ssh.OpenAi();
-        else SetSettingsStatus(L.T("AI 助理已開啟：連上 SSH 後，按標題列的「AI」使用"), Brushes.LimeGreen);
+        else SetSettingsStatus(L.T("AI 助理已開啟：連上 SSH 後，在分頁按右鍵選「AI 助理」"), Brushes.LimeGreen);
     }
-    void AiButton_Click(object sender, RoutedEventArgs e) => (_active.View as SshView)?.ToggleAi();
 
     void ShowHostStatus_Click(object sender, RoutedEventArgs e)
     {
@@ -341,7 +340,7 @@ public partial class MainWindow : Window
             else if (msg == WM_HOTKEY && w == FullscreenHotkeyId)
             {
                 if (_fullscreen) ExitFullscreen();
-                else if (FullscreenButton.Visibility == Visibility.Visible) EnterFullscreen();
+                else if (IsScreen(_active.View)) EnterFullscreen();
                 handled = true;
             }
             return IntPtr.Zero;

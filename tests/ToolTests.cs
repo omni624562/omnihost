@@ -36,16 +36,8 @@ static class ToolTests
         T.Ok(System.Text.RegularExpressions.Regex.IsMatch(md, "\nx{" + (int.Parse(await web.CoreWebView2.ExecuteScriptAsync("term.cols")) + 20) + "}\n"), "自動折行的接回同一行");
         T.Lacks(md, "hunter2", "密碼遮住");
 
-        var button = (Button)T.Fld(w, "LogButton")!;
-        string[] Menu()
-        {
-            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            return button.ContextMenu!.Items.OfType<MenuItem>().Select(m => (string)m.Header).ToArray();
-        }
-        T.Eq(string.Join("|", Menu()), T.Tr("把目前內容存成 Markdown…") + "|" + T.Tr("從現在開始記錄（文字檔）"), "按鈕打開選單");
-        await Task.Delay(400);
-        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(button.ContextMenu!)!).Handle, "save-menu");
-        button.ContextMenu!.IsOpen = false;
+        var save = T.TabMenu(w, T.Fld(w, "_active")!).Single(m => (string)m.Header == T.Tr("存下終端機內容"));
+        T.Eq(string.Join("|", save.Items.OfType<MenuItem>().Select(m => (string)m.Header)), T.Tr("把目前內容存成 Markdown…") + "|" + T.Tr("從現在開始記錄（文字檔）"), "分頁選單的「存下終端機內容」");
     }
 
     static async Task Multi(MainWindow w, ServerProfile server)

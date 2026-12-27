@@ -82,7 +82,7 @@ public partial class MainWindow
                                  CornerRadius = new CornerRadius(0, 0, 2, 2), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
             headerGrid.Children.Add(strip);
         }
-        // 作用中的頁籤往下接到工具列，底部兩側用弧角接過去；沒選到的是透明的，看不到弧角
+        // 作用中的頁籤往下接到內容外圍，底部兩側用弧角接過去；沒選到的是透明的，看不到弧角
         var header = new Border
         {
             Margin = new Thickness(iconOnly ? 8 : 0, 0, 2, 0), // 首頁左邊留弧角的位置
@@ -195,45 +195,78 @@ public partial class MainWindow
         header.LostMouseCapture += (_, e) => { if (dragging && e.OriginalSource == header) End(); };
     }
 
-    /// <summary>
-    /// 分頁右鍵選單：重新連線、再開一個分頁（只有 SSH，VNC 與 RDP 一台只開一個）、關閉這個／其他／右邊的分頁。
-    /// 選項依當下的分頁決定，所以每次打開前重建。
-    /// </summary>
+    /// <summary>分頁右鍵選單，連線的功能都在這裡。選項依當下的分頁決定，所以每次打開前重建。</summary>
     void EnableTabMenu(Tab tab)
     {
         var menu = new ContextMenu { FontFamily = SystemFonts.MessageFontFamily, FontSize = 14 }; // 字型與圓鈕選單相同
         TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
         UseOpaqueMenuWindow(menu);
-        void Item(string glyph, string header, Action click, bool enabled = true, bool check = false)
+        tab.Header.ContextMenu = menu;
+        tab.Header.ContextMenuOpening += (_, _) => FillTabMenu(tab);
+    }
+
+    void FillTabMenu(Tab tab)
+    {
+        var menu = tab.Header.ContextMenu;
+        menu.Items.Clear();
+        if (tab.View is not { } view) return;
+        MenuItem Item(string glyph, string header, Action? click, bool enabled = true, bool check = false, string keys = "", ItemsControl? parent = null)
         {
             var item = new MenuItem
             {
-                Header = header, IsEnabled = enabled, IsChecked = check,
-                Icon = glyph.Length > 0 ? MenuIcon.Of(glyph) : null,
+                Header = header, IsEnabled = enabled, IsChecked = check, InputGestureText = keys,
+                Icon = glyph.Length > 0 && !check ? MenuIcon.Of(glyph) : null, // 有圖示時看不到打勾
             };
-            item.Click += (_, _) => Dispatcher.BeginInvoke(click); // 等選單關好再動分頁
-            menu.Items.Add(item);
+            if (click != null) item.Click += (_, _) => Dispatcher.BeginInvoke(click); // 等選單關好再動分頁
+            (parent ?? menu).Items.Add(item);
+            return item;
         }
-        tab.Header.ContextMenu = menu;
-        tab.Header.ContextMenuOpening += (_, _) =>
+        // 對畫面做的事先切到這個分頁，右鍵點的可能是別的分頁
+        Action Here(Action act) => () => { SelectTab(tab); if (_active == tab) act(); };
+
+        bool live = view.State == SessionState.Connected;
+        if (view is SshView ssh)
         {
-            menu.Items.Clear();
-            if (tab.View is not { } view) return;
-            Item("\uE72C", L.T("重新連線"), () => { if (ConfirmClose([tab])) ReconnectTab(tab); });
-            if (view.Profile.IsSsh)
-                Item(view is SftpView ? "\uE756" : "\uE8B7", view is SftpView ? L.T("開啟這台的終端機") : L.T("開啟這台的檔案（SFTP）"), () => OpenCounterpart(tab));
-            if (view.Profile.IsSsh)
-                Item("\uE710", L.T("再開一個分頁"), () => OpenAnother(tab));
-            Item("\uE8A7", L.T("移到獨立視窗"), () => DetachTab(tab));
+            if (live)
+            {
+                FillSnippets(Item("\uE943", L.T("指令片段"), null), tab, ssh);
+                if (AiSettings.Current.Enabled) Item("\uE8BD", L.T("AI 助理"), Here(ssh.ToggleAi), keys: "Ctrl+Shift+A");
+            }
+            if (live || tab.Split != null) Item("\uE8A0", tab.Split != null ? L.T("關閉右邊窗格") : L.T("分割窗格（右邊再開一個終端機）"), Here(ToggleSplit));
+            if (live) Item("\uEC05", L.T("同步輸入"), Here(ToggleBroadcast), check: _broadcast);
+            if (live || ssh.LogPath != null) FillLog(Item("\uE7C8", L.T("存下終端機內容"), null), tab, ssh);
+        }
+        else if (view is VncView or RdpView)
+        {
+            if (live && !IsViewOnly(view.Profile)) Item("\uE765", L.T("送出 Ctrl+Alt+Del"), Here(SendCtrlAltDel));
+            if (live)
+            {
+                var shot = Item("\uE722", L.T("截圖"), null);
+                Item("\uE8C8", L.T("複製到剪貼簿"), Here(() => _ = TakeScreenshotAsync(save: false)), parent: shot);
+                Item("\uE74E", L.T("存成圖檔…"), Here(() => _ = TakeScreenshotAsync(save: true)), parent: shot);
+            }
             if (view is VncView) Item("", L.T("唯讀（只看畫面，不操作）"), () => ToggleViewOnly(view.Profile), check: view.Profile.ViewOnly);
-            if (view.Profile.Temporary) Item("\uE74E", L.T("儲存到伺服器清單…"), () => SaveTemporary(view.Profile));
-            menu.Items.Add(new Separator());
-            var others = _tabs.Where(t => t != _home && t != tab && t.Window == null).ToList();
-            var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).Where(t => t.Window == null).ToList();
-            Item("\uE711", L.T("關閉分頁"), () => UserCloseTab(tab));
-            Item("", L.T("關閉其他分頁"), () => { if (ConfirmClose(others)) CloseTabs(others, tab); }, others.Count > 0);
-            Item("", L.T("關閉右邊的分頁"), () => { if (ConfirmClose(right)) CloseTabs(right, tab); }, right.Count > 0);
-        };
+        }
+        if (view.Profile.IsSsh)
+            Item(view is SftpView ? "\uE756" : "\uE8B7", view is SftpView ? L.T("開啟這台的終端機") : L.T("開啟這台的檔案（SFTP）"), () => OpenCounterpart(tab));
+        if (IsScreen(view))
+            Item(_fullscreen ? "\uE73F" : "\uE740", _fullscreen ? L.T("離開全螢幕") : L.T("全螢幕"), _fullscreen ? ExitFullscreen : Here(EnterFullscreen), keys: "Ctrl+Alt+Enter");
+        menu.Items.Add(new Separator());
+
+        Item("\uE72C", L.T("重新連線"), () => { if (ConfirmClose([tab])) ReconnectTab(tab); });
+        if (view.Profile.IsSsh) Item("\uE710", L.T("再開一個分頁"), () => OpenAnother(tab));
+        Item("\uE8A7", L.T("移到獨立視窗"), () => DetachTab(tab));
+        if (view.Profile.Temporary) Item("\uE74E", L.T("儲存到伺服器清單…"), () => SaveTemporary(view.Profile));
+        menu.Items.Add(new Separator());
+
+        var others = _tabs.Where(t => t != _home && t != tab && t.Window == null).ToList();
+        var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).Where(t => t.Window == null).ToList();
+        Item("", L.T("關閉其他分頁"), () => { if (ConfirmClose(others)) CloseTabs(others, tab); }, others.Count > 0);
+        Item("", L.T("關閉右邊的分頁"), () => { if (ConfirmClose(right)) CloseTabs(right, tab); }, right.Count > 0);
+        menu.Items.Add(new Separator());
+        // 中斷連線用紅字，跟其他項目分開，免得誤按
+        Item("\uE7E8", view.State switch { SessionState.Connecting => L.T("取消連線"), SessionState.Ended => L.T("關閉分頁"), _ => L.T("中斷連線並關閉分頁") }, () => UserCloseTab(tab))
+            .SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
     }
 
     /// <summary>同一台 SSH 再開一個分頁（終端機或檔案，和這個分頁相同），放在旁邊；連線中的話沿用密碼。</summary>
@@ -329,7 +362,7 @@ public partial class MainWindow
 
     /// <summary>
     /// 標題列依「顏色」的設定上色。文字顏色設在標題列的每一塊，不設在整條上：
-    /// 作用中的頁籤和下方的工具列同一個底色，要維持程式外觀的文字顏色。
+    /// 作用中的頁籤和內容外圍同一個底色，要維持程式外觀的文字顏色。
     /// </summary>
     void PaintTitle()
     {
@@ -396,43 +429,15 @@ public partial class MainWindow
         _ => DotError,
     };
 
-    /// <summary>依目前分頁切換標題列的狀態文字與工具列（首頁沒有工具列）。</summary>
+    /// <summary>依目前分頁更新標題列右側：首頁顯示狀態；正在記錄的終端機顯示紅色的記錄按鈕。</summary>
     void UpdateToolbar()
     {
         var v = _active.View;
         IdleStatus.Visibility = v == null || Environment.TickCount64 < _statusShownUntil ? Visibility.Visible : Visibility.Collapsed;
-        Toolbar.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
-        ToolbarState.Text = v?.State switch { null => "", SessionState.Connecting => L.T("連線中…"), SessionState.Connected => L.T("已連線"), _ => L.T("已中斷") };
-        DisconnectButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
-        ScreenshotButton.Visibility = v is VncView or RdpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
-        CadButton.Visibility = v != null && IsViewOnly(v.Profile) ? Visibility.Collapsed : ScreenshotButton.Visibility;
-        SnippetButton.Visibility = v is SshView { State: SessionState.Connected } ? Visibility.Visible : Visibility.Collapsed;
-        BroadcastButton.Visibility = SnippetButton.Visibility;
-        AiButton.Visibility = AiSettings.Current.Enabled ? SnippetButton.Visibility : Visibility.Collapsed;
-        // SSH 終端機顯示「檔案」、檔案分頁顯示「終端機」
-        bool files = v is SftpView;
-        PairButton.Visibility = v is SshView or SftpView && v.State == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
-        PairButton.Content = files ? "\uE756" : "\uE8B7";
-        string pairTip = files ? L.T("開啟這台的終端機") : L.T("開啟這台的檔案（SFTP）");
-        PairButton.ToolTip = pairTip;
-        AutomationProperties.SetName(PairButton, pairTip);
-        LogButton.Visibility = v is SshView { State: SessionState.Connected } or SshView { LogPath: not null } ? Visibility.Visible : Visibility.Collapsed;
-        UpdateLogButton();
-        FullscreenButton.Visibility = v is VncView or RdpView or SshView ? Visibility.Visible : Visibility.Collapsed;
+        string? log = (v as SshView)?.LogPath;
+        LogButton.Visibility = log != null ? Visibility.Visible : Visibility.Collapsed;
+        LogButton.ToolTip = L.T("記錄中：") + log;
         NewTabMenuButton.Visibility = v is { Profile.IsSsh: true } ? Visibility.Visible : Visibility.Collapsed;
-        SplitButton.Visibility = v is SshView { State: SessionState.Connected } || _active.Split != null ? Visibility.Visible : Visibility.Collapsed;
-        string splitTip = _active.Split != null ? L.T("關閉右邊窗格") : L.T("分割窗格（右邊再開一個終端機）");
-        SplitButton.ToolTip = splitTip;
-        AutomationProperties.SetName(SplitButton, splitTip);
-        if (v == null) return;
-        string action = v.State switch
-        {
-            SessionState.Connecting => L.T("取消連線"),
-            SessionState.Ended => L.T("關閉分頁"),
-            _ => L.T("中斷連線並關閉分頁"),
-        };
-        DisconnectButton.ToolTip = action;
-        AutomationProperties.SetName(DisconnectButton, action);
     }
 
     void UpdateHomeStatus()
@@ -440,10 +445,6 @@ public partial class MainWindow
         int n = Views.Count(v => v.State == SessionState.Connected);
         SetStatus(n > 0 ? L.F($"已連線 {n} 個") : "", n > 0 ? DotOk : DotIdle, message: false); // 沒有連線時不顯示，免得看起來像程式離線
     }
-
-    void DisconnectButton_Click(object sender, RoutedEventArgs e) => UserCloseTab(_active);
-
-    void PairButton_Click(object sender, RoutedEventArgs e) => OpenCounterpart(_active);
 
     /// <summary>
     /// SSH 終端機 ↔ 檔案（SFTP）：開同一台的另一種分頁，放在這個分頁旁邊，沿用這個分頁的密碼（不必再輸入）；
@@ -456,8 +457,6 @@ public partial class MainWindow
         if (_tabs.FirstOrDefault(t => t.View?.Profile == view.Profile && (t.View is SftpView) == files && t.View.State != SessionState.Ended) is { } open) SelectTab(open);
         else _ = ConnectToAsync(view.Profile, files, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1);
     }
-
-    void CadButton_Click(object sender, RoutedEventArgs e) => SendCtrlAltDel();
 
     void SendCtrlAltDel() => SendCtrlAltDel(_active.View);
 

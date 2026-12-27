@@ -106,8 +106,7 @@ static class MoreTests
         object Tab() => T.Tabs(w).First(t => T.Fld(t, "View")?.GetType().Name == "SshView");
 
         T.Section("終端機與檔案互開");
-        var pair = (Button)T.Fld(w, "PairButton")!;
-        T.Ok(pair.IsVisible && (string)pair.ToolTip == T.Tr("開啟這台的檔案（SFTP）"), "SSH 終端機分頁的標題列有「開啟這台的檔案」");
+        T.Ok(T.TabMenu(w, Tab()).Any(m => (string)m.Header == T.Tr("開啟這台的檔案（SFTP）")), "SSH 終端機分頁的選單有「開啟這台的檔案」");
 
         T.Section("同一台再開一個分頁");
         var profile = ((SshView)view).Profile;
@@ -193,7 +192,6 @@ static class MoreTests
         bool two = await T.Until(() => T.Tabs(w).Count(t => T.Fld(t, "View") is { } v && v.GetType().Name == "SshView" && T.Prop(v, "State")!.ToString() == "Connected") == 2, 30);
         T.Ok(two, "開了第二個終端機");
         if (!two) return;
-        var button = (Button)T.Fld(w, "BroadcastButton")!;
         var views = T.Tabs(w).Select(t => T.Fld(t, "View")).Where(v => v?.GetType().Name == "SshView").ToList();
         // 確認視窗出現後：照 change 改勾選，再按「開始同步輸入」
         async Task<string> Turn(Action<ConfirmDialog>? change)
@@ -209,7 +207,7 @@ static class MoreTests
                 d.Answer(MessageBoxResult.Yes);
             };
             timer.Start();
-            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            T.Inv(w, "ToggleBroadcast");
             timer.Stop();
             await Task.Delay(300);
             return text;

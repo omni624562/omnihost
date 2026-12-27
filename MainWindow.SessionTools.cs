@@ -13,8 +13,8 @@ public partial class MainWindow
 {
     // ── SSH 分割窗格 ─────────────────────────────────────
 
-    /// <summary>分割按鈕：右邊再開一個連到同一台的終端機；再按一次關閉右邊窗格。</summary>
-    void SplitButton_Click(object sender, RoutedEventArgs e)
+    /// <summary>右邊再開一個連到同一台的終端機；再選一次關閉右邊窗格。</summary>
+    void ToggleSplit()
     {
         if (_active.Split != null) CloseSplit(_active);
         else OpenSplit(_active);
@@ -59,7 +59,7 @@ public partial class MainWindow
         if (_active == tab) { UpdateToolbar(); tab.View?.FocusScreen(); }
     }
 
-    /// <summary>記錄按鈕的選單：把目前內容存成 Markdown，或從現在開始記錄。</summary>
+    /// <summary>標題列的記錄按鈕（記錄中才有）：打開和分頁選單「存下終端機內容」相同的選單。</summary>
     void LogButton_Click(object sender, RoutedEventArgs e)
     {
         if (_active.View is not SshView ssh) return;
@@ -68,13 +68,20 @@ public partial class MainWindow
             FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
             PlacementTarget = LogButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
+        FillLog(menu, _active, ssh);
+        menu.IsOpen = true;
+    }
+
+    /// <summary>把目前內容存成 Markdown，或從現在開始記錄。</summary>
+    void FillLog(ItemsControl menu, Tab tab, SshView ssh)
+    {
         void Add(string glyph, string header, Action click)
         {
             var item = new MenuItem { Header = header, Icon = MenuIcon.Of(glyph) };
             item.Click += (_, _) => click();
             menu.Items.Add(item);
         }
-        if (_active.Split is SshView right)
+        if (tab.Split is SshView right)
         {
             Add("\uE74E", L.T("把左邊窗格存成 Markdown…"), () => _ = SaveTerminalAsync(ssh));
             Add("\uE74E", L.T("把右邊窗格存成 Markdown…"), () => _ = SaveTerminalAsync(right));
@@ -82,9 +89,6 @@ public partial class MainWindow
         else Add("\uE74E", L.T("把目前內容存成 Markdown…"), () => _ = SaveTerminalAsync(ssh));
         if (ssh.LogPath != null) Add("\uE71A", L.T("停止記錄"), () => ToggleLog(ssh));
         else Add("\uE7C8", L.T("從現在開始記錄（文字檔）"), () => ToggleLog(ssh));
-        LogButton.ContextMenu = menu;
-        menu.Closed += (_, _) => LogButton.ContextMenu = null; // 內容跟著目前分頁，每次重新產生
-        menu.IsOpen = true;
     }
 
     async Task SaveTerminalAsync(SshView ssh)
@@ -117,25 +121,9 @@ public partial class MainWindow
         UpdateToolbar();
     }
 
-    void UpdateLogButton()
-    {
-        string? path = (_active.View as SshView)?.LogPath;
-        string tip = path != null ? L.T("記錄中：") + path : L.T("存下終端機內容");
-        LogButton.ToolTip = tip;
-        AutomationProperties.SetName(LogButton, path != null ? L.T("存下終端機內容（記錄中）") : L.T("存下終端機內容"));
-        if (path != null) LogButton.Foreground = new SolidColorBrush(Color.FromRgb(0xE2, 0x4B, 0x4A));
-        else LogButton.ClearValue(ForegroundProperty);
-    }
-
     /// <summary>指令片段選單：點一下送出並執行；最後一項編輯清單。</summary>
-    void SnippetButton_Click(object sender, RoutedEventArgs e)
+    void FillSnippets(ItemsControl menu, Tab tab, SshView ssh)
     {
-        if (_active.View is not SshView ssh) return;
-        var menu = new ContextMenu
-        {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
-            PlacementTarget = SnippetButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
-        };
         var snippets = SnippetStore.Load();
         foreach (var cmd in snippets)
         {
@@ -145,6 +133,7 @@ public partial class MainWindow
             AutomationProperties.SetName(item, cmd);
             item.Click += (_, _) =>
             {
+                SelectTab(tab); // 同步輸入只從目前的分頁送出
                 if (VariablesDialog.Ask(this, cmd) is not { } filled || ssh.State != SessionState.Connected) { ssh.FocusScreen(); return; }
                 ssh.SendCommand(filled);
                 foreach (var other in BroadcastTargets(ssh)) other.SendInput(filled + "\r");
@@ -156,7 +145,6 @@ public partial class MainWindow
         var edit = new MenuItem { Header = L.T("編輯指令片段…"), Icon = MenuIcon.Of("\uE70F") };
         edit.Click += (_, _) => new SnippetsDialog { Owner = this }.ShowDialog();
         menu.Items.Add(edit);
-        menu.IsOpen = true;
     }
 
     void MultiRun_Click(object sender, RoutedEventArgs e) => OpenMultiRun(null);
@@ -177,22 +165,6 @@ public partial class MainWindow
     }
 
     // ── 截圖（VNC、RDP）────────────────────────────────────
-
-    void ScreenshotButton_Click(object sender, RoutedEventArgs e)
-    {
-        var menu = new ContextMenu
-        {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
-            PlacementTarget = ScreenshotButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
-        };
-        var copy = new MenuItem { Header = L.T("複製到剪貼簿"), Icon = MenuIcon.Of("\uE8C8") };
-        copy.Click += (_, _) => _ = TakeScreenshotAsync(save: false);
-        var save = new MenuItem { Header = L.T("存成圖檔…"), Icon = MenuIcon.Of("\uE74E") };
-        save.Click += (_, _) => _ = TakeScreenshotAsync(save: true);
-        menu.Items.Add(copy);
-        menu.Items.Add(save);
-        menu.IsOpen = true;
-    }
 
     /// <param name="owner">獨立視窗截圖時的視窗與畫面；省略 = 主視窗目前的分頁。</param>
     async Task TakeScreenshotAsync(bool save, Window? owner = null, ISessionView? view = null)
@@ -249,7 +221,7 @@ public partial class MainWindow
         !_broadcast || _active.View != source || !InBroadcast(source) ? []
             : Views.OfType<SshView>().Where(v => v != source && v.State == SessionState.Connected && InBroadcast(v));
 
-    void BroadcastButton_Click(object sender, RoutedEventArgs e)
+    void ToggleBroadcast()
     {
         // 打開前先列出會收到的分頁：一按就會把打的字送到每一台
         if (!_broadcast)
@@ -259,7 +231,7 @@ public partial class MainWindow
             if (ConfirmDialog.Ask(this, L.T("同步輸入"),
                     L.T("打開後，你在下面勾選的任何一個 SSH 分頁打的字、貼上的內容和指令片段，都會同時送到其他勾選的分頁："),
                     L.T("開始同步輸入"), choices: choices, minChoices: 1,
-                    after: L.T("全部勾選時，之後新開的 SSH 分頁也會加入。再按一次這顆按鈕就會關閉。")) != MessageBoxResult.Yes)
+                    after: L.T("全部勾選時，之後新開的 SSH 分頁也會加入。再選一次「同步輸入」就會關閉。")) != MessageBoxResult.Yes)
             {
                 _active.View?.FocusScreen();
                 return;
@@ -273,15 +245,10 @@ public partial class MainWindow
         _active.View?.FocusScreen();
     }
 
-    /// <summary>按鈕變藍色；每個 SSH 終端機上方一直顯示提示（獨立一塊，不會被其他訊息蓋掉），避免忘了關。</summary>
+    /// <summary>每個 SSH 終端機上方一直顯示提示（獨立一塊，不會被其他訊息蓋掉），避免忘了關。</summary>
     void ShowBroadcastState()
     {
         var terminals = Views.OfType<SshView>().Where(v => v.State == SessionState.Connected).ToList();
-        if (_broadcast) BroadcastButton.Foreground = new SolidColorBrush(Color.FromRgb(0x37, 0x8A, 0xDD));
-        else BroadcastButton.ClearValue(ForegroundProperty);
-        string tip = _broadcast ? L.T("同步輸入到所有 SSH 分頁（目前開啟）") : L.T("同步輸入到所有 SSH 分頁（目前關閉）");
-        BroadcastButton.ToolTip = tip;
-        AutomationProperties.SetName(BroadcastButton, tip);
         int count = terminals.Count(InBroadcast);
         foreach (var v in terminals)
             v.ShowBroadcast(!_broadcast || !InBroadcast(v) ? null

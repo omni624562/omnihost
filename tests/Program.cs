@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using OmniHost;
@@ -213,6 +214,17 @@ static class T
         // 測試做完會直接結束程式，走到這裡表示主程式先結束了（例如視窗被關掉），後面的檢查沒有做
         Ok(false, "主程式在測試做完前就結束了");
     }
+
+    /// <summary>重建並取得分頁右鍵選單的項目（不顯示選單）。</summary>
+    public static List<MenuItem> TabMenu(MainWindow w, object tab)
+    {
+        Inv(w, "FillTabMenu", tab);
+        return ((FrameworkElement)Fld(tab, "Header")!).ContextMenu!.Items.OfType<MenuItem>().ToList();
+    }
+
+    /// <summary>按分頁右鍵選單裡的一項（中文名稱）。</summary>
+    public static void PickTab(MainWindow w, object tab, string zh) =>
+        TabMenu(w, tab).Single(m => (string)m.Header == Tr(zh)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 
     public static List<object> Tabs(MainWindow w) => ((IEnumerable)Fld(w, "_tabs")!).Cast<object>().ToList();
     public static List<ServerProfile> Servers(MainWindow w) => (List<ServerProfile>)Fld(w, "_servers")!;

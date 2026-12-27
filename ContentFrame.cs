@@ -5,7 +5,7 @@ using System.Windows.Media;
 namespace OmniHost;
 
 /// <summary>
-/// 分頁內容，主視窗與獨立視窗共用。遠端畫面離視窗邊緣 6px，露出來的一圈是視窗的底色，和目前的分頁、工具列連成一區；
+/// 分頁內容，主視窗與獨立視窗共用。遠端畫面離視窗邊緣 6px，露出來的一圈是視窗的底色，和目前的分頁連成一區；
 /// 首頁與檔案本來就是視窗的底色，不必留。全螢幕時也不留。
 /// </summary>
 public sealed class ContentFrame : Border

@@ -29,32 +29,25 @@ static class LookTests
 
     static async Task Frame(MainWindow w)
     {
-        T.Section("分頁、工具列、外框連成一區");
+        T.Section("分頁和外框連成一區");
         var frame = (ContentFrame)T.Fld(w, "Frame")!;
         var host = (Grid)T.Fld(w, "ContentHost")!;
         var root = (FrameworkElement)T.Fld(w, "Root")!;
-        var toolbar = (FrameworkElement)T.Fld(w, "Toolbar")!;
         Rect Place(FrameworkElement e) => e.TransformToAncestor(root).TransformBounds(new Rect(e.RenderSize));
-        T.Ok(!toolbar.IsVisible && frame.Margin == new Thickness(0) && Math.Abs(Place(frame).Top - 40) < 1, "首頁沒有工具列，內容直接接在分頁下面");
+        T.Ok(frame.Margin == new Thickness(0) && Math.Abs(Place(frame).Top - 40) < 1, "首頁：內容直接接在分頁下面");
         if (await UiTests.ConnectSsh(w) is not SshView ssh) return;
         await Task.Delay(500);
         var content = (FrameworkElement)T.Fld(T.Tabs(w).Last(), "Content")!;
         var header = (Border)T.Fld(T.Tabs(w).Last(), "Header")!;
         T.Ok(content.Margin == new Thickness(3) && Of(frame.Background) == ssh.TerminalColor, "終端機往內縮 3，四個角是終端機的底色");
-        T.Ok(toolbar.IsVisible && Math.Abs(Place(header).Bottom - Place(toolbar).Top) < 0.6 && Math.Abs(Place(toolbar).Width - root.ActualWidth) < 1, "目前的分頁直接接到工具列，中間沒有縫");
-        T.Ok(Of(header.Background) == Of(((DockPanel)toolbar).Background) && Of(header.Background) == Of(((Panel)root).Background), "分頁、工具列、外圍同一個顏色");
-        T.Ok(Math.Abs(Place(frame).Top - Place(toolbar).Bottom - 6) < 1 && Math.Abs(Place(frame).Right - root.ActualWidth + 6) < 1, "畫面四周留 6");
+        T.Ok(Math.Abs(Place(frame).Top - 46) < 1 && Math.Abs(Place(header).Bottom - 40) < 0.6, "沒有工具列：畫面直接接在分頁下面，只留 6 的外圍");
+        T.Ok(Of(header.Background) == Of(((Panel)root).Background), "分頁和外圍同一個顏色");
+        T.Ok(Math.Abs(Place(frame).Right - root.ActualWidth + 6) < 1, "畫面四周留 6");
         T.Ok(host.Clip is RectangleGeometry { RadiusX: 7 } clip && Math.Abs(clip.Rect.Width - host.ActualWidth) < 1, "內容照圓角切");
         w.Width = 900;
         await Task.Delay(200);
         T.Ok(Math.Abs(((RectangleGeometry)host.Clip).Rect.Width - host.ActualWidth) < 1, "改變視窗大小後重新切");
-        T.Eq(((TextBlock)T.Fld(w, "ToolbarState")!).Text, T.Tr("已連線"), "工具列左邊是連線狀態");
-        var disconnect = (FrameworkElement)T.Fld(w, "DisconnectButton")!;
-        w.Width = 480;
-        await Task.Delay(200);
-        T.Ok(((Panel)disconnect.Parent).Children.OfType<Button>().Where(x => x.IsVisible).All(x => Place(x).Left >= 0 && Place(x).Right <= root.ActualWidth), "視窗最窄時，工具列的按鈕都還在視窗裡");
-        T.Shot(w, "frame-narrow");
-        w.Width = 900;
+        await TabMenus(w, ssh);
         // RDP、VNC：外圍是視窗的底色，沒有黑邊
         foreach (var kind in new[] { ServerKind.Vnc, ServerKind.Rdp })
         {
@@ -76,7 +69,7 @@ static class LookTests
             }
         }
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
-        T.Ok(Of(frame.Background) == Appearance.TerminalBack && !toolbar.IsVisible, "回到首頁：工具列收起來，底色是視窗底色");
+        T.Ok(Of(frame.Background) == Appearance.TerminalBack, "回到首頁：底色是視窗底色");
         foreach (var p in Palettes.All)
             foreach (var c in new[] { p.Light, p.Dark })
                 T.Ok(Palettes.Contrast(Appearance.Strip(c)!.Value, c.Back) >= 1.2, $"{p.Key}：標題列和目前的分頁分得出來（{Palettes.Contrast(Appearance.Strip(c)!.Value, c.Back):0.00}）");
@@ -118,12 +111,52 @@ static class LookTests
         // 全螢幕：不真的放大視窗，只看框的樣子
         frame.Show(ssh, content, full: true);
         T.Ok(frame.Margin == new Thickness(0) && frame.BorderThickness == new Thickness(0) && host.Clip == null && content.Margin == new Thickness(0), "全螢幕：不留框，畫面用滿整個螢幕");
-        // 標題列和工具列一起移進浮出的標題列，再一起放回來
-        var top = (FrameworkElement)T.Fld(w, "TopBar")!;
-        T.Ok(toolbar.Parent == top && ((FrameworkElement)T.Fld(w, "TitleBar")!).Parent == top && ((Button)T.Fld(w, "FullscreenButton")!).Parent == disconnect.Parent, "全螢幕鈕在工具列，和標題列一起收起");
         T.Inv(w, "SelectTab", T.Tabs(w).Last());
         T.Eq(frame.Margin, new Thickness(6), "離開全螢幕：框回來");
         Appearance.Set(new());
+    }
+
+    /// <summary>連線的功能都在分頁的右鍵選單裡。</summary>
+    static async Task TabMenus(MainWindow w, SshView ssh)
+    {
+        T.Section("分頁的右鍵選單");
+        object tab = T.Tabs(w).Last();
+        var header = (FrameworkElement)T.Fld(tab, "Header")!;
+        string Names(object t) => string.Join("|", T.TabMenu(w, t).Select(m => (string)m.Header));
+        string Want(params string[] zh) => string.Join("|", zh.Select(z => T.Tr(z)));
+        string[] common = ["重新連線", "再開一個分頁", "移到獨立視窗", "關閉其他分頁", "關閉右邊的分頁", "中斷連線並關閉分頁"];
+        T.Eq(Names(tab), Want(["指令片段", "分割窗格（右邊再開一個終端機）", "同步輸入", "存下終端機內容", "開啟這台的檔案（SFTP）", "全螢幕", .. common]), "SSH 分頁的功能");
+        T.Eq(Of(T.TabMenu(w, tab)[^1].Foreground), Of(Application.Current.FindResource("SystemFillColorCriticalBrush")), "中斷連線是紅字，在最後");
+        foreach (string theme in new[] { "light", "dark" })
+        {
+            Appearance.Set(new(theme, theme));
+            T.Inv(w, "FillTabMenu", tab);
+            await ShotMenu(header.ContextMenu!, "menu-tab-" + theme);
+        }
+        Appearance.Set(new());
+
+        T.PickTab(w, tab, "分割窗格（右邊再開一個終端機）");
+        T.Ok(await T.Until(() => T.Fld(tab, "Split") is SshView, 5), "可以分割窗格");
+        T.Ok(Names(tab).Contains(T.Tr("關閉右邊窗格")), "分割後變成「關閉右邊窗格」");
+        T.PickTab(w, tab, "關閉右邊窗格");
+        T.Ok(await T.Until(() => T.Fld(tab, "Split") == null, 5), "關閉右邊窗格");
+
+        // 右鍵點的不是目前的分頁：先切過去再做
+        var log = (Button)T.Fld(w, "LogButton")!;
+        T.Eq(log.Visibility, Visibility.Collapsed, "沒有記錄時，標題列沒有記錄按鈕");
+        T.Inv(w, "SelectTab", T.Tabs(w)[0]);
+        T.PickTab(w, tab, "分割窗格（右邊再開一個終端機）");
+        T.Ok(await T.Until(() => T.Fld(w, "_active") == tab && T.Fld(tab, "Split") != null, 5), "在別的分頁上按右鍵選功能，會先切到那個分頁");
+        T.Inv(w, "CloseSplit", tab);
+
+        // 只設定路徑，不真的開始記錄：記錄檔會寫進使用者的「文件」資料夾
+        void Logging(string? path) { typeof(SshView).GetProperty("LogPath")!.SetValue(ssh, path); T.Inv(w, "UpdateToolbar"); }
+        Logging("C:\\log.txt");
+        await Task.Delay(500);
+        T.Ok(log.IsVisible && ((string)log.ToolTip).Contains(ssh.LogPath!), "記錄中：標題列出現紅色的記錄按鈕");
+        T.Shot(w, "tab-logging");
+        Logging(null);
+        T.Eq(log.Visibility, Visibility.Collapsed, "停止記錄後按鈕收起來");
     }
 
     static async Task Settings(MainWindow w)

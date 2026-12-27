@@ -67,8 +67,7 @@ static class UxTests
         T.Eq(T.Prop(view, "State")!.ToString(), "Connected", "取消：連線還在");
 
         T.Section("同步輸入");
-        var button = (Button)T.Fld(w, "BroadcastButton")!;
-        void Click() => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        void Click() => T.PickTab(w, Tab(), "同步輸入");
         bot = new DialogBot(w, "broadcast-cancel", T.IdCancel);
         Click();
         texts = await bot.Done();
@@ -80,6 +79,7 @@ static class UxTests
         Click();
         await bot.Done();
         T.Eq(T.Fld(w, "_broadcast"), true, "確認後打開");
+        T.Ok(T.TabMenu(w, Tab()).Single(m => (string)m.Header == T.Tr("同步輸入")).IsChecked, "選單裡「同步輸入」打勾");
         string bar = "";
         for (int i = 0; i < 30 && !(bar = await Bar()).StartsWith("block|"); i++) await Task.Delay(100);
         T.Ok(bar.StartsWith("block|") && bar.Length > 8, "終端機上方顯示提示：" + bar);
