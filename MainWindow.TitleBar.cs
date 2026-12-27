@@ -347,23 +347,11 @@ public partial class MainWindow
             Item("\uE8BD", L.T("AI 助理"), () => Dispatcher.BeginInvoke(terminal.ToggleAi));
         // 設定：照標題列設定選單的項目做成子選單，點了就交給原本的項目處理
         var settings = Item("\uE713", L.T("設定"), null);
-        LanguageMenu_Opened(this, new RoutedEventArgs()); // 先更新語言的打勾
-        void CopyMenu(ItemsControl from, MenuItem to)
+        foreach (var src in SettingsButton.ContextMenu.Items)
         {
-          foreach (var src in from.Items)
-          {
-            if (src is Separator) { to.Items.Add(new Separator()); continue; }
-            if (src is not MenuItem m) continue;
-            if (m.HasItems) { CopyMenu(m, Item("", m.Header?.ToString() ?? "", null, to)); continue; }
-            var copy = Item("", m.Header?.ToString() ?? "", () =>
-            {
-                if (m.IsCheckable) m.IsChecked = !m.IsChecked; // 原本的項目點一下會自己切換，這裡代為切換
-                m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, m));
-            }, to);
-            copy.IsChecked = m.IsChecked;
-          }
+            if (src is MenuItem m) Item(((TextBlock)m.Icon).Text, (string)m.Header, () => m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, m)), settings);
+            else settings.Items.Add(new Separator());
         }
-        CopyMenu(SettingsButton.ContextMenu, settings);
         Item("\uE70D", L.T("顯示標題列"), OpenTitleBar);
         Item("\uE73F", L.T("離開全螢幕"), ExitFullscreen);
 

@@ -387,7 +387,7 @@ public partial class RdpView : UserControl, ISessionView
         return (Math.Clamp(w, 640, 8192), Math.Clamp(h, 480, 8192));
     }
 
-    /// <summary>改遠端的解析度來配合視窗：這台的設定和 ⚙ 選單的都要開。不跟隨時改為縮放顯示。</summary>
+    /// <summary>改遠端的解析度來配合視窗：這台的設定和設定視窗的都要開。不跟隨時改為縮放顯示。</summary>
     bool FollowsSize => Profile.RdpFollowSize && FollowWindowSize();
 
     void ApplySizeToRemote()

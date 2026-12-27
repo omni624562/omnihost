@@ -198,7 +198,7 @@ public partial class VncView : UserControl, ISessionView
         client.ResizeRejected += code => Dispatcher.Invoke(() =>
         {
             if (_client != client) return;
-            Detail = ShortDetail = L.F($"Pi 拒絕調整解析度（代碼 {code}），可在 ⚙ 取消「解析度跟隨視窗」");
+            Detail = ShortDetail = L.F($"Pi 拒絕調整解析度（代碼 {code}），可在設定關掉「解析度跟隨視窗」");
             Changed?.Invoke();
         });
     }

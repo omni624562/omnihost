@@ -5,17 +5,16 @@ using System.Windows.Media;
 
 namespace OmniHost;
 
-/// <summary>選程式外觀與標題列顏色；選了立刻套用。</summary>
-public partial class ColorsDialog : Window
+/// <summary>設定視窗的「外觀」：程式外觀、配色、強調色與標題列顏色；選了立刻套用。</summary>
+public partial class SettingsWindow
 {
     static readonly (string Hex, string Name)[] Presets =
         [("#1F3A5F", L.T("深藍")), ("#0F4C45", L.T("墨綠")), ("#4A2C5E", L.T("深紫")), ("#6B2D2D", L.T("暗紅")), ("#DCDCDC", L.T("淺灰"))];
     static readonly (string Hex, string Name)[] AccentPresets =
         [("#2E7D4F", L.T("綠色")), ("#0B7F6C", L.T("青色")), ("#7A4FC4", L.T("紫色")), ("#C23A78", L.T("粉紅色")), ("#B8520F", L.T("橘色"))];
 
-    public ColorsDialog()
+    void BuildColors()
     {
-        InitializeComponent();
         AddPalette("", L.T("Windows 原色"));
         foreach (var p in Palettes.All) AddPalette(p.Key, p.Name);
         foreach (var (hex, name) in Presets.Append(("", ""))) AddSwatch(Swatches, hex, name, Pick); // 最後一個是從「其他顏色…」選的，有選過才出現
@@ -89,7 +88,7 @@ public partial class ColorsDialog : Window
             r.Content = Thumbnail((string)r.Tag, AutomationProperties.GetName(r));
         }
         foreach (RadioButton r in Titles.Children) r.IsChecked = (string)r.Tag == now.Title;
-        Picker.Visibility = now.Title == "custom" ? Visibility.Visible : Visibility.Hidden;
+        Picker.Visibility = now.Title == "custom" ? Visibility.Visible : Visibility.Collapsed;
         ShowSwatch(Swatches, Presets, now.Custom);
         ShowSwatch(Accents, AccentPresets, now.Accent);
         Appearance.Ink(HomeOther, Appearance.Paint(HomeBar, false));

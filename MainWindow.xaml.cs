@@ -166,6 +166,7 @@ public partial class MainWindow : Window
         if (CloseToTray.IsChecked && !_exiting && _tray != null)
         {
             e.Cancel = true;
+            _settings?.Close();
             Hide();
             if (!_trayHintShown) { _trayHintShown = true; _tray.ShowHint(); }
             SaveSettings();
@@ -234,22 +235,6 @@ public partial class MainWindow : Window
         p => { ShowFromTray(); ConnectServer(p); },
         () => { _exiting = true; Close(); });
 
-    string _language = L.Setting; // 介面語言的選擇（"" = 跟隨 Windows），下次啟動生效
-
-    void LanguageMenu_Opened(object sender, RoutedEventArgs e)
-    {
-        foreach (MenuItem m in LanguageMenu.Items) m.IsChecked = (string)m.Tag == _language;
-    }
-
-    void Language_Click(object sender, RoutedEventArgs e)
-    {
-        string language = (string)((MenuItem)sender).Tag;
-        if (language == _language) return;
-        _language = language;
-        SaveSettings();
-        MessageBox.Show(this, L.T("重新啟動 OmniHost 後會換成新的語言。"), L.T("語言"), MessageBoxButton.OK, MessageBoxImage.Information);
-    }
-
     void CloseToTray_Click(object sender, RoutedEventArgs e)
     {
         UpdateTray();
@@ -259,9 +244,9 @@ public partial class MainWindow : Window
     /// <summary>AI 設定；存好後直接打開目前 SSH 分頁的 AI 面板，不在 SSH 分頁時說明在哪裡使用。</summary>
     void AiSettings_Click(object sender, RoutedEventArgs e)
     {
-        if (!AiSettingsDialog.Open(this) || !AiSettings.Current.Enabled) return;
+        if (!AiSettingsDialog.Open(DialogOwner) || !AiSettings.Current.Enabled) return;
         if (_active.View is SshView { State: SessionState.Connected } ssh) ssh.OpenAi();
-        else SetStatus(L.T("AI 助理已開啟：連上 SSH 後，按標題列的「AI」使用"), Brushes.LimeGreen);
+        else SetSettingsStatus(L.T("AI 助理已開啟：連上 SSH 後，按標題列的「AI」使用"), Brushes.LimeGreen);
     }
     void AiButton_Click(object sender, RoutedEventArgs e) => (_active.View as SshView)?.ToggleAi();
 
@@ -409,17 +394,16 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
-    void FollowWindowSize_Changed(object sender, RoutedEventArgs e)
+    void FollowWindowSize_Click(object sender, RoutedEventArgs e)
     {
+        SaveSettings();
         foreach (var v in Views) v.ScheduleResize();
     }
 
     void KnownHosts_Click(object sender, RoutedEventArgs e) =>
-        new KnownHostsDialog(KnownHostsPath, _servers, _tunnels) { Owner = this }.ShowDialog();
+        new KnownHostsDialog(KnownHostsPath, _servers, _tunnels) { Owner = DialogOwner }.ShowDialog();
 
-    void Colors_Click(object sender, RoutedEventArgs e) => new ColorsDialog { Owner = this }.ShowDialog();
-
-    void Accounts_Click(object sender, RoutedEventArgs e) => new AccountsDialog { Owner = this }.ShowDialog();
+    void Accounts_Click(object sender, RoutedEventArgs e) => new AccountsDialog { Owner = DialogOwner }.ShowDialog();
 
     void ConnectionLog_Click(object sender, RoutedEventArgs e) => new ConnectionLogDialog(null) { Owner = this }.ShowDialog();
 

@@ -144,7 +144,8 @@ static class PaletteTests
         foreach (string theme in new[] { "light", "dark" })
         {
             Appearance.Set(new(theme, theme, Palette: "forest"));
-            var d = new ColorsDialog { Owner = w, ShowActivated = false };
+            var d = new SettingsWindow { Owner = w };
+            d.Sections.SelectedIndex = 1;
             d.Show();
             await Task.Delay(300);
             T.Ok(((SolidColorBrush)d.Background).Color == Appearance.TerminalBack, theme + "：對話框的底色跟著配色");

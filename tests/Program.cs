@@ -192,6 +192,7 @@ static class T
         // 測試視窗不搶使用者正在用的視窗的焦點
         Window.ShowActivatedProperty.OverrideMetadata(typeof(MainWindow), new FrameworkPropertyMetadata(false));
         Window.ShowActivatedProperty.OverrideMetadata(typeof(DetachedWindow), new FrameworkPropertyMetadata(false));
+        Window.ShowActivatedProperty.OverrideMetadata(typeof(SettingsWindow), new FrameworkPropertyMetadata(false));
         var dispatcher = Dispatcher.CurrentDispatcher;
         dispatcher.UnhandledException += (_, e) => { e.Handled = true; Ok(false, "主程式發生例外：" + e.Exception); Environment.Exit(Finish()); };
         dispatcher.BeginInvoke(async () =>

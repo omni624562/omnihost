@@ -288,7 +288,7 @@ static class ToolTests
         await Task.Delay(300);
         T.Ok(ReferenceEquals(T.Fld(w, "_active"), tab) && bell.Visibility == Visibility.Collapsed, "點通知就切到那個分頁，鈴鐺消失");
 
-        var setting = (MenuItem)T.Fld(w, "TabAlerts")!;
+        var setting = (Option)T.Fld(w, "TabAlerts")!;
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
         setting.IsChecked = false;
         await Command(75);

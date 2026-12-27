@@ -75,7 +75,8 @@ static class ColorTests
         T.Eq(Of(((Grid)T.Fld(detached, "TitleBar")!).Background).ToString(), "#FF4A2C5E", "獨立視窗立刻跟著換");
         detached.Dismiss();
 
-        var d = new ColorsDialog { Owner = w, ShowActivated = false };
+        var d = new SettingsWindow { Owner = w };
+        d.Sections.SelectedIndex = 1;
         d.Show();
         RadioButton Radio(string panel, string tag) => ((Panel)T.Fld(d, panel)!).Children.OfType<RadioButton>().Single(r => (string)r.Tag == tag);
         void Click(RadioButton r) => r.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
@@ -88,7 +89,7 @@ static class ColorTests
         Click(Radio("Titles", "dark"));
         Click(Radio("Themes", "dark"));
         await Task.Delay(300);
-        T.Ok(Appearance.Current is { Title: "dark", Theme: "dark", Custom: "#7A5C00" } && !((UIElement)T.Fld(d, "Picker")!).IsVisible && d.ActualHeight == height, "選別的就收起色票，記得挑過的顏色，視窗大小不變");
+        T.Ok(Appearance.Current is { Title: "dark", Theme: "dark", Custom: "#7A5C00" } && !((UIElement)T.Fld(d, "Picker")!).IsVisible && d.ActualHeight == height, "選別的就收起色票，記得挑過的顏色");
         T.Shot(d, "colors-dialog-dark");
         T.Inv(d, "Reset_Click", null, null);
         T.Eq(Appearance.Current, new Appearance.Settings(), "還原預設");

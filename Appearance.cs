@@ -131,7 +131,7 @@ static class Appearance
         var accent = Application.Current.TryFindResource("SystemAccentColor") is Color c ? c : Color.FromRgb(0x00, 0x78, 0xD4);
         Application.Current.Resources["SelectedRowBrush"] = new SolidColorBrush(accent) { Opacity = 0.28 };
         // 選單：滑過用強調色的淡色底，外框比系統樣式深一點，和後面的畫面分得開
-        Application.Current.Resources["MenuBarItemBackgroundSelected"] = new SolidColorBrush(accent) { Opacity = IsDark ? 0.24 : 0.12 };
+        Application.Current.Resources["MenuBarItemBackgroundSelected"] = new SolidColorBrush(((SolidColorBrush)Application.Current.FindResource("AccentFillColorDefaultBrush")).Color) { Opacity = IsDark ? 0.24 : 0.12 };
         foreach (string key in new[] { "ContextMenuBorderBrush", "FlyoutBorderBrush" })
             Application.Current.Resources[key] = Application.Current.FindResource("ControlStrokeColorSecondaryBrush");
         foreach (Window w in Application.Current.Windows) PaintWindow(w);

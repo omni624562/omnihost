@@ -44,7 +44,7 @@ public partial class MainWindow
         if (available != 0)
         {
             IdleLock.IsChecked = false;
-            MessageBox.Show(this, HelloResultText(available), "Windows Hello", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(DialogOwner, HelloResultText(available), "Windows Hello", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         SaveSettings();
@@ -58,6 +58,7 @@ public partial class MainWindow
     void Lock()
     {
         _locked = true;
+        _settings?.Close(); // 連同它打開的對話框；鎖定時不能從設定關掉解鎖
         LockScreen.Visibility = Visibility.Visible;
         HomePage.IsEnabled = SettingsButton.IsEnabled = TabStrip.IsEnabled = false; // 鎖定時不能操作首頁、切換分頁，也不能從設定關掉解鎖
         foreach (var t in _tabs) t.Window?.Hide(); // 獨立視窗的遠端畫面也不能露出
@@ -87,7 +88,7 @@ public partial class MainWindow
         if (_pendingConnect is { } id) { _pendingConnect = null; ConnectById(id); }
     }
 
-    /// <summary>設定選單的開關：打開或關閉都要先通過 Windows Hello 驗證，通過後立刻存檔。</summary>
+    /// <summary>設定視窗的開關：打開或關閉都要先通過 Windows Hello 驗證，通過後立刻存檔。</summary>
     async void RequireHello_Click(object sender, RoutedEventArgs e)
     {
         bool want = RequireHello.IsChecked;
@@ -99,7 +100,7 @@ public partial class MainWindow
             catch (Exception) { available = -1; }
             if (available != 0)
             {
-                MessageBox.Show(this, HelloResultText(available), "Windows Hello", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(DialogOwner, HelloResultText(available), "Windows Hello", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
         }
@@ -107,18 +108,18 @@ public partial class MainWindow
         if (result != WindowsHello.Verified)
         {
             if (result != WindowsHello.Canceled)
-                MessageBox.Show(this, HelloResultText(result), "Windows Hello", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(DialogOwner, HelloResultText(result), "Windows Hello", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         RequireHello.IsChecked = want;
         SaveSettings();
-        SetStatus(want ? L.T("下次啟動時需要用 Windows Hello 解鎖") : L.T("已關閉啟動時解鎖"), DotOk);
+        SetSettingsStatus(want ? L.T("下次啟動時需要用 Windows Hello 解鎖") : L.T("已關閉啟動時解鎖"), DotOk);
     }
 
     /// <summary>跳出 Windows Hello 驗證視窗；出錯時回傳 -1。</summary>
     async Task<int> VerifyHelloAsync(string message)
     {
-        try { return await WindowsHello.VerifyAsync(new System.Windows.Interop.WindowInteropHelper(this).Handle, message); }
+        try { return await WindowsHello.VerifyAsync(new System.Windows.Interop.WindowInteropHelper(DialogOwner).Handle, message); }
         catch (Exception) { return -1; } // WinRT 回傳的錯誤可能是各種例外
     }
 

@@ -289,8 +289,8 @@ static class UiTests
         SshView.HostStatusSampleGap = TimeSpan.FromMilliseconds(200);
         SshView.HostStatusInterval = TimeSpan.FromMilliseconds(300);
         SshView.HostStatusRetryInterval = TimeSpan.FromSeconds(1);
-        var item = (System.Windows.Controls.MenuItem)T.Fld(w, "ShowHostStatus")!;
-        T.Ok(item.IsChecked && SshView.HostStatusEnabled, "設定檔寫了開啟：設定選單的開關是勾選的");
+        var item = (Option)T.Fld(w, "ShowHostStatus")!;
+        T.Ok(item.IsChecked && SshView.HostStatusEnabled, "設定檔寫了開啟：設定的開關是打開的");
 
         object? view = await ConnectSsh(w);
         if (view == null) return;
@@ -377,7 +377,7 @@ static class UiTests
 
         T.Section("開關");
         item.IsChecked = false;
-        item.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent, item));
+        T.Inv(w, "ShowHostStatus_Click", null, null);
         T.Ok(await Shown(false), "關掉後狀態列收起");
         T.Has(await Page(), "|0px", "終端機回到整個高度");
         await Task.Delay(700);
@@ -386,7 +386,7 @@ static class UiTests
         T.Eq(MiniSsh.ExecCount, count, "關掉後不再向主機查詢");
         T.Eq(File.ReadAllLines(Path.Combine(T.Data, "settings.txt")).ElementAtOrDefault(13), "0", "開關有存進設定檔");
         item.IsChecked = true;
-        item.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent, item));
+        T.Inv(w, "ShowHostStatus_Click", null, null);
         T.Ok(await Shown(true), "再打開又出現");
 
         T.Section("主機暫時查不到");
@@ -429,7 +429,7 @@ static class UiTests
         foreach (bool on in new[] { false, true })
         {
             item.IsChecked = on;
-            item.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent, item));
+            T.Inv(w, "ShowHostStatus_Click", null, null);
             await Task.Delay(800);
         }
         T.Ok(await Shown(true), "開關關掉再打開會重新查");
@@ -530,8 +530,7 @@ static class UiTests
         T.Section("關於 OmniHost");
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
         T.Eq((menu.Items[^1] as MenuItem)?.Header as string, T.Tr("關於 OmniHost…"), "設定選單最下面有「關於 OmniHost…」");
-        T.Eq(menu.Items.OfType<MenuItem>().Count(), 8, "設定選單第一層只有 8 項");
-        T.Eq(menu.Items.OfType<MenuItem>().Sum(m => Math.Max(1, m.Items.OfType<MenuItem>().Count())), 22, "原本的項目都還在（含 3 種語言）");
+        T.Eq(menu.Items.OfType<MenuItem>().Count(), 4, "設定選單只有 4 項，其他都在設定視窗");
         // 選單視窗顯示後，每次畫面更新時看它離定位多遠：系統樣式會從上方 90 滑下來，應該一出現就在定位
         double moved = 0;
         FrameworkElement? watched = null;
@@ -549,23 +548,9 @@ static class UiTests
         }
         T.Eq(menu.FontSize, 14, "選單字級和其他選單相同");
         T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(menu)!).Handle, "settings-menu");
-        foreach (var sub in menu.Items.OfType<MenuItem>().Where(m => m.HasItems).Take(3).ToList())
-        {
-            sub.ApplyTemplate();
-            (watched, moved) = ((FrameworkElement)sub.Template.FindName("SubmenuBorder", sub), 0);
-            sub.IsSubmenuOpen = true;
-            await Task.Delay(400);
-            sub.IsSubmenuOpen = false;
-            await Task.Delay(200);
-            sub.IsSubmenuOpen = true;
-            await Task.Delay(400);
-            T.Ok(watched != null && moved < 0.5, $"子選單直接出現在定位（位移 {moved:0.0}）");
-            T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual((MenuItem)sub.Items[0]!)!).Handle, "settings-sub-" + menu.Items.IndexOf(sub));
-            sub.IsSubmenuOpen = false;
-        }
         menu.IsOpen = false;
         System.Windows.Media.CompositionTarget.Rendering -= watch;
-        T.Ok(!((MenuItem)T.Fld(w, "ShowHostStatus")!).IsChecked && !SshView.HostStatusEnabled, "主機狀態列預設關閉");
+        T.Ok(!((Option)T.Fld(w, "ShowHostStatus")!).IsChecked && !SshView.HostStatusEnabled, "主機狀態列預設關閉");
         var dialog = new AboutDialog { Owner = w, ShowActivated = false };
         dialog.Show();
         await Task.Delay(500);

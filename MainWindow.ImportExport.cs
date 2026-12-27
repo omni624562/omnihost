@@ -27,14 +27,14 @@ public partial class MainWindow
 
     void ExportServers_Click(object sender, RoutedEventArgs e)
     {
-        var options = new ExportDialog(_servers.Count, _tunnels.Count) { Owner = this };
+        var options = new ExportDialog(_servers.Count, _tunnels.Count) { Owner = DialogOwner };
         if (options.ShowDialog() != true) return;
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = L.T("匯出伺服器清單"), Filter = L.T("OmniHost 伺服器清單 (*.json)|*.json"),
             FileName = L.F($"OmniHost 伺服器清單 {DateTime.Now:yyyyMMdd}.json"),
         };
-        if (dlg.ShowDialog(this) == true) ExportTo(dlg.FileName, options.Password, options.IncludePasswords);
+        if (dlg.ShowDialog(DialogOwner) == true) ExportTo(dlg.FileName, options.Password, options.IncludePasswords);
     }
 
     /// <summary>寫出匯出檔。password = null 時不加密，也一定不含登入密碼。</summary>
@@ -55,13 +55,13 @@ public partial class MainWindow
         try
         {
             File.WriteAllText(path, password == null ? text : ExportCrypto.Encrypt(text, password));
-            SetStatus(file.Passwords is { } p ? L.F($"已加密匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 台跳板主機，包含 {p.Count} 組登入密碼")
+            SetSettingsStatus(file.Passwords is { } p ? L.F($"已加密匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 台跳板主機，包含 {p.Count} 組登入密碼")
                       : password != null ? L.F($"已加密匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 台跳板主機（不含登入密碼）")
                       : L.F($"已匯出 {_servers.Count} 台伺服器、{_tunnels.Count} 台跳板主機（不含密碼）"), DotOk);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, ex.Message, L.T("匯出失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(DialogOwner, ex.Message, L.T("匯出失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -74,7 +74,7 @@ public partial class MainWindow
             Filter = L.T("伺服器清單或遠端桌面檔 (*.json;*.rdp)|*.json;*.rdp|OmniHost 伺服器清單 (*.json)|*.json|遠端桌面連線 (*.rdp)|*.rdp"),
             Multiselect = true,
         };
-        if (dlg.ShowDialog(this) != true) return;
+        if (dlg.ShowDialog(DialogOwner) != true) return;
         if (dlg.FileNames.Any(f => f.EndsWith(".rdp", StringComparison.OrdinalIgnoreCase)))
         {
             ImportRdpFiles(dlg.FileNames);
@@ -82,7 +82,7 @@ public partial class MainWindow
         }
         if (dlg.FileNames.Length > 1)
         {
-            MessageBox.Show(this, L.T("伺服器清單（.json）一次只能匯入一個檔案。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(DialogOwner, L.T("伺服器清單（.json）一次只能匯入一個檔案。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         ImportJsonFile(dlg.FileName);
@@ -106,12 +106,12 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            MessageBox.Show(this, L.T("無法讀取這個檔案：") + ex.Message, L.T("匯入失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(DialogOwner, L.T("無法讀取這個檔案：") + ex.Message, L.T("匯入失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (file == null || (file.Servers.Count == 0 && file.Tunnels.Count == 0))
         {
-            MessageBox.Show(this, L.T("這個檔案裡沒有伺服器。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(DialogOwner, L.T("這個檔案裡沒有伺服器。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         bool Exists(ServerProfile s) =>
@@ -151,7 +151,7 @@ public partial class MainWindow
         TunnelStore.Save(_tunnels);
         RefreshServers();
         _ = CheckOnlineAsync();
-        MessageBox.Show(this, L.F($"已加入 {addedS} 台伺服器、{addedT} 台跳板主機") + (skipped > 0 ? L.F($"，略過 {skipped} 項已存在的。") : L.T("。")) +
+        MessageBox.Show(DialogOwner, L.F($"已加入 {addedS} 台伺服器、{addedT} 台跳板主機") + (skipped > 0 ? L.F($"，略過 {skipped} 項已存在的。") : L.T("。")) +
                               (file.Passwords != null ? "\n\n" + L.F($"已還原 {restored} 組登入密碼。") : L.T("\n\n檔案裡沒有登入密碼，第一次連線時需要再輸入。")),
                         L.T("匯入伺服器清單"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
@@ -162,7 +162,7 @@ public partial class MainWindow
         string prompt = L.F($"「{name}」有加密，請輸入匯出時設定的檔案密碼。");
         for (string problem = ""; ; problem = L.T("密碼不對，或檔案已經損壞。") + "\n")
         {
-            var dlg = new PasswordDialog(problem + prompt, false, showRemember: false) { Owner = this, Title = L.T("匯入伺服器清單"), ShowActivated = IsActive };
+            var dlg = new PasswordDialog(problem + prompt, false, showRemember: false) { Owner = DialogOwner, Title = L.T("匯入伺服器清單"), ShowActivated = DialogOwner.IsActive };
             dlg.OkButton.Content = L.T("開啟");
             if (dlg.ShowDialog() != true) return null;
             if (ExportCrypto.Decrypt(text, dlg.Password) is { } plain) return plain;
@@ -184,7 +184,7 @@ public partial class MainWindow
         for (int page = 0; page < pages; page++)
         {
             var shown = entries.Skip(page * ImportReview.PageSize).Take(ImportReview.PageSize).ToList();
-            var answer = ConfirmDialog.Ask(this, pages > 1 ? title + L.F($"（第 {page + 1}／{pages} 頁）") : title, ImportReview.Describe(shown, entries.Count),
+            var answer = ConfirmDialog.Ask(DialogOwner, pages > 1 ? title + L.F($"（第 {page + 1}／{pages} 頁）") : title, ImportReview.Describe(shown, entries.Count),
                                            L.T("照原樣匯入"), L.T("清除這些設定後匯入"), L.T("不匯入"));
             if (answer is not (MessageBoxResult.Yes or MessageBoxResult.No)) return false;
             if (answer == MessageBoxResult.No) clear.AddRange(shown);
@@ -198,14 +198,14 @@ public partial class MainWindow
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path = System.IO.Path.Combine(home, ".ssh", "config");
         if (!File.Exists(path))
         {
-            MessageBox.Show(this, L.T("找不到 OpenSSH 的設定檔：") + "\n" + path, L.T("從 OpenSSH 設定檔匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(DialogOwner, L.T("找不到 OpenSSH 的設定檔：") + "\n" + path, L.T("從 OpenSSH 設定檔匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         List<ServerProfile> found;
         try { found = SshImport.FromOpenSsh(File.ReadAllText(path), home); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, L.F($"讀不到設定檔：{ex.Message}"), L.T("從 OpenSSH 設定檔匯入"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(DialogOwner, L.F($"讀不到設定檔：{ex.Message}"), L.T("從 OpenSSH 設定檔匯入"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         ImportSshServers(found, L.T("從 OpenSSH 設定檔匯入"), L.T("設定檔裡沒有寫明名稱的 Host。"),
@@ -231,11 +231,11 @@ public partial class MainWindow
         int skipped = found.Count - loaded.Count;
         if (loaded.Count == 0)
         {
-            MessageBox.Show(this, found.Count == 0 ? none : L.F($"找到的 {found.Count} 台都已經在清單裡了。"), title, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(DialogOwner, found.Count == 0 ? none : L.F($"找到的 {found.Count} 台都已經在清單裡了。"), title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         string names = string.Join("\n", loaded.Take(15).Select(s => "・" + s.DisplayName + (s.Name.Length > 0 ? "　" + s.Address : ""))) + (loaded.Count > 15 ? "\n…" : "");
-        if (ConfirmDialog.Ask(this, title, L.F($"找到 {loaded.Count} 台可以加入的 SSH 伺服器：") + "\n\n" + names +
+        if (ConfirmDialog.Ask(DialogOwner, title, L.F($"找到 {loaded.Count} 台可以加入的 SSH 伺服器：") + "\n\n" + names +
                               (skipped > 0 ? "\n\n" + L.F($"另外 {skipped} 台已經在清單裡，會略過。") : ""),
                               L.T("加入清單"), after: note, defaultYes: true) != MessageBoxResult.Yes) return;
         if (!ConfirmImport(loaded, [], title)) return;
@@ -243,7 +243,7 @@ public partial class MainWindow
         ServerStore.Save(_servers);
         RefreshServers();
         _ = CheckOnlineAsync();
-        SetStatus(L.F($"已加入 {loaded.Count} 台 SSH 伺服器"), DotOk);
+        SetSettingsStatus(L.F($"已加入 {loaded.Count} 台 SSH 伺服器"), DotOk);
     }
 
     /// <summary>匯入 Windows 遠端桌面的 .rdp 檔（可一次選多個）；同主機、Port、帳號的 RDP 伺服器已存在就略過。</summary>
@@ -268,7 +268,7 @@ public partial class MainWindow
             RefreshServers();
             _ = CheckOnlineAsync();
         }
-        MessageBox.Show(this, L.F($"已加入 {added} 台遠端桌面伺服器") + (skipped > 0 ? L.F($"，略過 {skipped} 台已存在的") : "") +
+        MessageBox.Show(DialogOwner, L.F($"已加入 {added} 台遠端桌面伺服器") + (skipped > 0 ? L.F($"，略過 {skipped} 台已存在的") : "") +
                               (failed > 0 ? L.F($"，{failed} 個檔案讀不到主機") : "") + L.T("。\n\n密碼不會從 .rdp 檔匯入，第一次連線時需要再輸入。"),
                         L.T("匯入遠端桌面檔"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
