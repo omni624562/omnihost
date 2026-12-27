@@ -415,9 +415,19 @@ static class ToolTests
             string[] Texts(OverviewDialog d) => [.. ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().Select(b => string.Join("|", ((Grid)b.Content).Children.OfType<TextBlock>().Select(t => t.Text)))];
             var commands = new List<string>();
             var one = await Query([full], c => { lock (commands) commands.Add(c); return Usage(12, 41, 94); });
-            T.Eq(Texts(one).Single(), "備份主機|12%|41%|94% " + T.Tr("快滿了") + "|" + T.Tr("已開機 {0} 天").Split("||")[^1].Replace("{0}", "63"), "CPU、記憶體、磁碟與開機時間");
+            T.Eq(Texts(one).Single(), "備份主機|12%|41%|94% " + T.Tr("快滿了") + " · /|" + T.Tr("已開機 {0} 天").Split("||")[^1].Replace("{0}", "63"), "CPU、記憶體、磁碟與開機時間");
             T.Eq(string.Join("\n", commands), OverviewDialog.Command, "只執行固定的查詢指令");
             one.Close();
+            // 最滿的不是「/」：網路磁碟由 df -l 排除；光碟和同一個裝置的其他掛載點不算
+            const string more = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000000 410000 590000 41% /\n/dev/sda1 1000000 410000 590000 41% /home\n" +
+                                "tmpfs 100 100 0 100% /run\n/dev/sr0 900 900 0 100% /media/cd\n/dev/sdb1 1000000 930000 70000 93% /var\n/dev/sdc1 1000000 910000 90000 91% /data\n";
+            var disks = await Query([full], _ => Usage(12, 41, 41) + more);
+            T.Eq(Texts(disks).Single().Split('|')[3], "93% " + T.Tr("快滿了") + " · /var", "顯示最滿的磁碟和它的位置");
+            var diskCell = (TextBlock)((Grid)((StackPanel)T.Fld(disks, "Rows")!).Children.OfType<Button>().Single().Content).Children[3];
+            T.Eq(diskCell.ToolTip as string, "/  41%\n/var  93%\n/data  91%", "滑鼠停在磁碟上列出全部");
+            T.Shot(disks, "overview-disks");
+            disks.Close();
+            T.Has(OverviewDialog.Command, "timeout -s KILL 5 df -Pkl", "只查本機磁碟，而且有時限");
 
             // 依連線先後給用量：哪一台拿到哪一份不固定，所以只看排序
             int n = 0;
@@ -459,7 +469,7 @@ static class ToolTests
         var rule = new HostWatch();
         rule.Alert += (title, text) => told.Add(title + "|" + text);
         string Report(bool watched, params OverviewDialog.Row[] rows) { told.Clear(); rule.Report(rows, watched); return string.Join(";", told); }
-        string Disk(int v) => T.Tr("磁碟已用 {0}%").Replace("{0}", v.ToString());
+        string Disk(int v, string mount = "/") => T.Tr("磁碟 {0} 已用 {1}%").Replace("{0}", mount).Replace("{1}", v.ToString());
         T.Eq(Report(false, Row(db, 1, 1, 95)), "", "沒開自動更新就不通知");
         rule = new HostWatch();
         rule.Alert += (title, text) => told.Add(title + "|" + text);
@@ -469,6 +479,8 @@ static class ToolTests
         T.Eq(Report(false, Row(db, 1, 1, 94)), "", "同一件事不重複通知");
         T.Eq(Report(false, Row(db, 1, 1, 88)) + Report(false, Row(db, 1, 1, 91)), "", "在 90% 上下時不一直通知");
         T.Eq(Report(false, Row(db, 1, 1, 80)) + Report(false, Row(db, 1, 1, 91)), "db-1|" + Disk(91), "恢復後又超過，再通知一次");
+        OverviewDialog.Row Two(int root, int var) => Row(db, 1, 1, root) with { Disks = [new("/dev/sda1", "/", root, 1, 1), new("/dev/sdb1", "/var", var, 1, 1)] };
+        T.Eq(Report(false, Two(91, 95)), "db-1|" + Disk(95, "/var"), "每個磁碟分開算：「/」通知過了，「/var」滿了還是要通知");
         T.Eq(Report(false, Row(web, 99, 1, 1)) + Report(false, Row(web, 5, 1, 1)) + Report(false, Row(web, 99, 1, 1)), "", "CPU 只是一下子很高，不通知");
         T.Eq(Report(false, Row(web, 98, 1, 1)), "web-1|" + T.Tr("CPU 用量 {0}%").Replace("{0}", "98"), "CPU 連續兩次都高才通知");
         rule.Set(5, true);

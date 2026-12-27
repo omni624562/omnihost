@@ -13,7 +13,11 @@ public partial class OverviewDialog : Window
         public double Cpu => Status!.CpuBusy >= 0 && Before is { CpuBusy: >= 0 } b && Status.CpuTotal > b.CpuTotal
             ? Math.Clamp((Status.CpuBusy - b.CpuBusy) * 100.0 / (Status.CpuTotal - b.CpuTotal), 0, 100) : -1;
         public double Memory => Status!.MemTotalKb > 0 && Status.MemAvailableKb >= 0 ? Math.Max(0, Status.MemTotalKb - Status.MemAvailableKb) * 100.0 / Status.MemTotalKb : -1;
-        double Highest => Math.Round(Math.Max(Math.Max(Cpu, Memory), Status!.DiskPercent), MidpointRounding.AwayFromZero);
+        /// <summary>本機的磁碟，同一個裝置只算一次；光碟一定是滿的，不算。</summary>
+        public List<HostStatus.Disk> Disks { get; init; } = [];
+        /// <summary>最滿的磁碟。</summary>
+        public HostStatus.Disk? Fullest => Disks.OrderByDescending(d => d.Percent).FirstOrDefault();
+        double Highest => Math.Round(Math.Max(Math.Max(Cpu, Memory), Fullest?.Percent ?? -1), MidpointRounding.AwayFromZero);
 
         /// <summary>排序用：0 = 90% 以上，1 = 連不上或讀不到，2 = 80% 以上，3 = 正常，4 = 還在查，5 = 不能查。</summary>
         public int Rank => Blocked ? 5 : Status != null ? Highest >= Bad ? 0 : Highest >= Warn ? 2 : 3 : Problem.Length > 0 ? 1 : 4;
@@ -22,7 +26,9 @@ public partial class OverviewDialog : Window
     internal const int Warn = 80, Bad = 90;
 
     /// <summary>CPU 用量要隔一下查兩次相減，所以先取一次，過 1 秒再查全部。內容固定，不含任何使用者或遠端給的文字。</summary>
-    internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command;
+    internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command + "; " + LocalDisks;
+    /// <summary>只查本機的磁碟；舊版 df 遇到斷線的網路磁碟仍可能卡住，所以最多等 5 秒。查不到時還有 HostStatus.Command 的「/」。</summary>
+    const string LocalDisks = "timeout -s KILL 5 df -Pkl";
     const string Mark = "omnihost-next";
 
     readonly List<ServerProfile> _servers;
@@ -48,7 +54,7 @@ public partial class OverviewDialog : Window
         Notify.Click += (_, _) => SaveWatch();
         (_tunnels, _manager, _known) = (tunnels, manager, MultiRun.KnownHosts(knownHosts));
         _servers = [.. servers.Where(s => s.Kind == ServerKind.Ssh)];
-        Fill(Header, [L.T("主機"), "CPU", L.T("記憶體"), L.T("磁碟（/）"), L.T("開機")]);
+        Fill(Header, [L.T("主機"), "CPU", L.T("記憶體"), L.T("磁碟"), L.T("開機")]);
         foreach (TextBlock t in Header.Children) { t.FontSize = 12; Color(t, "TextFillColorSecondaryBrush"); }
         Loaded += (_, _) => _ = QueryAsync();
     }
@@ -125,7 +131,10 @@ public partial class OverviewDialog : Window
     {
         if (r.ExitCode == null) return new(s, false, r.Problem);
         var parts = r.Output.Split(Mark, 2);
-        return parts.Length == 2 && HostStatus.Parse(parts[1]) is { } now ? new(s, false, "", now, HostStatus.Parse(parts[0])) : new(s, false, L.T("讀不到用量，可能不是 Linux"));
+        return parts.Length == 2 && HostStatus.Parse(parts[1]) is { } now ? new(s, false, "", now, HostStatus.Parse(parts[0]))
+        {
+            Disks = [.. (HostStatus.Mounts(parts[1]) ?? []).Where(d => !d.Device.StartsWith("/dev/sr", StringComparison.Ordinal)).DistinctBy(d => d.Device)],
+        } : new(s, false, L.T("讀不到用量，可能不是 Linux"));
     }
 
     void Show(string summary)
@@ -149,15 +158,17 @@ public partial class OverviewDialog : Window
         if (row.Status is { } s)
         {
             string Percent(double v) => v < 0 ? "—" : Math.Round(v, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
-            Fill(grid, [name, Percent(row.Cpu), Percent(row.Memory), Percent(s.DiskPercent) + (s.DiskPercent >= Bad ? " " + L.T("快滿了") : ""),
+            var disk = row.Fullest;
+            Fill(grid, [name, Percent(row.Cpu), Percent(row.Memory), disk == null ? "—" : Percent(disk.Percent) + (disk.Percent >= Bad ? " " + L.T("快滿了") : "") + " · " + disk.Mount,
                         s.Items(s).FirstOrDefault(i => i.Kind == "up")?.Value ?? "—"]);
-            foreach (var (i, value) in new[] { (1, row.Cpu), (2, row.Memory), (3, (double)s.DiskPercent) })
+            foreach (var (i, value) in new[] { (1, row.Cpu), (2, row.Memory), (3, disk?.Percent ?? -1.0) })
                 if (Math.Round(value, MidpointRounding.AwayFromZero) is >= Warn and var v)
                 {
                     var cell = (TextBlock)grid.Children[i];
                     cell.FontWeight = FontWeights.SemiBold;
                     Color(cell, v >= Bad ? "SystemFillColorCriticalBrush" : "SystemFillColorCautionBrush");
                 }
+            if (disk != null) ((TextBlock)grid.Children[3]).ToolTip = string.Join("\n", row.Disks.Select(d => $"{d.Mount}  {d.Percent}%")); // 位置太長時會被截斷
         }
         else
         {
@@ -179,7 +190,7 @@ public partial class OverviewDialog : Window
 
     static void Fill(Grid grid, string[] cells)
     {
-        foreach (double width in new[] { 2.0, 0.8, 0.9, 1.3, 1.4 }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
+        foreach (double width in new[] { 1.8, 0.7, 0.8, 1.9, 1.2 }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
         for (int i = 0; i < cells.Length; i++)
         {
             var t = new TextBlock { Text = cells[i], TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };

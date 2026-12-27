@@ -41,7 +41,7 @@ sealed class HostWatch
                 if (v >= OverviewDialog.Bad && sure && _told.Add((id, kind))) texts.Add(text(v));
                 else if (v is >= 0 and < Clear) _told.Remove((id, kind));
             }
-            Check("disk", row.Status!.DiskPercent, true, v => L.F($"磁碟已用 {v}%"));
+            foreach (var disk in row.Disks) Check("disk " + disk.Mount, disk.Percent, true, v => L.F($"磁碟 {disk.Mount} 已用 {v}%"));
             Check("memory", row.Memory, true, v => L.F($"記憶體已用 {v}%"));
             bool busy = row.Cpu >= OverviewDialog.Bad - 0.5;
             Check("cpu", row.Cpu, busy && _busy.Contains(id), v => L.F($"CPU 用量 {v}%"));

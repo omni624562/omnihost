@@ -255,11 +255,18 @@ sealed record HostStatus(long CpuBusy, long CpuTotal, long MemTotalKb, long MemA
     }
 
     /// <summary>DisksCommand 的輸出 → 「/」以外的磁碟（不含記憶體、系統用的虛擬檔案系統；同一個裝置只列一次）。看不懂就回傳 null。</summary>
-    public static List<Row>? Disks(string output)
+    public static List<Row>? Disks(string output) =>
+        Mounts(output) is not { } disks ? null
+            : [.. disks.Where(d => d.Mount != "/").Take(8).Select(d => new Row(d.Mount, Bracket($"{Size(d.UsedKb)} / {Size(d.TotalKb)}", d.Percent + "%"), Level(d.Percent)))];
+
+    public sealed record Disk(string Device, string Mount, int Percent, long UsedKb, long TotalKb);
+
+    /// <summary>df -Pk 的輸出 → 「/」和其他磁碟，不含虛擬檔案系統；看不懂就回傳 null。</summary>
+    public static List<Disk>? Mounts(string output)
     {
         string[] skipDevice = ["tmpfs", "devtmpfs", "udev", "none", "overlay", "shm", "efivarfs", "run", "dev", "cgroup", "cgroup2", "squashfs", "/dev/loop"];
         string[] skipMount = ["/proc", "/sys", "/dev", "/run", "/snap", "/var/lib/docker", "/var/lib/containers"];
-        var rows = new List<Row>();
+        var disks = new List<Disk>();
         var seen = new HashSet<string>();
         bool any = false;
         foreach (string line in output.Split('\n'))
@@ -268,10 +275,11 @@ sealed record HostStatus(long CpuBusy, long CpuTotal, long MemTotalKb, long MemA
             if (f.Length < 6 || !f[4].EndsWith('%') || !int.TryParse(f[4].TrimEnd('%'), out int percent) || !long.TryParse(f[1], out long total) || !long.TryParse(f[2], out long used)) continue;
             any = true;
             string mount = string.Join(' ', f.Skip(5));
-            if (mount == "/" || total <= 0 || skipDevice.Any(d => f[0].StartsWith(d, StringComparison.Ordinal))) continue;
+            if (mount == "/") { disks.Add(new(f[0], mount, percent, used, total)); continue; }
+            if (total <= 0 || skipDevice.Any(d => f[0].StartsWith(d, StringComparison.Ordinal))) continue;
             if (skipMount.Any(m => mount == m || mount.StartsWith(m + "/", StringComparison.Ordinal)) || !seen.Add(f[0])) continue;
-            if (rows.Count < 8) rows.Add(new Row(Clean(mount), Bracket($"{Size(used)} / {Size(total)}", percent + "%"), Level(percent)));
+            disks.Add(new(f[0], Clean(mount), percent, used, total));
         }
-        return any ? rows : null;
+        return any ? disks : null;
     }
 }
