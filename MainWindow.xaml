@@ -82,13 +82,12 @@
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-        <!-- 類型顏色：VNC 綠松、RDP 藍、SSH 紫、tunnel 琥珀（底色為同色 15%） -->
+        <!-- 類型顏色：VNC 綠松、RDP 藍、SFTP 紫（SSH 見 SshIcon）、tunnel 琥珀（底色為同色 15%） -->
         <SolidColorBrush x:Key="VncBrush" Color="#1D9E75"/>
         <SolidColorBrush x:Key="VncBack" Color="#1D9E75" Opacity="0.15"/>
         <SolidColorBrush x:Key="RdpBrush" Color="#378ADD"/>
         <SolidColorBrush x:Key="RdpBack" Color="#378ADD" Opacity="0.15"/>
         <SolidColorBrush x:Key="SshBrush" Color="#7F77DD"/>
-        <SolidColorBrush x:Key="SshBack" Color="#7F77DD" Opacity="0.15"/>
         <SolidColorBrush x:Key="TunnelBrush" Color="#BA7517"/>
         <SolidColorBrush x:Key="TunnelBack" Color="#BA7517" Opacity="0.15"/>
         <!-- 磚的連線狀態：已連線綠、連線中琥珀、中斷紅（中間色，淺色深色主題都看得清楚） -->
@@ -153,8 +152,7 @@
                             <Grid>
                                 <TextBlock x:Name="Glyph" Style="{StaticResource TileGlyph}" Text="&#xE7F4;"
                                            Foreground="{StaticResource VncBrush}"/>
-                                <local:TerminalIcon x:Name="SshGlyph" Width="26" Height="26" StrokeThickness="1.6" Visibility="Collapsed"
-                                                    TextElement.Foreground="{StaticResource SshBrush}"/>
+                                <local:SshIcon x:Name="SshGlyph" Width="52" Height="52" Visibility="Collapsed"/>
                             </Grid>
                         </Border>
                         <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,0"
@@ -213,7 +211,7 @@
                 <DataTrigger Binding="{Binding Kind}" Value="Ssh">
                     <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/>
                     <Setter TargetName="SshGlyph" Property="Visibility" Value="Visible"/>
-                    <Setter TargetName="IconBack" Property="Background" Value="{StaticResource SshBack}"/>
+                    <Setter TargetName="IconBack" Property="Background" Value="Transparent"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -256,8 +254,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="Glyph" Style="{StaticResource TileGlyph}" FontSize="18" HorizontalAlignment="Left" Text="&#xE7F4;"
                                    Foreground="{StaticResource VncBrush}"/>
-                        <local:TerminalIcon x:Name="SshGlyph" Width="18" Height="18" StrokeThickness="1.1" Visibility="Collapsed" HorizontalAlignment="Left"
-                                            TextElement.Foreground="{StaticResource SshBrush}"/>
+                        <local:SshIcon x:Name="SshGlyph" Width="20" Height="20" Visibility="Collapsed" HorizontalAlignment="Left"/>
                         <DockPanel Grid.Column="1" HorizontalAlignment="Left" Margin="0,0,12,0">
                             <TextBlock DockPanel.Dock="Right" Text="&#xE70B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Margin="8,1,0,0"
                                        VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
@@ -638,8 +635,7 @@
                                             AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '連線 {0}'}}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock x:Name="Glyph" Style="{StaticResource TileGlyph}" FontSize="16" Margin="0,0,8,0" Text="&#xE7F4;" Foreground="{StaticResource VncBrush}"/>
-                                            <local:TerminalIcon x:Name="SshGlyph" Width="16" Height="16" StrokeThickness="1" Margin="0,0,8,0" Visibility="Collapsed"
-                                                                TextElement.Foreground="{StaticResource SshBrush}"/>
+                                            <local:SshIcon x:Name="SshGlyph" Width="18" Height="18" Margin="0,0,8,0" Visibility="Collapsed"/>
                                             <TextBlock Text="{Binding DisplayName}" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>

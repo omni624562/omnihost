@@ -49,9 +49,9 @@ static class LookTests
         await Task.Delay(200);
         T.Ok(Math.Abs(((RectangleGeometry)host.Clip).Rect.Width - host.ActualWidth) < 1, "改變視窗大小後重新切");
         await TabMenus(w, ssh);
-        // SSH 圖示：>_，不是 Windows 的 C:\
+        // SSH 圖示：黑底的 >_，不是 Windows 的 C:\
         static IEnumerable<DependencyObject> Tree(DependencyObject o) => Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(o)).Select(i => VisualTreeHelper.GetChild(o, i)).SelectMany(c => Tree(c).Prepend(c));
-        bool Terminal(DependencyObject o) => Tree(o).OfType<TerminalIcon>().Any(i => i.IsVisible && Of(i.Stroke) == Of(w.FindResource("SshBrush"))) && !Tree(o).OfType<TextBlock>().Any(b => b.IsVisible && b.Text == "\uE756");
+        bool Terminal(DependencyObject o) => Tree(o).OfType<SshIcon>().Any(i => i.IsVisible) && !Tree(o).OfType<TextBlock>().Any(b => b.IsVisible && b.Text == "\uE756");
         T.Ok(Terminal(header), "分頁的 SSH 圖示是終端機符號");
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
         await Task.Delay(300);
