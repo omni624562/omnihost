@@ -89,6 +89,27 @@ static class LookTests
         await T.Until(() => round != null, 5);
         var settings = round.Items.OfType<MenuItem>().Single(m => m.Items.Count > 0);
         T.Ok(settings.Items.OfType<MenuItem>().Select(m => m.Header is TextBlock t ? t.Text : (string)m.Header).SequenceEqual(((Button)T.Fld(w, "SettingsButton")!).ContextMenu!.Items.OfType<MenuItem>().Select(m => (string)m.Header)), "圓鈕選單的「設定」和齒輪選單相同");
+        // 分頁名稱和其他項目對齊、目前分頁的標記、分組與順序
+        double X(MenuItem m) => ((FrameworkElement)m.Header).TranslatePoint(new Point(), round).X;
+        var rows = round.Items.OfType<MenuItem>().ToList();
+        T.Ok(rows.Max(X) - rows.Min(X) < 1, $"圓鈕選單的文字全部對齊（{rows.Min(X):0.#}～{rows.Max(X):0.#}）");
+        T.Eq(string.Join(",", rows.Select(m => m.FontSize).Distinct()), "14", "字一樣大");
+        T.Eq(rows.Count(m => m.Icon is Grid { Children.Count: 2 } && Of(m.Background) == Of((Brush)w.FindResource("AccentFillColorDefaultBrush"))), 1, "只有目前的分頁有短線和強調色底");
+        T.Ok(rows[^1].Header is TextBlock last && last.Text == T.Tr("最小化") || T.Fld(T.Fld(w, "_active")!, "View") != null, "首頁沒有「中斷連線」，最後是最小化");
+        foreach (string theme in new[] { "light", "dark" })
+            foreach (string palette in new[] { "", "forest" })
+            {
+                Appearance.Set(new(theme, Palette: palette));
+                T.Inv(w, "SelectTab", T.Tabs(w).Last());
+                round.IsOpen = false;
+                handle.IsOpen = true; // 測試時別的視窗搶走焦點，圓鈕與選單會自己關掉
+                T.Inv(w, "OpenHandleMenu");
+                for (int i = 0; i < 5; i++) { await Task.Delay(200); if (round.IsOpen) break; handle.IsOpen = round.IsOpen = true; }
+                if (PresentationSource.FromVisual(round) is HwndSource shown) T.Shot(shown.Handle, $"round-{theme}{palette}");
+                if (PresentationSource.FromVisual((Visual)handle.Child) is HwndSource pill) T.Shot(pill.Handle, $"pill-{theme}{palette}");
+                T.Has(string.Join("|", round.Items.OfType<MenuItem>().TakeLast(2).Select(m => ((TextBlock)m.Header).Text)), T.Tr("最小化") + "|" + T.Tr("中斷連線"), "最後兩項是最小化、中斷連線");
+            }
+        settings = round.Items.OfType<MenuItem>().Single(m => m.Items.Count > 0 && ((MenuItem)m.Items[0]!).Header is TextBlock first && first.Text == T.Tr("設定…"));
         ((MenuItem)settings.Items[0]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         await Task.Delay(200);
         T.Ok(T.Fld(w, "_settings") is SettingsWindow { IsVisible: true }, "從圓鈕選單也能打開設定視窗");

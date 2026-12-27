@@ -267,7 +267,7 @@ public partial class MainWindow
     void HandleButton_Click(object sender, RoutedEventArgs e) => OpenHandleMenu();
 
     /// <summary>
-    /// 圓鈕的功能選單：分頁切換、新增連線、截圖、設定、顯示標題列、中斷，最底下是最小化。
+    /// 圓鈕的功能選單：分頁切換、新增連線、截圖、設定、顯示標題列、離開全螢幕、最小化，最底下是中斷。
     /// 選單跟著圓鈕出現，靠近螢幕邊緣時會自動往上或往左開。
     /// </summary>
     void OpenHandleMenu()
@@ -295,22 +295,18 @@ public partial class MainWindow
             return item;
         }
 
-        // 分頁：圖示用分頁的類型顏色；目前的分頁左邊藍色短條、淡色底、右邊打勾；有顏色標籤的名稱後面加色點
+        // 分頁：圖示用分頁的類型顏色；目前的分頁用強調色的淡色底、粗體、最左邊一條短線；有顏色標籤的名稱後面加色點
         foreach (var t in _tabs)
         {
             var tab = t;
             bool on = tab == _active;
             var title = new TextBlock { Text = tab.Title.Text, MaxWidth = 300, TextTrimming = TextTrimming.CharacterEllipsis,
                                         VerticalAlignment = VerticalAlignment.Center, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
-            var bar = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(0, 0, 8, 0),
-                                   VerticalAlignment = VerticalAlignment.Center };
-            if (on) bar.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(bar);
             row.Children.Add(title);
             if (tab.View?.Profile.ColorBrush is { } tag)
                 row.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = tag, Margin = new Thickness(8, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            var icon = new TextBlock { FontFamily = iconFont, FontSize = 14 };
+            var icon = new TextBlock { FontFamily = iconFont, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
             if (tab.View is { } tv)
             {
                 var (glyph, brushKey) = TabKind(tv.Profile, tv is SftpView);
@@ -318,8 +314,17 @@ public partial class MainWindow
                 icon.Foreground = (Brush)FindResource(brushKey);
             }
             else icon.Text = "\uE80F"; // 首頁
-            var item = new MenuItem { Header = row, Icon = icon, InputGestureText = on ? "✓" : "" };
-            if (on) item.SetResourceReference(BackgroundProperty, "SubtleFillColorSecondaryBrush");
+            var mark = new Grid(); // 短線畫在圖示左邊的空白處，名稱才會和其他項目對齊
+            mark.Children.Add(icon);
+            if (on)
+            {
+                var bar = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(-8, 0, 0, 0),
+                                       HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+                bar.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
+                mark.Children.Add(bar);
+            }
+            var item = new MenuItem { Header = row, Icon = mark };
+            if (on) item.SetResourceReference(BackgroundProperty, "MenuCurrentBrush");
             AutomationProperties.SetName(item, (on ? L.T("目前分頁 ") : L.T("分頁 ")) + tab.Title.Text);
             item.Click += (_, _) => SelectTab(tab);
             menu.Items.Add(item);
@@ -346,8 +351,11 @@ public partial class MainWindow
             if (src is MenuItem m) Item(((TextBlock)m.Icon).Text, (string)m.Header, () => m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, m)), settings);
             else settings.Items.Add(new Separator());
         }
+        menu.Items.Add(new Separator());
         Item("\uE70D", L.T("顯示標題列"), OpenTitleBar);
         Item("\uE73F", L.T("離開全螢幕"), ExitFullscreen);
+        // 最小化：用一般選單項目（自訂的整排按鈕點了收不到）；等選單關好再縮小視窗
+        Item("\uE921", L.T("最小化"), () => Dispatcher.BeginInvoke(() => SystemCommands.MinimizeWindow(this)));
 
         // 中斷連線用紅字，跟其他項目分開，免得誤按
         if (v != null)
@@ -357,10 +365,6 @@ public partial class MainWindow
                             () => UserCloseTab(_active));
             stop.SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
         }
-
-        // 最小化：用一般選單項目（自訂的整排按鈕點了收不到）；等選單關好再縮小視窗
-        menu.Items.Add(new Separator());
-        Item("\uE921", L.T("最小化"), () => Dispatcher.BeginInvoke(() => SystemCommands.MinimizeWindow(this)));
         menu.IsOpen = true;
     }
 

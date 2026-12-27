@@ -132,6 +132,8 @@ static class Appearance
         Application.Current.Resources["SelectedRowBrush"] = new SolidColorBrush(accent) { Opacity = 0.28 };
         // 選單：滑過用強調色的淡色底，外框比系統樣式深一點，和後面的畫面分得開
         Application.Current.Resources["MenuBarItemBackgroundSelected"] = new SolidColorBrush(((SolidColorBrush)Application.Current.FindResource("AccentFillColorDefaultBrush")).Color) { Opacity = IsDark ? 0.24 : 0.12 };
+        // 圓鈕選單裡目前的分頁：同一個顏色，比滑過深一點
+        Application.Current.Resources["MenuCurrentBrush"] = new SolidColorBrush(((SolidColorBrush)Application.Current.FindResource("AccentFillColorDefaultBrush")).Color) { Opacity = IsDark ? 0.3 : 0.2 };
         foreach (string key in new[] { "ContextMenuBorderBrush", "FlyoutBorderBrush" })
             Application.Current.Resources[key] = Application.Current.FindResource("ControlStrokeColorSecondaryBrush");
         foreach (Window w in Application.Current.Windows) PaintWindow(w);
