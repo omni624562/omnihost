@@ -48,10 +48,11 @@ public partial class MainWindow
     /// <summary>
     /// 最後一個遠端畫面關掉就離開全螢幕。重新連線是先關再開同一台，不算：
     /// 等這次操作做完、輸入密碼的視窗也關掉後再看。
+    /// 終端機的 WebView2 還在關閉時還原視窗，Windows 會只做一半：大小沒變，之後也還原不了，所以先等它關完。
     /// </summary>
     async Task LeaveFullscreenIfEmptyAsync()
     {
-        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        await Task.Delay(500);
         while (OwnedWindows.Count > 0) await Task.Delay(200);
         if (_fullscreen && !_tabs.Any(t => t.Window == null && IsScreen(t.View))) ExitFullscreen();
     }
