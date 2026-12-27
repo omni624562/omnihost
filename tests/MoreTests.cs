@@ -172,6 +172,23 @@ static class MoreTests
         using (var ask = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell", $"-NoProfile -Command \"(Get-CimInstance Win32_Process -Filter 'ProcessId={web.CoreWebView2.BrowserProcessId}').CommandLine\"") { RedirectStandardOutput = true, CreateNoWindow = true })!)
             T.Has(await ask.StandardOutput.ReadToEndAsync(), "HideCursorWhileTyping", "WebView2 收到關閉的參數");
 
+        T.Section("看不到視窗時少用記憶體");
+        string Level() => web.CoreWebView2.MemoryUsageTargetLevel.ToString();
+        T.Eq(Level(), "Normal", "視窗開著：一般");
+        w.Hide();
+        T.Eq(Level(), "Low", "縮到通知區：少用");
+        await web.CoreWebView2.ExecuteScriptAsync("window.stillRunning = 1");
+        T.Eq(await web.CoreWebView2.ExecuteScriptAsync("window.stillRunning"), "1", "頁面照常執行");
+        w.Show();
+        T.Eq(Level(), "Normal", "開回來：一般");
+        w.WindowState = WindowState.Minimized;
+        await T.Until(() => Level() == "Low", 5);
+        T.Eq(Level(), "Low", "最小化：少用");
+        w.WindowState = WindowState.Normal;
+        await T.Until(() => Level() == "Normal", 5);
+        T.Eq(Level(), "Normal", "還原：一般");
+        T.Eq(((ISessionView)view).State.ToString(), "Connected", "連線沒有中斷");
+
         T.Section("設定裡的字型");
         async Task<string> Now() { await Task.Delay(300); return await web.CoreWebView2.ExecuteScriptAsync("term.options.fontFamily.split(',')[0] + '|' + term.options.fontSize"); }
         T.Eq(await Now(), "\"'Cascadia Mono'|14\"", "沒改過設定：預設字型與字級");

@@ -57,6 +57,38 @@ public partial class SshView : UserControl, ISessionView
         Tunnel = tunnel;
         ShortDetail = tunnel == null ? L.T("連線中…") : L.F($"經由 {tunnel.DisplayName} 連線中…");
         PaintFrame();
+        Loaded += (_, _) => WatchWindow();
+        Unloaded += (_, _) => WatchWindow();
+    }
+
+    // ── 視窗縮到通知區或最小化時，讓 WebView2 少用記憶體 ──────────
+
+    Window? _window; // 目前所在的視窗：主視窗，或移出去的獨立視窗
+
+    void WatchWindow()
+    {
+        var window = Window.GetWindow(this);
+        if (window == _window) return;
+        if (_window != null) { _window.StateChanged -= Window_StateChanged; _window.IsVisibleChanged -= Window_VisibleChanged; }
+        _window = window;
+        if (_window != null) { _window.StateChanged += Window_StateChanged; _window.IsVisibleChanged += Window_VisibleChanged; }
+        UpdateMemoryUse();
+    }
+
+    void Window_StateChanged(object? sender, EventArgs e) => UpdateMemoryUse();
+    void Window_VisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateMemoryUse();
+
+    /// <summary>看不到視窗時請 WebView2 把用不到的記憶體還給系統；頁面照常執行，連線與輸出不受影響。</summary>
+    void UpdateMemoryUse()
+    {
+        if (_closing || _window == null) return;
+        bool hidden = !_window.IsVisible || _window.WindowState == WindowState.Minimized;
+        try
+        {
+            if (Web.CoreWebView2 is { } core)
+                core.MemoryUsageTargetLevel = hidden ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+        }
+        catch (Exception) { } // 舊版 WebView2 沒有這個設定：不影響使用
     }
 
     public async Task RunAsync(string? password, TunnelManager tunnels)
@@ -222,6 +254,7 @@ public partial class SshView : UserControl, ISessionView
         _environment ??= CreateEnvironmentAsync();
         await Web.EnsureCoreWebView2Async(await _environment);
         var core = Web.CoreWebView2;
+        UpdateMemoryUse(); // 在通知區自動重新連線時，視窗一開始就是藏著的
         core.Settings.AreDefaultContextMenusEnabled = false;   // 右鍵交給終端機（複製／貼上）
         core.Settings.AreBrowserAcceleratorKeysEnabled = false; // Ctrl+F、F5 等送進終端機
         core.Settings.AreDevToolsEnabled = false;
