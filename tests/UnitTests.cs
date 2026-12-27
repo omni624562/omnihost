@@ -217,6 +217,7 @@ static class UnitTests
         Forwards();
         HostStatusParsing();
         SafeWrite();
+        NativeText();
         LanguageFile();
         Backups();
     }
@@ -430,6 +431,19 @@ static class UnitTests
         T.Has(Lines(), warning, "匯入時特別說明遠端轉送");
         risky.Forwards = "8080:80";
         T.Lacks(Lines(), warning, "只有本機轉送時不出現那句");
+    }
+
+    /// <summary>傳文字的 Windows 函式都要指定 Unicode；沒指定時，英文版 Windows 準備的空間不夠，會寫壞記憶體，在中文版測不出來。</summary>
+    static void NativeText()
+    {
+        T.Section("呼叫 Windows 的函式");
+        var wrong = typeof(AppPaths).Assembly.GetTypes()
+            .SelectMany(t => t.GetMethods(T.F | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly))
+            .Select(m => (Method: m, Import: (System.Runtime.InteropServices.DllImportAttribute?)Attribute.GetCustomAttribute(m, typeof(System.Runtime.InteropServices.DllImportAttribute))))
+            .Where(x => x.Import != null && x.Import.CharSet != System.Runtime.InteropServices.CharSet.Unicode &&
+                        x.Method.GetParameters().Any(p => p.ParameterType == typeof(char[]) || p.ParameterType == typeof(string) || p.ParameterType == typeof(StringBuilder)))
+            .Select(x => x.Method.DeclaringType!.Name + "." + x.Method.Name);
+        T.Eq(string.Join(", ", wrong), "", "有文字參數的都指定 Unicode");
     }
 
     static void SafeWrite()

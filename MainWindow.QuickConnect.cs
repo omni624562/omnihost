@@ -16,7 +16,8 @@ public partial class MainWindow
     const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint mods, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
-    [DllImport("user32.dll")] static extern int ToUnicodeEx(uint vk, uint scan, byte[] state, [Out] char[] text, int size, uint flags, IntPtr layout);
+    // 一定要指定 Unicode：預設的 Ansi 在英文版 Windows 只準備一半的空間，函式會寫超出去，程式就當掉
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ToUnicodeEx(uint vk, uint scan, byte[] state, [Out] char[] text, int size, uint flags, IntPtr layout);
     [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
 
     /// <summary>Ctrl+Alt+數字在這個鍵盤配置會打出字（例如德文鍵盤的 { [ ] }）：不能拿來當快速鍵。</summary>
