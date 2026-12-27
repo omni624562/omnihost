@@ -28,6 +28,40 @@ static class LookTests
         await Settings(w); // 最後會鎖定，放在最後
     }
 
+    /// <summary>滑鼠移到分頁上的樣子。不動使用者的滑鼠，直接改控制項的「滑鼠在上面」狀態。</summary>
+    static async Task TabHover(MainWindow w)
+    {
+        T.Section("滑鼠移到分頁上");
+        var key = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+        static IEnumerable<DependencyObject> Tree(DependencyObject o) => Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(o)).Select(i => VisualTreeHelper.GetChild(o, i)).SelectMany(c => Tree(c).Prepend(c));
+        object home = T.Tabs(w)[0], tab = T.Tabs(w).Last();
+        var header = (Border)T.Fld(tab, "Header")!;
+        var pill = (Border)T.Fld(tab, "Hover")!;
+        var close = Tree(header).OfType<Button>().Last();
+        var circle = Tree(close).OfType<System.Windows.Shapes.Ellipse>().Single();
+        T.Ok(!pill.IsVisible, "正在看的分頁不加底色");
+        T.Inv(w, "SelectTab", home);
+        w.UpdateLayout();
+        T.Ok(pill.IsVisible && pill.Opacity == 0, "滑鼠不在上面：沒有底色");
+        header.SetValue(key, true);
+        T.Ok(pill.Opacity > 0 && circle.Opacity == 0, "滑鼠在分頁上：有底色，× 沒有圓形");
+        var at = close.TransformToAncestor(header).TransformBounds(new Rect(close.RenderSize));
+        var around = pill.TransformToAncestor(header).TransformBounds(new Rect(pill.RenderSize));
+        T.Ok(around.Contains(at) && pill.CornerRadius.TopLeft == 8 && around.Top >= 2 && around.Bottom <= header.ActualHeight - 2, "底色包住 ×，四角是圓的，上下留空隙");
+        T.Ok(System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(header), "整個分頁都收得到滑鼠");
+        await Task.Delay(100);
+        T.Shot(w, "tab-hover");
+        close.SetValue(key, true);
+        T.Ok(pill.Opacity > 0 && circle.Opacity > 0 && circle.ActualWidth == circle.ActualHeight, "滑鼠在 × 上：分頁底色還在，× 多一個圓形");
+        await Task.Delay(100);
+        T.Shot(w, "tab-hover-close");
+        header.SetValue(key, false);
+        close.SetValue(key, false);
+        T.Ok(pill.Opacity == 0 && circle.Opacity == 0, "滑鼠離開：都不見");
+        header.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        T.Ok(T.Fld(w, "_active") == tab, "按 × 旁邊的空隙也會切到這個分頁");
+    }
+
     static async Task Frame(MainWindow w)
     {
         T.Section("分頁和外框連成一區");
@@ -48,6 +82,7 @@ static class LookTests
         w.Width = 900;
         await Task.Delay(200);
         T.Ok(Math.Abs(((RectangleGeometry)host.Clip).Rect.Width - host.ActualWidth) < 1, "改變視窗大小後重新切");
+        await TabHover(w);
         await TabMenus(w, ssh);
         // SSH 圖示：黑底的 >_，不是 Windows 的 C:\
         static IEnumerable<DependencyObject> Tree(DependencyObject o) => Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(o)).Select(i => VisualTreeHelper.GetChild(o, i)).SelectMany(c => Tree(c).Prepend(c));

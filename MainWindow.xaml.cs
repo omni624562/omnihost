@@ -33,6 +33,8 @@ public partial class MainWindow : Window
         /// <summary>這次連線的記錄（直接連線沒有）。</summary>
         public ConnectionLog.Session? Log;
         public required Button Select;
+        /// <summary>滑鼠移到分頁上時的圓角底色。</summary>
+        public required Border Hover;
         /// <summary>頁籤上緣的顏色標籤色條（只有連線分頁有）。</summary>
         public Border? ColorStrip;
         /// <summary>SSH 終端機分頁的右側分割窗格（null = 沒分割）。</summary>

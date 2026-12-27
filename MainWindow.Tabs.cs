@@ -64,7 +64,7 @@ public partial class MainWindow
         // 標題用透明按鈕，滑鼠、鍵盤與協助工具都能選取分頁；在標題列裡要設 IsHitTestVisibleInChrome 才點得到
         var select = new Button
         {
-            Content = row, Style = (Style)FindResource("TitleButton"),
+            Content = row, Style = (Style)FindResource("TabButton"),
             Padding = new Thickness(iconOnly ? 10 : 12, 0, closable ? 4 : (iconOnly ? 10 : 12), 0),
             ToolTip = title,
         };
@@ -75,7 +75,9 @@ public partial class MainWindow
         headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerRow.Children.Add(select);
         // 連線分頁的頁籤上緣有顏色標籤色條（伺服器沒設定顏色時隱藏）
+        var hover = new Border { Style = (Style)FindResource("TabHover") };
         var headerGrid = new Grid();
+        headerGrid.Children.Add(hover);
         headerGrid.Children.Add(headerRow);
         Border? strip = null;
         if (closable)
@@ -92,6 +94,7 @@ public partial class MainWindow
             Height = 34,
             Child = headerGrid,
         };
+        System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(header, true); // 整個分頁都收得到滑鼠，底色才不會移到邊上就不見
         foreach (bool left in new[] { true, false })
         {
             var curve = new Path
@@ -105,16 +108,17 @@ public partial class MainWindow
         }
 
         var tab = new Tab { Header = header, Title = titleText, Dot = dot, Content = content, View = content as ISessionView,
-                            Select = select, ColorStrip = strip, Bell = bell };
+                            Select = select, Hover = hover, ColorStrip = strip, Bell = bell };
         UpdateTabColor(tab);
         select.Click += (_, _) => SelectTab(tab);
+        header.MouseLeftButtonUp += (_, _) => { if (_active != tab) SelectTab(tab); }; // × 旁邊的空隙：按鈕自己處理掉的不會傳到這裡
         if (closable)
         {
             var close = new Button
             {
-                Content = "", Style = (Style)FindResource("TitleButton"),
+                Content = "", Style = (Style)FindResource("TabCloseButton"),
                 FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 9,
-                Padding = new Thickness(6, 0, 6, 0), Height = 22, Margin = new Thickness(0, 0, 4, 0), ToolTip = L.T("關閉分頁"),
+                Margin = new Thickness(0, 0, 6, 0), ToolTip = L.T("關閉分頁"),
             };
             close.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush"); // 深色標題列時跟著變
             AutomationProperties.SetName(close, L.T("關閉 ") + title);
@@ -383,6 +387,7 @@ public partial class MainWindow
             Appearance.Mark(t.Header, on && t.View?.Profile.HasColor != true);
             if (on) t.Header.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
             else t.Header.Background = Brushes.Transparent;
+            t.Hover.Visibility = on ? Visibility.Collapsed : Visibility.Visible; // 正在看的分頁已經有自己的底色
             Panel.SetZIndex(t.Header, on ? 1 : 0); // 弧角蓋在旁邊的頁籤上面
         }
     }
