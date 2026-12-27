@@ -33,6 +33,11 @@ jobs:
         shell: pwsh
         run: ./tests/run.ps1 -Only unit
 
+      # 在 GitHub 的英文版 Windows 上實際啟動一次：有些錯誤在中文版 Windows 上不會發生
+      - name: 產生執行檔並檢查能啟動
+        shell: pwsh
+        run: ./publish.ps1
+
       - name: 上傳測試記錄
         if: failure()
         uses: actions/upload-artifact@v7
