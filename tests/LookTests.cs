@@ -56,6 +56,7 @@ static class LookTests
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
         await Task.Delay(300);
         T.Ok(Terminal((DependencyObject)T.Fld(T.Tabs(w)[0], "Content")!), "首頁磚的 SSH 圖示是終端機符號");
+        T.Eq(ssh.Profile.TileText, T.Tr("已連線 · ") + "SSH", "已連線的磚：寫法和其他磚一樣，不列「終端機」");
         T.Shot(w, "icon-home");
         T.Inv(w, "SelectTab", T.Tabs(w).Last());
         await Task.Delay(200);

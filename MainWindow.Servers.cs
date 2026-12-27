@@ -296,15 +296,10 @@ public partial class MainWindow
         if (live.Count > 0)
         {
             s.TileStatus = "Connected";
-            if (s.IsSsh)
-            {
-                // SSH 可開多個分頁，列出各有幾個；點磚會切到開著的終端機（要再開一個用磚或分頁的選單）
-                static string Part(string name, int n) => n == 0 ? "" : n == 1 ? name : $"{name} ×{n}";
-                var parts = new[] { Part(L.T("終端機"), live.Count(v => v is not SftpView)), Part(L.T("檔案"), live.Count(v => v is SftpView)) }
-                            .Where(x => x.Length > 0);
-                s.TileText = L.T("已連線（") + string.Join(L.T("、"), parts) + L.T("）");
-            }
-            else s.TileText = L.T("已連線 · 按一下切換");
+            // SSH 可開多個分頁，多於一個時寫出數量；點磚會切到開著的終端機（要再開一個用磚或分頁的選單）
+            static string Part(string name, int n) => n == 0 ? "" : n == 1 ? name : $"{name} ×{n}";
+            var parts = new[] { Part(s.KindText, live.Count(v => v is not SftpView)), Part("SFTP", live.Count(v => v is SftpView)) }.Where(x => x.Length > 0);
+            s.TileText = L.T("已連線 · ") + string.Join(" + ", parts);
         }
         else if (views.Any(v => v.State == SessionState.Connecting)) (s.TileStatus, s.TileText) = ("Connecting", L.T("連線中…"));
         // 出錯中斷才用紅色；自己登出、正常結束的不算錯誤

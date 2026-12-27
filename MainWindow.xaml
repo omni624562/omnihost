@@ -160,8 +160,8 @@
                         <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,0"
                                    TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
-                            <!-- 線上狀態小點（O2）：綠 = 線上、灰 = 離線 -->
-                            <Ellipse x:Name="OnlineDot" Width="7" Height="7" Margin="0,1,5,0" VerticalAlignment="Center"
+                            <!-- 狀態小點：綠 = 線上或已連線、灰 = 離線、琥珀 = 連線中、紅 = 連線中斷 -->
+                            <Ellipse x:Name="StateDot" Width="7" Height="7" Margin="0,1,5,0" VerticalAlignment="Center"
                                      Visibility="Collapsed"/>
                             <TextBlock x:Name="Sub" Text="{Binding SubText}" FontSize="12" MaxWidth="148"
                                        TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
@@ -171,9 +171,6 @@
                 <!-- 顏色標籤：磚上緣的色條 -->
                 <Border Height="5" VerticalAlignment="Top" CornerRadius="8,8,0,0" IsHitTestVisible="False"
                         Background="{Binding ColorBrush}" Visibility="{Binding HasColor, Converter={StaticResource BoolToVis}}"/>
-                <!-- 連線狀態亮點（有分頁時才顯示） -->
-                <Ellipse x:Name="StateDot" Width="9" Height="9" Margin="10,10,0,0" HorizontalAlignment="Left"
-                         VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed"/>
                 <!-- 有備註的小圖示（內容在磚的提示裡） -->
                 <TextBlock Text="&#xE70B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Margin="0,14,36,0"
                            HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False"
@@ -201,12 +198,12 @@
                     <Setter TargetName="Sub" Property="Foreground" Value="{StaticResource StateError}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding OnlineState}" Value="Online">
-                    <Setter TargetName="OnlineDot" Property="Visibility" Value="Visible"/>
-                    <Setter TargetName="OnlineDot" Property="Fill" Value="{StaticResource StateOk}"/>
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{StaticResource StateOk}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding OnlineState}" Value="Offline">
-                    <Setter TargetName="OnlineDot" Property="Visibility" Value="Visible"/>
-                    <Setter TargetName="OnlineDot" Property="Fill" Value="{DynamicResource TextFillColorTertiaryBrush}"/>
+                    <Setter TargetName="StateDot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="StateDot" Property="Fill" Value="{DynamicResource TextFillColorTertiaryBrush}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Kind}" Value="Rdp">
                     <Setter TargetName="Glyph" Property="Text" Value="&#xE977;"/>
