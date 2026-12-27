@@ -231,6 +231,7 @@ public partial class MainWindow
         {
             if (live)
             {
+                Item("\uE721", L.T("搜尋"), Here(ssh.OpenSearch), keys: "Ctrl+Shift+F");
                 FillSnippets(Item("\uE943", L.T("指令片段"), null), tab, ssh);
                 if (AiSettings.Current.Enabled) Item("\uE8BD", L.T("AI 助理"), Here(ssh.ToggleAi), keys: "Ctrl+Shift+A");
             }

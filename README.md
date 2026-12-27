@@ -44,6 +44,7 @@ Windows 上的遠端連線工具：把 VNC、Windows 遠端桌面（RDP）、SSH
 | Ctrl+Alt+← / → | 切換分頁 |
 | Ctrl+Alt+Enter | 全螢幕 |
 | Ctrl+F | 搜尋伺服器（首頁） |
+| Ctrl+Shift+F | 搜尋 SSH 終端機的內容，包含已經捲上去的 |
 
 ## 資料存在哪裡
 

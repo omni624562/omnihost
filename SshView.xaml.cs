@@ -271,6 +271,13 @@ public partial class SshView : UserControl, ISessionView
         }
     }
 
+    /// <summary>打開終端機的搜尋框（同 Ctrl+Shift+F）。</summary>
+    public void OpenSearch()
+    {
+        FocusScreen();
+        Web.CoreWebView2?.PostWebMessageAsJson("{\"type\":\"search\"}");
+    }
+
     // ── AI 助理 ─────────────
 
     AiPanel? _ai;

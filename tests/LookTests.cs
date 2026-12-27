@@ -140,7 +140,7 @@ static class LookTests
         string Names(object t) => string.Join("|", T.TabMenu(w, t).Select(m => (string)m.Header));
         string Want(params string[] zh) => string.Join("|", zh.Select(z => T.Tr(z)));
         string[] common = ["重新連線", "再開一個分頁", "移到獨立視窗", "關閉其他分頁", "關閉右邊的分頁", "中斷連線並關閉分頁"];
-        T.Eq(Names(tab), Want(["指令片段", "分割窗格（右邊再開一個終端機）", "同步輸入", "存下終端機內容", "開啟這台的檔案（SFTP）", "全螢幕", .. common]), "SSH 分頁的功能");
+        T.Eq(Names(tab), Want(["搜尋", "指令片段", "分割窗格（右邊再開一個終端機）", "同步輸入", "存下終端機內容", "開啟這台的檔案（SFTP）", "全螢幕", .. common]), "SSH 分頁的功能");
         T.Eq(Of(T.TabMenu(w, tab)[^1].Foreground), Of(Application.Current.FindResource("SystemFillColorCriticalBrush")), "中斷連線是紅字，在最後");
         foreach (string theme in new[] { "light", "dark" })
         {
@@ -149,6 +149,21 @@ static class LookTests
             await ShotMenu(header.ContextMenu!, "menu-tab-" + theme);
         }
         Appearance.Set(new());
+
+        var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(ssh, "Web")!;
+        async Task<string> Js(string code) => await web.CoreWebView2.ExecuteScriptAsync(code);
+        await Js("term.write('\\r\\nneedle one needle\\r\\n\u4e2d\u6587needle\\r\\n')");
+        T.PickTab(w, tab, "搜尋");
+        await Task.Delay(500);
+        T.Eq(await Js("search.style.display"), "\"flex\"", "選單打開搜尋框");
+        await Js("q.value = 'needle'; q.dispatchEvent(new Event('input'))");
+        await Task.Delay(300);
+        T.Eq(await Js("count.textContent"), "\"3 / 3\"", "找到三個，從最下面開始");
+        T.Eq(await Js("marks.filter(m => m.color === '#6b5200').map(m => m.x + ':' + m.width).join()"), "\"0:6,11:6,4:6\"", "每一個都加底色，全形字的位置也對");
+        T.Shot(w, "search");
+        await Js("closeSearch()");
+        await Task.Delay(300);
+        T.Eq(await Js("marks.filter(m => m.color === '#6b5200').length"), "0", "關閉搜尋後底色拿掉");
 
         T.PickTab(w, tab, "分割窗格（右邊再開一個終端機）");
         T.Ok(await T.Until(() => T.Fld(tab, "Split") is SshView, 5), "可以分割窗格");
@@ -264,6 +279,7 @@ static class LookTests
         T.Eq(bad, "", "每種配色、深淺與強調色：按鈕的字和強調文字都看得清楚");
         Appearance.Set(new("light", "dark", Accent: "#7A4FC4"));
         T.Eq(Now("AccentFillColorDefaultBrush").ToString(), "#FF7A4FC4", "夠清楚的顏色照原樣用");
+        T.Eq(Now("SelectedRowBrush"), Now("AccentFillColorDefaultBrush"), "檔案的選取列也跟著自選的強調色");
         T.Eq(Now("SolidBackgroundFillColorBaseBrush").ToString(), "#FFF3F3F3", "只選強調色時，其他維持 Windows 原色");
         T.Has(System.IO.File.ReadAllText(System.IO.Path.Combine(T.Data, "appearance.json")), "#7A4FC4", "強調色有存檔");
         foreach (var (name, s) in new[] { ("purple", new Appearance.Settings("light", "light", Accent: "#7A4FC4")), ("forest-pink-dark", new("dark", "dark", Palette: "forest", Accent: "#C23A78")) })

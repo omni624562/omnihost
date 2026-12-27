@@ -289,9 +289,13 @@
     const wanted = new Map(), buf = term.buffer.active, t = term.options.theme;
     // Solarized 的亮紅、亮黃其實是橘色和灰色，改用一般的
     const [bad, warn] = t === themes['solarized-dark'] ? [t.red, t.yellow] : [t.brightRed, t.brightYellow];
-    for (let y = buf.viewportY; marksOn && y < Math.min(buf.length, buf.viewportY + term.rows); y++) {
+    // 搜尋框開著時，看得見的符合文字都加底色（目前那一個另外用選取標示）
+    const text = document.body.classList.contains('searching') ? q.value.toLowerCase() : '';
+    const found = document.documentElement.classList.contains('light') ? '#ffd966' : '#6b5200';
+    for (let y = buf.viewportY; (marksOn || text) && y < Math.min(buf.length, buf.viewportY + term.rows); y++) {
       const { s, cols } = lineText(y);
-      for (const m of s.matchAll(Keywords)) {
+      for (const { x, len } of text ? lineMatches(y, text) : []) wanted.set([y, x, len, found].join(), { y, x, width: len, color: found, back: true });
+      if (marksOn) for (const m of s.matchAll(Keywords)) {
         const line = buf.getLine(y), x = cols[m.index], last = cols[m.index + m[0].length - 1], width = last - x + line.getCell(last).getWidth();
         let plain = true;
         for (let c = x; c <= last && plain; c++) plain = line.getCell(c).isFgDefault() && !line.getCell(c).isInverse();
@@ -303,10 +307,10 @@
       m.marker.dispose();
       return false;
     });
-    for (const { y, x, width, color } of wanted.values()) {
+    for (const { y, x, width, color, back } of wanted.values()) {
       const marker = term.registerMarker(y - buf.baseY - buf.cursorY);
       if (!marker) continue;
-      term.registerDecoration({ marker, x, width, foregroundColor: color });
+      term.registerDecoration({ marker, x, width, [back ? 'backgroundColor' : 'foregroundColor']: color });
       marks.push({ marker, x, width, color });
     }
   }
@@ -384,14 +388,15 @@
     const text = q.value.toLowerCase();
     if (!text) return;
     const buf = term.buffer.active;
-    for (let y = 0; y < buf.length; y++) {
-      const { s, cols } = lineText(y);
-      const low = s.toLowerCase();
-      for (let i = low.indexOf(text); i >= 0; i = low.indexOf(text, i + 1)) {
-        const x0 = cols[i], x1 = cols[Math.min(i + text.length - 1, cols.length - 1)];
-        matches.push({ y, x: x0, len: x1 - x0 + buf.getLine(y).getCell(x1).getWidth() });
-      }
+    for (let y = 0; y < buf.length; y++) matches.push(...lineMatches(y, text));
+  }
+  function lineMatches(y, text) {
+    const { s, cols } = lineText(y), low = s.toLowerCase(), found = [];
+    for (let i = low.indexOf(text); i >= 0; i = low.indexOf(text, i + 1)) {
+      const x0 = cols[i], x1 = cols[Math.min(i + text.length - 1, cols.length - 1)];
+      found.push({ y, x: x0, len: x1 - x0 + term.buffer.active.getLine(y).getCell(x1).getWidth() });
     }
+    return found;
   }
   function showMatch(i) {
     if (!matches.length) { cur = -1; term.clearSelection(); count.textContent = q.value ? T('找不到') : ''; return; }
@@ -411,13 +416,13 @@
   }
   function openSearch() {
     search.style.display = 'flex'; document.body.classList.add('searching');
-    q.focus(); q.select();
+    q.focus(); q.select(); updateMarks();
   }
   function closeSearch() {
     search.style.display = 'none'; document.body.classList.remove('searching');
-    term.clearSelection(); cur = -1; term.focus();
+    term.clearSelection(); cur = -1; updateMarks(); term.focus();
   }
-  q.addEventListener('input', () => { findAll(); showMatch(matches.length - 1); }); // 從最下面（最新）開始
+  q.addEventListener('input', () => { findAll(); showMatch(matches.length - 1); updateMarks(); }); // 從最下面（最新）開始
   q.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? 1 : -1); }
     else if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
@@ -431,6 +436,7 @@
     if (m.type === 'output') term.write(m.data);
     else if (m.type === 'focus') term.focus();
     else if (m.type === 'cursor') term.write('', () => post({ type: 'cursor', line: cursorLine() })); // 等前面的輸出都畫完
+    else if (m.type === 'search') openSearch();
     else if (m.type === 'ai') post({ type: 'ai', data: term.getSelection() });
     else if (m.type === 'toast') showToast(m.text, m.sticky);
     else if (m.type === 'broadcast') {
