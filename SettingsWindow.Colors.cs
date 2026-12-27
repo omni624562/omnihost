@@ -29,7 +29,7 @@ public partial class SettingsWindow
     }
 
     List<string> _textFonts = [], _codeFonts = []; // 開啟視窗後在背景查，查好才列出來
-    bool _showingFonts;
+    bool _showing; // 正在顯示目前的設定，不是使用者選的
 
     void ShowFonts()
     {
@@ -39,16 +39,16 @@ public partial class SettingsWindow
             box.ItemsSource = (selected.Length > 0 && !fonts.Contains(selected) ? fonts.Prepend(selected) : fonts).Prepend(standard).ToList();
             box.SelectedItem = selected.Length > 0 ? selected : standard;
         }
-        _showingFonts = true;
+        _showing = true;
         Show(UiFonts, L.T("Windows 預設"), _textFonts, Appearance.Current.UiFont);
         Show(CodeFonts, L.F($"{Appearance.DefaultCodeFont}（預設）"), [.. _codeFonts.Where(f => f != Appearance.DefaultCodeFont)], Appearance.Current.CodeFont);
         TerminalSizes.SelectedIndex = Appearance.TerminalSize - Appearance.MinSize;
-        _showingFonts = false;
+        _showing = false;
     }
 
     void Font_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (_showingFonts) return;
+        if (_showing) return;
         static string Chosen(ComboBox box) => box.SelectedIndex > 0 ? (string)box.SelectedItem : "";
         int size = TerminalSizes.SelectedIndex + Appearance.MinSize;
         Appearance.Set(Appearance.Current with { UiFont = Chosen(UiFonts), CodeFont = Chosen(CodeFonts), TerminalSize = size == Appearance.DefaultSize ? 0 : size });
@@ -113,13 +113,15 @@ public partial class SettingsWindow
     void Refresh()
     {
         var now = Appearance.Current;
-        foreach (RadioButton r in Themes.Children) r.IsChecked = (string)r.Tag == now.Theme;
+        _showing = true;
+        Themes.SelectedItem = Themes.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == now.Theme) ?? Themes.Items[0];
+        Titles.SelectedItem = Titles.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == now.Title) ?? Titles.Items[2];
+        _showing = false;
         foreach (RadioButton r in PaletteCards.Children)
         {
             r.IsChecked = (string)r.Tag == now.Palette;
             r.Content = Thumbnail((string)r.Tag, AutomationProperties.GetName(r));
         }
-        foreach (RadioButton r in Titles.Children) r.IsChecked = (string)r.Tag == now.Title;
         Picker.Visibility = now.Title == "custom" ? Visibility.Visible : Visibility.Collapsed;
         ShowFonts();
         ShowSwatch(Swatches, Presets, now.Custom);
@@ -130,8 +132,8 @@ public partial class SettingsWindow
 
     void Change(Appearance.Settings settings) { Appearance.Set(settings); Refresh(); }
 
-    void Theme_Click(object sender, RoutedEventArgs e) => Change(Appearance.Current with { Theme = (string)((RadioButton)sender).Tag });
-    void Title_Click(object sender, RoutedEventArgs e) => Change(Appearance.Current with { Title = (string)((RadioButton)sender).Tag });
+    void Theme_Changed(object sender, SelectionChangedEventArgs e) { if (!_showing) Change(Appearance.Current with { Theme = (string)((ComboBoxItem)Themes.SelectedItem).Tag }); }
+    void Title_Changed(object sender, SelectionChangedEventArgs e) { if (!_showing) Change(Appearance.Current with { Title = (string)((ComboBoxItem)Titles.SelectedItem).Tag }); }
     void Pick(string hex) => Change(Appearance.Current with { Title = "custom", Custom = hex });
     void Reset_Click(object sender, RoutedEventArgs e) => Change(new());
 

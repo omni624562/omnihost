@@ -197,6 +197,9 @@ static class MoreTests
         ui.BringIntoView();
         await Task.Delay(300);
         T.Shot(fonts, "settings-fonts");
+        ((ScrollViewer)T.Fld(fonts, "PageScroll")!).ScrollToEnd();
+        await Task.Delay(200);
+        T.Shot(fonts, "settings-fonts-2");
         T.Shot(w, "terminal-fonts");
         T.Inv(w, "SelectTab", home);
         await Task.Delay(200);

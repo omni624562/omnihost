@@ -159,6 +159,13 @@ static class Appearance
         Application.Current.Resources["MenuBarItemBackgroundSelected"] = new SolidColorBrush(((SolidColorBrush)Application.Current.FindResource("AccentFillColorDefaultBrush")).Color) { Opacity = IsDark ? 0.24 : 0.12 };
         // 圓鈕選單裡目前的分頁：同一個顏色，比滑過深一點
         Application.Current.Resources["MenuCurrentBrush"] = new SolidColorBrush(((SolidColorBrush)Application.Current.FindResource("AccentFillColorDefaultBrush")).Color) { Opacity = IsDark ? 0.3 : 0.2 };
+        // 設定視窗：左邊的底色、右邊一頁的底色、欄位與按鈕的外框；沒選配色時用強調色調出很淡的底色
+        var (nav, page, field) = Palette?.For(IsDark) is { } p ? (p.Surface, p.Back, p.BorderStrong)
+            : TerminalBack is var back && SystemParameters.HighContrast ? (back, back, ((SolidColorBrush)Application.Current.FindResource("TextFillColorPrimaryBrush")).Color)
+            : IsDark ? (Palettes.Mix(accent, back, 0.08), back, Palettes.Mix(accent, Colors.Gray, 0.25)) : (Palettes.Mix(accent, Colors.White, 0.07), Colors.White, Palettes.Mix(accent, Colors.White, 0.35));
+        Application.Current.Resources["SettingsNavBrush"] = new SolidColorBrush(nav);
+        Application.Current.Resources["SettingsPageBrush"] = new SolidColorBrush(page);
+        Application.Current.Resources["FieldBorderBrush"] = new SolidColorBrush(field);
         foreach (string key in new[] { "ContextMenuBorderBrush", "FlyoutBorderBrush" })
             Application.Current.Resources[key] = Application.Current.FindResource("ControlStrokeColorSecondaryBrush");
         foreach (Window w in Application.Current.Windows) PaintWindow(w);

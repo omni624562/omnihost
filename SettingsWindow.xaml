@@ -7,14 +7,29 @@
     <Window.Resources>
         <Style x:Key="NavIcon" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="Margin" Value="0,0,10,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="Heading" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontSize" Value="20"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Margin" Value="0,0,0,14"/>
+            <Setter Property="Margin" Value="0,0,0,16"/>
+        </Style>
+        <!-- 卡片上方的小標題 -->
+        <Style x:Key="GroupTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="4,6,0,8"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="BorderBrush" Value="{DynamicResource FieldBorderBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource SettingsPageBrush}"/>
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="BorderBrush" Value="{DynamicResource FieldBorderBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource SettingsPageBrush}"/>
         </Style>
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="CornerRadius" Value="12"/>
@@ -30,11 +45,11 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="HeaderedContentControl">
-                        <Border MinHeight="52" Padding="16,9" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                        <Border MinHeight="56" Padding="16,11" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
-                                    <TextBlock Text="{TemplateBinding Header}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{TemplateBinding Header}" FontWeight="Medium" TextWrapping="Wrap"/>
                                     <TextBlock x:Name="Note" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>
@@ -93,7 +108,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" Width="104" CornerRadius="8" BorderThickness="2" Padding="6" Background="Transparent" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                        <Border x:Name="Bd" Width="165" CornerRadius="8" BorderThickness="2" Padding="6" Background="Transparent" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -110,13 +125,14 @@
         </Style>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Left" Width="190" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
-            <ListBox x:Name="Sections" Margin="8,12" Background="Transparent" BorderThickness="0" SelectedIndex="0"
+        <Border DockPanel.Dock="Left" Width="200" Background="{DynamicResource SettingsNavBrush}" BorderThickness="0,1,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+            <ListBox x:Name="Sections" Margin="10,14" Background="Transparent" BorderThickness="0" SelectedIndex="0"
                      AutomationProperties.Name="{local:T '設定分區'}" SelectionChanged="Sections_SelectionChanged">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}"/>
-                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <Setter Property="FontWeight" Value="Medium"/>
                         <Setter Property="Margin" Value="0,0,0,2"/>
                         <Setter Property="Template">
                             <Setter.Value>
@@ -126,7 +142,8 @@
                                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/></Trigger>
                                         <Trigger Property="IsSelected" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MenuBarItemBackgroundSelected}"/>
-                                            <Setter Property="TextElement.FontWeight" Value="SemiBold"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -142,11 +159,13 @@
                 <ListBoxItem AutomationProperties.Name="{local:T 'AI 助理'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8BD;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T 'AI 助理'}"/></StackPanel></ListBoxItem>
             </ListBox>
         </Border>
+        <Border Background="{DynamicResource SettingsPageBrush}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+        <DockPanel>
         <!-- 剛做完的事（例如匯出了幾台）；這個視窗可能蓋住主視窗的狀態文字 -->
-        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="24,8,24,12" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="30,8,30,12" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
             <!-- 順序和左邊的分區相同 -->
-            <Grid x:Name="Pages" Margin="24,18,24,10" VerticalAlignment="Top">
+            <Grid x:Name="Pages" Margin="30,24,30,18" MaxWidth="680" VerticalAlignment="Top">
             <StackPanel>
                 <TextBlock Text="{local:T '一般'}" Style="{StaticResource Heading}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
@@ -170,17 +189,18 @@
             </StackPanel>
             <StackPanel Visibility="Collapsed">
                 <TextBlock Text="{local:T '外觀'}" Style="{StaticResource Heading}"/>
+                <TextBlock Text="{local:T '顏色'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '程式外觀'}" BorderThickness="0">
-                        <WrapPanel x:Name="Themes">
-                            <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '跟隨 Windows'}" Tag="" Margin="0,0,20,0" Click="Theme_Click"/>
-                            <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '淺色'}" Tag="light" Margin="0,0,20,0" Click="Theme_Click"/>
-                            <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '深色'}" Tag="dark" Click="Theme_Click"/>
-                        </WrapPanel>
+                        <ComboBox x:Name="Themes" Width="160" AutomationProperties.Name="{local:T '程式外觀'}" SelectionChanged="Theme_Changed">
+                            <ComboBoxItem Content="{local:T '跟隨 Windows'}" Tag=""/>
+                            <ComboBoxItem Content="{local:T '淺色'}" Tag="light"/>
+                            <ComboBoxItem Content="{local:T '深色'}" Tag="dark"/>
+                        </ComboBox>
                     </HeaderedContentControl>
                     <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="16,14,8,6">
                         <StackPanel>
-                            <TextBlock Text="{local:T '配色@@風格'}" Margin="0,0,0,10"/>
+                            <TextBlock Text="{local:T '配色@@風格'}" FontWeight="Medium" Margin="0,0,0,10"/>
                             <WrapPanel x:Name="PaletteCards"/>
                         </StackPanel>
                     </Border>
@@ -195,19 +215,25 @@
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '標題列'}">
                         <StackPanel>
-                            <WrapPanel x:Name="Titles">
-                                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '跟著程式外觀'}" Tag="tab" Margin="0,0,16,0" Click="Title_Click"/>
-                                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '固定淺色'}" Tag="light" Margin="0,0,16,0" Click="Title_Click"/>
-                                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '固定深色'}" Tag="dark" Margin="0,0,16,0" Click="Title_Click"/>
-                                <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '自選顏色'}" Tag="custom" Click="Title_Click"/>
-                            </WrapPanel>
+                            <ComboBox x:Name="Titles" Width="160" HorizontalAlignment="Right" AutomationProperties.Name="{local:T '標題列'}" SelectionChanged="Title_Changed">
+                                <ComboBoxItem Content="{local:T '跟著程式外觀'}" Tag="tab"/>
+                                <ComboBoxItem Content="{local:T '固定淺色'}" Tag="light"/>
+                                <ComboBoxItem Content="{local:T '固定深色'}" Tag="dark"/>
+                                <ComboBoxItem Content="{local:T '自選顏色'}" Tag="custom"/>
+                            </ComboBox>
                             <StackPanel x:Name="Picker" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
                                 <StackPanel x:Name="Swatches" Orientation="Horizontal"/>
                                 <Button Content="{local:T '其他…'}" Margin="6,0,0,0" Click="Other_Click" AutomationProperties.Name="{local:T '其他標題列顏色…'}"/>
                             </StackPanel>
                         </StackPanel>
                     </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '還原預設'}" Tag="{local:T '這一頁的顏色與字型都回到預設'}">
+                        <Button Click="Reset_Click" AutomationProperties.Name="{local:T '還原預設'}">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7A7;" Style="{StaticResource NavIcon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="{local:T '還原預設'}"/></StackPanel>
+                        </Button>
+                    </HeaderedContentControl>
                 </StackPanel></Border>
+                <TextBlock Text="{local:T '字型'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '介面字型'}" BorderThickness="0"
                                                Tag="{local:T '首頁、選單、檔案清單與各個視窗；缺字時用 Windows 的字型補上'}">
@@ -222,8 +248,8 @@
                         <ComboBox x:Name="TerminalSizes" Width="110" AutomationProperties.Name="{local:T '終端機字級'}" SelectionChanged="Font_Changed"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
+                <TextBlock Text="{local:T '預覽'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel Margin="16,14">
-                    <TextBlock Text="{local:T '預覽'}" FontSize="12" Margin="0,0,0,8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <UniformGrid Columns="2">
                         <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" Margin="0,0,6,0">
                             <DockPanel>
@@ -268,7 +294,6 @@
                     <TextBlock Text="{local:T '終端機要一起換色：編輯伺服器 →「終端機」→ 配色選「跟隨程式」。'}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel></Border>
-                <Button Content="{local:T '還原預設'}" HorizontalAlignment="Left" Click="Reset_Click"/>
             </StackPanel>
             <StackPanel Visibility="Collapsed">
                 <TextBlock Text="{local:T '連線@@分區'}" Style="{StaticResource Heading}"/>
@@ -296,6 +321,7 @@
             </StackPanel>
             <StackPanel Visibility="Collapsed">
                 <TextBlock Text="{local:T '安全'}" Style="{StaticResource Heading}"/>
+                <TextBlock Text="{local:T '鎖定'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '啟動時用 Windows Hello 解鎖'}" BorderThickness="0">
                         <ToggleButton x:Name="RequireHello" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '啟動時用 Windows Hello 解鎖'}"/>
@@ -305,6 +331,7 @@
                         <ToggleButton x:Name="IdleLock" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '閒置 10 分鐘自動鎖定'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
+                <TextBlock Text="{local:T '帳號與金鑰'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '共用登入帳號'}"
                                                Tag="{local:T '多台伺服器共用同一組帳號密碼'}" BorderThickness="0">
@@ -317,11 +344,13 @@
             </StackPanel>
             <StackPanel Visibility="Collapsed">
                 <TextBlock Text="{local:T '匯入與匯出'}" Style="{StaticResource Heading}"/>
+                <TextBlock Text="{local:T '匯出@@分組'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '匯出伺服器清單'}" BorderThickness="0">
                         <Button x:Name="Export" Content="{local:T '匯出…'}" MinWidth="80" AutomationProperties.Name="{local:T '匯出伺服器清單…'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
+                <TextBlock Text="{local:T '匯入@@分組'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '伺服器清單或 .rdp 檔'}" BorderThickness="0">
                         <Button x:Name="Import" Content="{local:T '匯入…'}" MinWidth="80" AutomationProperties.Name="{local:T '匯入伺服器清單或 .rdp 檔…'}"/>
@@ -345,5 +374,7 @@
             </StackPanel>
             </Grid>
         </ScrollViewer>
+        </DockPanel>
+        </Border>
     </DockPanel>
 </Window>
