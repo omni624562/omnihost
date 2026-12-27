@@ -128,7 +128,7 @@ static class Appearance
         if (_overrides != null) merged.Remove(_overrides);
         _overrides = overrides;
         // 檔案的選取列：強調色的淡色底（淺色、深色都看得清楚）
-        var accent = Application.Current.TryFindResource("SystemAccentColor") is Color c ? c : Color.FromRgb(0x00, 0x78, 0xD4);
+        var accent = ((SolidColorBrush)Application.Current.FindResource("AccentFillColorDefaultBrush")).Color; // 自選的強調色也在這裡
         Application.Current.Resources["SelectedRowBrush"] = new SolidColorBrush(accent) { Opacity = 0.28 };
         // 選單：滑過用強調色的淡色底，外框比系統樣式深一點，和後面的畫面分得開
         Application.Current.Resources["MenuBarItemBackgroundSelected"] = new SolidColorBrush(((SolidColorBrush)Application.Current.FindResource("AccentFillColorDefaultBrush")).Color) { Opacity = IsDark ? 0.24 : 0.12 };
