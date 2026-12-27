@@ -47,7 +47,7 @@
     <StackPanel Margin="20">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition/></Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
             <TextBlock Text="{local:T '程式外觀'}" VerticalAlignment="Center"/>
             <WrapPanel x:Name="Themes" Grid.Column="1" Margin="0,0,0,4">
                 <RadioButton MinWidth="0" GroupName="Theme" Content="{local:T '跟隨 Windows'}" Tag="" Margin="0,0,20,0" Click="Theme_Click"/>
@@ -56,8 +56,16 @@
             </WrapPanel>
             <TextBlock Grid.Row="1" Text="{local:T '配色@@風格'}" Margin="0,12,0,0"/>
             <WrapPanel x:Name="PaletteCards" Grid.Row="1" Grid.Column="1" Margin="0,4,-8,4"/>
-            <TextBlock Grid.Row="2" Text="{local:T '標題列'}" VerticalAlignment="Center"/>
-            <WrapPanel x:Name="Titles" Grid.Row="2" Grid.Column="1" Margin="0,0,0,4">
+            <TextBlock Grid.Row="2" Text="{local:T '強調色'}" VerticalAlignment="Center"/>
+            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,4"
+                        ToolTip="{local:T '按鈕、選取與目前分頁的顏色；太淺或太深時會自動調整，字才看得清楚'}">
+                <StackPanel x:Name="Accents" Orientation="Horizontal">
+                    <RadioButton MinWidth="0" GroupName="Accent" Content="{local:T '跟著配色'}" Tag="" Margin="0,0,14,0" Click="Accent_Click"/>
+                </StackPanel>
+                <Button Content="{local:T '其他顏色…'}" Margin="6,0,0,0" Click="OtherAccent_Click"/>
+            </StackPanel>
+            <TextBlock Grid.Row="3" Text="{local:T '標題列'}" VerticalAlignment="Center"/>
+            <WrapPanel x:Name="Titles" Grid.Row="3" Grid.Column="1" Margin="0,0,0,4">
                 <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '跟著分頁'}" Tag="tab" Margin="0,0,20,0" Click="Title_Click"
                              ToolTip="{local:T '遠端畫面用深色，首頁與檔案跟著程式外觀'}"/>
                 <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '固定淺色'}" Tag="light" Margin="0,0,20,0" Click="Title_Click"/>
@@ -65,7 +73,7 @@
                 <RadioButton MinWidth="0" GroupName="TitleBar" Content="{local:T '自選顏色'}" Tag="custom" Click="Title_Click"/>
             </WrapPanel>
             <!-- 沒選「自選顏色」時留著位置，視窗大小才不會變 -->
-            <StackPanel x:Name="Picker" Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+            <StackPanel x:Name="Picker" Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
                 <StackPanel x:Name="Swatches" Orientation="Horizontal"/>
                 <Button Content="{local:T '其他顏色…'}" Margin="6,0,0,0" Click="Other_Click"/>
             </StackPanel>

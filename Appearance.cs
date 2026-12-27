@@ -12,8 +12,8 @@ namespace OmniHost;
 static class Appearance
 {
     /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"。Title："dark"（固定深色）、"light"（固定淺色）、"tab"（跟著分頁）、"custom"（自選，用 Custom）。
-    /// Palette：配色風格，""＝Windows 原本的顏色。</summary>
-    public sealed record Settings(string Theme = "", string Title = "dark", string Custom = "#1F3A5F", string Palette = "");
+    /// Palette：配色風格，""＝Windows 原本的顏色。Accent：自選的強調色，""＝跟著配色。</summary>
+    public sealed record Settings(string Theme = "", string Title = "dark", string Custom = "#1F3A5F", string Palette = "", string Accent = "");
 
     static readonly string FilePath = AppPaths.File("appearance.json");
     public static Settings Current { get; private set; } = Load();
@@ -25,7 +25,7 @@ static class Appearance
         try
         {
             if (File.Exists(FilePath) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) is { } s)
-                return Parse(s.Custom) != null ? s : s with { Custom = new Settings().Custom };
+                return s with { Custom = Parse(s.Custom) != null ? s.Custom : new Settings().Custom, Accent = Parse(s.Accent) != null ? s.Accent : "" };
         }
         catch (Exception e) when (e is IOException or JsonException) { }
         return new();
@@ -75,9 +75,15 @@ static class Appearance
     /// <summary>Windows 原本的顏色（選配色的縮圖用）。</summary>
     public static object Windows(string key) => Fluent?[key] ?? Application.Current.FindResource(key);
 
-    /// <summary>用選用的配色蓋過系統樣式（null = 用 Windows 原本的顏色）。</summary>
-    public static ResourceDictionary? Overrides(ResourceDictionary fluent, bool dark) =>
-        Palette is { } p ? Palettes.Overrides(fluent, p.For(dark), dark) : null;
+    static Color? Accent => SystemParameters.HighContrast ? null : Parse(Current.Accent);
+
+    /// <summary>用選用的配色與強調色蓋過系統樣式（null = 用 Windows 原本的顏色）。</summary>
+    public static ResourceDictionary? Overrides(ResourceDictionary fluent, bool dark)
+    {
+        if (Palette == null && Accent == null) return null;
+        var colors = Palette?.For(dark) ?? Palettes.Windows(fluent, dark);
+        return Palettes.Overrides(fluent, Accent is { } a ? Palettes.WithAccent(colors, a, dark) : colors, dark, accentOnly: Palette == null);
+    }
 
     /// <summary>「跟隨程式」的終端機底色（和首頁同一個底色）與整組配色。</summary>
     public static Color TerminalBack => ((SolidColorBrush)Application.Current.FindResource("SolidBackgroundFillColorBaseBrush")).Color;
@@ -86,7 +92,7 @@ static class Appearance
         get
         {
             Color text = IsDark ? Color.FromRgb(0xE6, 0xE6, 0xE6) : Color.FromRgb(0x2C, 0x2E, 0x33);
-            return Palettes.Terminal(TerminalBack, Palette?.For(IsDark).Text ?? text, Palette?.For(IsDark).Accent ?? text, IsDark);
+            return Palettes.Terminal(TerminalBack, Palette?.For(IsDark).Text ?? text, Palette != null || Accent != null ? ((SolidColorBrush)Application.Current.FindResource("AccentFillColorDefaultBrush")).Color : text, IsDark);
         }
     }
 
@@ -158,15 +164,13 @@ static class Appearance
     /// <summary>底色上看得清楚的文字顏色：白字或黑字，取對比較高的。</summary>
     public static ResourceDictionary InkOn(Color back)
     {
-        static double Linear(byte v) => v / 255.0 is var c && c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
-        double light = 0.2126 * Linear(back.R) + 0.7152 * Linear(back.G) + 0.0722 * Linear(back.B);
-        return 1.05 / (light + 0.05) >= (light + 0.05) / 0.05 ? WhiteInk : BlackInk;
+        return Palettes.Contrast(System.Windows.Media.Colors.White, back) >= Palettes.Contrast(System.Windows.Media.Colors.Black, back) ? WhiteInk : BlackInk;
     }
 
     /// <summary>目前分頁上緣的強調色線：標題列和內容顏色接近的配色也看得出是哪一個（有顏色標籤的分頁已經有色條，不畫）。</summary>
     public static void Mark(Border header, bool on)
     {
-        header.BorderThickness = new Thickness(0, Palette != null ? 2 : 0, 0, 0);
+        header.BorderThickness = new Thickness(0, Palette != null || Accent != null ? 2 : 0, 0, 0);
         if (on) header.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
         else header.BorderBrush = Brushes.Transparent;
     }

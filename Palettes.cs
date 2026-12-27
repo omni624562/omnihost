@@ -49,26 +49,61 @@ static class Palettes
         return Color.FromRgb(M(a.R, b.R), M(a.G, b.G), M(a.B, b.B));
     }
 
+    static double Luminance(Color c)
+    {
+        static double Linear(byte v) => v / 255.0 is var x && x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4);
+        return 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+    }
+
+    /// <summary>兩色的對比（1～21），文字至少要 4.5 才夠清楚。</summary>
+    public static double Contrast(Color a, Color b) => (Math.Max(Luminance(a), Luminance(b)) + 0.05) / (Math.Min(Luminance(a), Luminance(b)) + 0.05);
+
+    /// <summary>
+    /// 換成自選的強調色。太淺（淺色外觀）或太深（深色外觀）時，往黑或白調到放在底色上、以及上面放文字都看得清楚（標題列上只是一條線，3 就夠）。
+    /// </summary>
+    public static Colors WithAccent(Colors p, Color accent, bool dark)
+    {
+        var ink = dark ? Color.FromRgb(0x12, 0x12, 0x12) : System.Windows.Media.Colors.White;
+        for (double keep = 1; keep >= 0; keep -= 0.05)
+        {
+            var c = Mix(accent, dark ? System.Windows.Media.Colors.White : System.Windows.Media.Colors.Black, keep);
+            if (Contrast(c, ink) >= 4.5 && Contrast(c, p.Back) >= 4.5 && Contrast(c, p.Surface) >= 3 && Contrast(c, p.Raised) >= 4.5) return p with { Accent = c, OnAccent = ink };
+        }
+        return p;
+    }
+
+    /// <summary>Windows 原本的顏色（只選了強調色、沒選配色時用）。</summary>
+    public static Colors Windows(ResourceDictionary fluent, bool dark)
+    {
+        Color Of(string key) => fluent[key] is SolidColorBrush { Color.A: 255 } b ? b.Color : dark ? Color.FromRgb(0x2C, 0x2C, 0x2C) : System.Windows.Media.Colors.White;
+        Color text = dark ? System.Windows.Media.Colors.White : Color.FromRgb(0x1A, 0x1A, 0x1A), back = Of("SolidBackgroundFillColorBaseBrush"), accent = Of("AccentFillColorDefaultBrush");
+        return new(back, Of("SolidBackgroundFillColorBaseAltBrush"), Of("CardBackgroundFillColorDefaultBrush"), text, text, back, back, back, accent, text);
+    }
+
     /// <summary>用這組配色蓋過系統樣式的資源。</summary>
     /// <param name="fluent">系統樣式（淺色或深色）的資源。</param>
-    public static ResourceDictionary Overrides(ResourceDictionary fluent, Colors p, bool dark)
+    /// <param name="accentOnly">只換強調色，其他維持系統的顏色。</param>
+    public static ResourceDictionary Overrides(ResourceDictionary fluent, Colors p, bool dark, bool accentOnly = false)
     {
         Color Of(string key) => fluent[key] is SolidColorBrush b ? b.Color : default;
         // 系統樣式用到的強調色有深淺好幾階，逐一認出來
         Color system = Of("SystemFillColorAttentionBrush"), fill = Of("AccentFillColorDefaultBrush");
         var accents = new HashSet<Color> { fill, Of("AccentTextFillColorPrimaryBrush"), Of("AccentTextFillColorSecondaryBrush"), Of("AccentTextFillColorTertiaryBrush") };
         // 選取的底色：上面是一般文字，深色時要用暗一點的強調色才看得清楚
-        var selected = dark ? Mix(p.Accent, p.Back, 0.45) : p.Accent;
+        double share = 0.45;
+        while (share > 0.1 && Contrast(Mix(p.Accent, p.Back, share), p.Text) < 4.5) share -= 0.05;
+        var selected = dark ? Mix(p.Accent, p.Back, share) : p.Accent;
 
         Color? Map(string key, Color c)
         {
             if (key.Contains("ColorDark") || key.Contains("ColorLight")) return null; // 固定深色、固定淺色，不跟著主題
+            if (key == "AccentTextFillColorPrimaryBrush") return Mix(p.Accent, p.Text, 0.8); // 當文字用，深一點才夠清楚
+            if (accentOnly) return c == system ? selected : accents.Contains(c) ? p.Accent : dark && c.ToString() == "#FF000000" ? p.OnAccent : null;
             switch (key)
             {
                 case "SolidBackgroundFillColorBaseAltBrush": return p.Surface;
                 case "TextFillColorPrimaryBrush": return p.Text;
                 case "TextFillColorTertiaryBrush": return p.Muted;
-                case "AccentTextFillColorPrimaryBrush": return Mix(p.Accent, p.Text, 0.8); // 當文字用，深一點才夠清楚
                 case "CardBackgroundFillColorDefaultBrush" or "ControlFillColorDefaultBrush": return p.Raised;
             }
             if (c == system) return selected;
