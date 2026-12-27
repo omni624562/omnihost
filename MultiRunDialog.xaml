@@ -31,7 +31,7 @@
     </Window.Resources>
     <Grid Margin="20,16,20,20">
         <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
         <!-- 指令 -->
         <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,14">
             <Button x:Name="RunButton" DockPanel.Dock="Right" MinWidth="112" Margin="8,0,0,0" IsDefault="True" VerticalAlignment="Stretch"
@@ -48,7 +48,7 @@
                     </Style>
                 </Border.Style>
                 <DockPanel>
-                    <TextBlock Text="$" FontFamily="Cascadia Mono, Consolas" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock x:Name="Prompt" Text="$" FontFamily="Cascadia Mono, Consolas" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <Button x:Name="SnippetsButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Margin="4,3" Click="Snippets_Click" AutomationProperties.Name="{local:T '指令片段'}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{local:T '指令片段'}"/>
@@ -60,8 +60,10 @@
                 </DockPanel>
             </Border>
         </DockPanel>
+        <!-- 上傳時：要傳哪些 -->
+        <TextBlock x:Name="FilesText" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,-4,0,14" Visibility="Collapsed" TextTrimming="CharacterEllipsis"/>
         <!-- 左邊：選主機 -->
-        <DockPanel Grid.Row="1" Margin="0,0,16,0">
+        <DockPanel Grid.Row="2" Margin="0,0,16,0">
             <DockPanel DockPanel.Dock="Top" Height="30" Margin="0,0,0,4">
                 <Button x:Name="AllButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Click="All_Click"/>
                 <TextBlock x:Name="HostCount" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
@@ -71,7 +73,7 @@
             </ScrollViewer>
         </DockPanel>
         <!-- 右邊：結果 -->
-        <DockPanel Grid.Row="1" Grid.Column="1">
+        <DockPanel Grid.Row="2" Grid.Column="1">
             <DockPanel x:Name="ResultBar" DockPanel.Dock="Top" Height="30" Margin="0,0,0,4" Visibility="Hidden">
                 <Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="{local:T '複製全部結果'}" Click="Copy_Click"/>
                 <StackPanel x:Name="LayoutButtons" DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,8,0">

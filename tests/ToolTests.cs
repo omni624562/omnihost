@@ -29,6 +29,7 @@ static class ToolTests
         await Alerts(w, server);
         await Multi(w, server);
         await Overview(w, server);
+        await UploadMany(w, server);
     }
 
     static async Task SaveText(MainWindow w, ServerProfile server)
@@ -48,6 +49,95 @@ static class ToolTests
 
         var save = T.TabMenu(w, T.Fld(w, "_active")!).Single(m => (string)m.Header == T.Tr("存下終端機內容"));
         T.Eq(string.Join("|", save.Items.OfType<MenuItem>().Select(m => (string)m.Header)), T.Tr("把目前內容存成 Markdown…") + "|" + T.Tr("從現在開始記錄（文字檔）"), "分頁選單的「存下終端機內容」");
+    }
+
+    static async Task UploadMany(MainWindow w, ServerProfile server)
+    {
+        T.Section("把檔案傳到多台主機");
+        ServerProfile Copy(string name, string host) => new() { Kind = ServerKind.Ssh, Name = name, Host = host, Port = server.Port, User = "t" };
+        ServerProfile web1 = Copy("web-1", "127.0.0.1"), web2 = Copy("web-2", "localhost"), down = Copy("db-down", "127.0.0.1");
+        down.Port = 1;
+        ServerProfile[] all = [web1, web2, down];
+        string known = Path.Combine(T.Out, "known-upload.txt"), real = File.ReadAllLines(Path.Combine(T.Data, "known_hosts.txt")).First(l => l.StartsWith("ssh:")).Split(' ', 2)[1];
+        File.WriteAllLines(known, all.Select(s => $"ssh:{s.KeyHost}:{s.Port} {real}"));
+        string from = Directory.CreateDirectory(Path.Combine(T.Out, "deploy")).FullName, file = Path.Combine(from, "app.conf"), folder = Directory.CreateDirectory(Path.Combine(from, "conf.d", "sub")).Parent!.FullName;
+        File.WriteAllText(file, "v2");
+        File.WriteAllText(Path.Combine(folder, "a.conf"), "a");
+        File.WriteAllText(Path.Combine(folder, "sub", "b.conf"), "b");
+        string? Remote(string path) { lock (MiniSftp.Files) return MiniSftp.Files.TryGetValue(path, out var n) ? System.Text.Encoding.UTF8.GetString(n.Data) : null; }
+        try
+        {
+            foreach (var s in all) CredentialStore.Save(s.KeyHost, s.Port, s.User, "x");
+            MiniSftp.Files["/srv"] = new() { Dir = true };
+            var d = new MultiRunDialog(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, known, null, [file, folder], "/srv") { Owner = w, ShowActivated = false };
+            d.Show();
+            var boxes = ((StackPanel)T.Fld(d, "Hosts")!).Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).ToDictionary(b => System.Windows.Automation.AutomationProperties.GetName(b));
+            var target = (TextBox)T.Fld(d, "CommandBox")!;
+            var run = (Button)T.Fld(d, "RunButton")!;
+            var summary = (TextBlock)T.Fld(d, "Summary")!;
+            void Click() => run.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            async Task Finish() { await T.Until(() => T.Fld(d, "_cts") == null, 30); await Task.Delay(200); }
+            async Task<string> Asked(string shot, int answer)
+            {
+                var bot = new DialogBot(w, shot, answer);
+                Click();
+                string text = (await bot.Done(10)).Single();
+                await Finish();
+                return text;
+            }
+            T.Ok(d.Title == T.Tr("把檔案傳到多台主機") && ((TextBlock)T.Fld(d, "FilesText")!).Text.Contains("app.conf") && boxes.Values.All(b => b.IsChecked == false), "寫出要傳哪些，主機要自己勾");
+            await Task.Delay(200);
+            T.Shot(d, "upload-many-start");
+            boxes["web-1"].IsChecked = true;
+            target.Text = "~/x";
+            T.Ok(!run.IsEnabled, "不是完整路徑不能上傳");
+            target.Text = "/srv/none";
+            Click();
+            await Finish();
+            T.Ok(d.AllText().Contains("/srv/none") && Remote("/srv/none/app.conf") == null, "沒有那個資料夾：寫出原因，不自己建立");
+
+            target.Text = "/srv";
+            boxes["web-2"].IsChecked = boxes["db-down"].IsChecked = true;
+            Click();
+            await Finish();
+            T.Ok(Remote("/srv/app.conf") == "v2" && Remote("/srv/conf.d/a.conf") == "a" && Remote("/srv/conf.d/sub/b.conf") == "b", "檔案、資料夾和子資料夾都傳過去");
+            T.Eq(summary.Text, T.Tr("{0} 台成功，{1} 台沒有成功").Replace("{0}", "2").Replace("{1}", "1"), "連不上的不影響其他台");
+            T.Shot(d, "upload-many");
+
+            boxes["db-down"].IsChecked = false;
+            File.WriteAllText(file, "v3");
+            string asked = await Asked("upload-many-cancel", T.IdCancel);
+            T.Ok(asked.Contains("web-1") && asked.Contains("web-2") && asked.Contains("app.conf") && asked.Contains("conf.d"), "已經有同名的：先列出哪幾台、哪些項目");
+            T.Ok(Remote("/srv/app.conf") == "v2" && d.AllText().Contains(T.Tr("已取消，沒有上傳")), "取消就不傳");
+            lock (MiniSftp.Files) MiniSftp.Files.Remove("/srv/conf.d/a.conf");
+            await Asked("upload-many-skip", T.IdNo);
+            T.Ok(Remote("/srv/app.conf") == "v2" && Remote("/srv/conf.d/a.conf") == null, "略過：同名的都不動");
+            await Asked("upload-many-yes", T.IdYes);
+            T.Ok(Remote("/srv/app.conf") == "v3" && Remote("/srv/conf.d/a.conf") == "a", "選覆寫才蓋掉");
+
+            // 傳到一半按停止
+            string big = Path.Combine(from, "big.bin");
+            File.WriteAllBytes(big, new byte[12 << 20]);
+            d.Close();
+            d = new MultiRunDialog(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, known, null, [big], "/srv") { Owner = w, ShowActivated = false };
+            d.Show();
+            ((StackPanel)T.Fld(d, "Hosts")!).Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).First(b => System.Windows.Automation.AutomationProperties.GetName(b) == "web-1").IsChecked = true;
+            run = (Button)T.Fld(d, "RunButton")!;
+            T.Inv(d, "Refresh");
+            MiniSftp.Hold = true;
+            Click();
+            await T.Until(() => { lock (MiniSftp.Files) return MiniSftp.Files.TryGetValue("/srv/big.bin", out var n) && n.Data.Length > 5 << 20; }, 20);
+            Click();
+            MiniSftp.Hold = false;
+            await Finish();
+            T.Ok(d.AllText().Contains("/srv/big.bin") && d.AllText().Contains(T.Tr("✕ 沒有成功")), "傳到一半停止：寫出哪個檔案可能不完整");
+            d.Close();
+        }
+        finally
+        {
+            MiniSftp.Hold = false;
+            foreach (var s in all) CredentialStore.Delete(s.KeyHost, s.Port);
+        }
     }
 
     static async Task Multi(MainWindow w, ServerProfile server)

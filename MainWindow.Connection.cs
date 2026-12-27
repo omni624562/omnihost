@@ -92,6 +92,7 @@ public partial class MainWindow
             };
             sftp.ProfileChanged += () => ServerStore.Save(_servers); // 改了常用路徑
             if (openPath != null) _ = sftp.OpenPathAsync(openPath);
+            sftp.UploadManyRequested += (paths, folder) => new MultiRunDialog(_servers, _tunnels, _tunnelManager, KnownHostsPath, null, paths, folder) { Owner = this }.ShowDialog();
             sftp.TailRequested += path => _ = ConnectToAsync(profile, knownPass: pass, at: _tabs.FindIndex(t => t.View == sftp) + 1, openPath: path);
             view = sftp;
             run = () => sftp.RunAsync(pass, _tunnelManager);

@@ -205,6 +205,7 @@
                             <ContextMenu Opened="LocalMenu_Opened">
                                 <MenuItem x:Name="LocalMenuOpen" Header="{local:T '開啟'}" Icon="{local:MenuIcon &#xE8E5;}" Click="LocalOpen_Click"/>
                                 <MenuItem x:Name="LocalMenuUpload" Header="{local:T '上傳到右邊'}" Icon="{local:MenuIcon &#xE898;}" Click="Upload_Click"/>
+                                <MenuItem x:Name="LocalMenuUploadMany" Header="{local:T '傳到多台主機…'}" Icon="{local:MenuIcon &#xE968;}" Click="LocalUploadMany_Click"/>
                                 <MenuItem x:Name="LocalMenuRename" Header="{local:T '重新命名…'}" Icon="{local:MenuIcon &#xE8AC;}" Click="LocalRename_Click"/>
                                 <MenuItem Header="{local:T '新增資料夾…'}" Icon="{local:MenuIcon &#xE8F4;}" Click="LocalNewFolder_Click"/>
                                 <Separator x:Name="LocalMenuSep"/>

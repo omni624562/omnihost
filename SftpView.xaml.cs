@@ -74,6 +74,8 @@ public partial class SftpView : UserControl, ISessionView
     public event Action? LoggedIn;
     public event Action? CloseRequested;
     public event Action? ReconnectRequested;
+    /// <summary>要把本機的這些檔案傳到多台主機；第二個是這個分頁目前的遠端資料夾。</summary>
+    public event Action<List<string>, string>? UploadManyRequested;
     /// <summary>要在終端機分頁即時查看遠端的這個檔案。</summary>
     public event Action<string>? TailRequested;
 
@@ -345,9 +347,15 @@ public partial class SftpView : UserControl, ISessionView
         int n = LocalList.SelectedItems.Count;
         bool inDrives = _localPath.Length == 0;
         LocalMenuOpen.Visibility = Show(n == 1);
-        LocalMenuUpload.Visibility = Show(n > 0 && !inDrives);
+        LocalMenuUpload.Visibility = LocalMenuUploadMany.Visibility = Show(n > 0 && !inDrives);
         LocalMenuRename.Visibility = Show(n == 1 && !inDrives);
         LocalMenuSep.Visibility = LocalMenuDelete.Visibility = Show(n > 0 && !inDrives);
+    }
+
+    void LocalUploadMany_Click(object sender, RoutedEventArgs e)
+    {
+        var paths = LocalList.SelectedItems.Cast<FileItem>().Select(i => i.FullPath).ToList();
+        if (paths.Count > 0 && _localPath.Length > 0) UploadManyRequested?.Invoke(paths, _remotePath);
     }
 
     static Visibility Show(bool b) => b ? Visibility.Visible : Visibility.Collapsed;

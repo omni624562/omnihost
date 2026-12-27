@@ -20,6 +20,16 @@ static class EditTests
         string local = Directory.CreateDirectory(Path.Combine(T.Out, "local")).FullName;
         await (Task)T.Inv(view, "ShowLocalAsync", local)!; // 截圖不拍使用者的資料夾
         await Tail(w, server, view);
+        T.Section("傳到多台主機的選單");
+        File.WriteAllText(Path.Combine(local, "one.txt"), "1");
+        await (Task)T.Inv(view, "ShowLocalAsync", local)!;
+        var mine = (ListView)T.Fld(view, "LocalList")!;
+        mine.SelectedItem = mine.Items.Cast<FileItem>().Single(i => i.Name == "one.txt");
+        _ = w.Dispatcher.BeginInvoke(() => T.Inv(view, "LocalUploadMany_Click", null, null));
+        await T.Until(() => w.OwnedWindows.OfType<MultiRunDialog>().Any(d => d.IsLoaded), 5);
+        var many = w.OwnedWindows.OfType<MultiRunDialog>().Single();
+        T.Ok(((TextBox)T.Fld(many, "CommandBox")!).Text == "/home" && ((TextBlock)T.Fld(many, "FilesText")!).Text.Contains("one.txt"), "帶入選取的檔案和目前的遠端資料夾");
+        many.Close();
         await Delete(w, view);
         await Edit(w, server, view, local);
     }

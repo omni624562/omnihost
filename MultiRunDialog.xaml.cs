@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace OmniHost;
 
-/// <summary>勾選幾台 SSH 主機，執行同一個指令，結果並排比較。</summary>
+/// <summary>勾選幾台 SSH 主機，執行同一個指令，結果並排比較；或把同一批檔案傳過去（從檔案分頁打開）。</summary>
 public partial class MultiRunDialog : Window
 {
     sealed record Host(ServerProfile Server, CheckBox Box, Border Row, TextBlock Mark);
@@ -19,12 +19,28 @@ public partial class MultiRunDialog : Window
     CancellationTokenSource? _cts;
     List<Card> _cards = [];
     Card? _zoomed; // 單獨放大的那一台
+    readonly IReadOnlyList<string>? _files; // 要上傳的檔案；null = 執行指令
     static bool _side; // 結果並排（false = 上下），程式結束前記住
 
     /// <param name="group">只先勾選這個群組（null = 都不勾）。</param>
-    public MultiRunDialog(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts, string? group)
+    /// <param name="files">改成上傳這些檔案；target 是先填好的遠端資料夾。</param>
+    public MultiRunDialog(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts, string? group,
+                          IReadOnlyList<string>? files = null, string target = "")
     {
         InitializeComponent();
+        if ((_files = files) != null)
+        {
+            Title = L.T("把檔案傳到多台主機");
+            Prompt.Text = L.T("傳到");
+            Prompt.ClearValue(TextBlock.FontFamilyProperty);
+            SnippetsButton.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetName(CommandBox, L.T("遠端資料夾"));
+            CommandBox.Text = target;
+            FilesText.Text = L.T("要傳的項目：") + string.Join(L.T("、"), files.Select(System.IO.Path.GetFileName));
+            FilesText.ToolTip = string.Join("\n", files);
+            FilesText.Visibility = Visibility.Visible;
+            Hint.Text = L.T("每台都要有這個資料夾。已經有同名的項目時會先問你，不會直接覆寫。");
+        }
         (_tunnels, _manager, _known) = (tunnels, manager, MultiRun.KnownHosts(knownHosts));
         string? last = null;
         var ssh = servers.Where(s => s.Kind == ServerKind.Ssh).ToList();
@@ -65,8 +81,9 @@ public partial class MultiRunDialog : Window
             if (h.Box.IsChecked == true) h.Row.SetResourceReference(Border.BackgroundProperty, "MenuCurrentBrush");
             else h.Row.Background = Brushes.Transparent;
         bool running = _cts != null;
-        RunButton.Content = running ? L.T("停止") : n > 0 ? L.F($"執行（{n} 台）") : L.T("執行");
-        RunButton.IsEnabled = running || n > 0 && CommandBox.Text.Trim().Length > 0;
+        RunButton.Content = running ? L.T("停止") : _files != null ? (n > 0 ? L.F($"上傳（{n} 台）") : L.T("上傳")) : n > 0 ? L.F($"執行（{n} 台）") : L.T("執行");
+        string text = CommandBox.Text.Trim();
+        RunButton.IsEnabled = running || n > 0 && (_files != null ? text.StartsWith('/') : text.Length > 0); // SFTP 不認得 ~，要完整路徑
         CopyButton.IsEnabled = !running && _done.Count > 0;
     }
 
@@ -104,7 +121,7 @@ public partial class MultiRunDialog : Window
         string command = CommandBox.Text.Trim();
         var servers = Selected;
         if (command.Length == 0 || servers.Count == 0) return;
-        if (!MultiRun.IsQuery(command))
+        if (_files == null && !MultiRun.IsQuery(command))
         {
             string list = string.Join("\n", servers.Take(12).Select(s => "・" + L.F($"{s.DisplayName}（{s.Address}）"))) + (servers.Count > 12 ? L.F($"\n…等 {servers.Count} 台") : "");
             if (ConfirmDialog.Ask(this, L.T("確認要執行的主機"),
@@ -129,31 +146,73 @@ public partial class MultiRunDialog : Window
         using var gate = new SemaphoreSlim(MultiRun.AtOnce);
         int finished = 0, good = 0;
         var results = new MultiRun.Result?[cards.Count];
-        await Task.WhenAll(cards.Select(async (card, i) =>
+        void Finish(int i, MultiRun.Result r)
         {
+            results[i] = r;
+            Show(cards[i], r);
+            if (r.ExitCode == 0) good++;
+            Summary.Text = L.F($"執行中：{++finished}/{servers.Count}");
+        }
+        // 還沒有結果的每一台各做一次；keep = false 時成功的先不算結果，後面還有下一步
+        Task Each(string doing, bool keep, Func<int, Card, TunnelProfile?, Task<MultiRun.Result>> work) => Task.WhenAll(cards.Select(async (card, i) =>
+        {
+            if (results[i] != null) return;
             MultiRun.Result r;
             await gate.WaitAsync();
             try
             {
-                if (cts.IsCancellationRequested) r = new("", null, L.T("已停止，沒有執行"), 0);
+                if (cts.IsCancellationRequested) r = new("", null, _files != null ? L.T("已停止，沒有上傳") : L.T("已停止，沒有執行"), 0);
                 else
                 {
-                    card.Status.Text = L.T("執行中…");
-                    r = await MultiRun.RunAsync(card.Server, _tunnels.FirstOrDefault(t => t.Id == card.Server.TunnelId), _manager, _known, command, cts.Token);
+                    card.Status.Text = doing;
+                    r = await work(i, card, _tunnels.FirstOrDefault(t => t.Id == card.Server.TunnelId));
                 }
             }
             finally { gate.Release(); }
-            results[i] = r;
-            Show(card, r);
-            if (r.ExitCode == 0) good++;
-            Summary.Text = L.F($"執行中：{++finished}/{servers.Count}");
+            if (keep || r.ExitCode != 0) Finish(i, r);
         }));
+        if (_files == null) await Each(L.T("執行中…"), true, (_, card, tunnel) => MultiRun.RunAsync(card.Server, tunnel, _manager, _known, command, cts.Token));
+        else
+        {
+            var existing = cards.Select(_ => new List<string>()).ToList();
+            await Each(L.T("檢查中…"), false, (i, card, tunnel) => MultiRun.CheckAsync(card.Server, tunnel, _manager, _known, _files, command, existing[i], cts.Token));
+            var found = Enumerable.Range(0, cards.Count).Where(i => results[i] == null && existing[i].Count > 0).ToList();
+            var answer = MessageBoxResult.Yes;
+            if (found.Count > 0)
+            {
+                string list = string.Join("\n", found.Take(12).Select(i => "・" + cards[i].Server.DisplayName + L.T("：") + string.Join(L.T("、"), existing[i]))) + (found.Count > 12 ? L.F($"\n…等 {found.Count} 台") : "");
+                answer = ConfirmDialog.Ask(this, L.T("已經有同名的項目"), L.F($"這幾台的「{command}」已經有同名的項目：\n\n{list}\n\n覆寫後無法復原；資料夾會合併，裡面同名的檔案會被覆寫。"),
+                                           L.T("覆寫"), L.T("略過同名項目"));
+            }
+            long total = _files.Sum(SizeOf);
+            await Each(L.T("上傳中…"), true, async (i, card, tunnel) =>
+            {
+                if (answer == MessageBoxResult.Cancel) return new("", null, L.T("已取消，沒有上傳"), 0);
+                var files = answer == MessageBoxResult.No ? _files.Where(f => !existing[i].Contains(System.IO.Path.GetFileName(f))).ToList() : _files;
+                string skipped = files.Count < _files.Count ? L.T("略過已經有的：") + string.Join(L.T("、"), existing[i]) : "";
+                if (files.Count == 0) return new(skipped, 0, "", 0);
+                long size = files.Count < _files.Count ? files.Sum(SizeOf) : total;
+                var progress = new Progress<long>(n => { if (results[i] == null && size > 0) card.Status.Text = L.F($"上傳中… {n * 100 / size}%"); });
+                var r = await MultiRun.UploadAsync(card.Server, tunnel, _manager, _known, files, command, progress, cts.Token);
+                return skipped.Length > 0 && r.ExitCode == 0 ? r with { Output = r.Output + "\n" + skipped } : r;
+            });
+        }
         for (int i = 0; i < cards.Count; i++) _done.Add((cards[i].Server, cards[i].Status.Text, results[i]!.ExitCode == null ? results[i]!.Problem : results[i]!.Output));
         int bad = servers.Count - good;
         Summary.Text = bad == 0 ? L.F($"{good} 台都成功") : L.F($"{good} 台成功，{bad} 台沒有成功");
         _cts = null;
         cts.Dispose();
         Refresh();
+    }
+
+    static long SizeOf(string path)
+    {
+        try
+        {
+            return System.IO.Directory.Exists(path) ? new System.IO.DirectoryInfo(path).EnumerateFiles("*", System.IO.SearchOption.AllDirectories).Sum(f => f.Length)
+                                                    : new System.IO.FileInfo(path).Length;
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return 0; } // 只用來算百分比；讀不到的上傳時會說明
     }
 
     /// <summary>一台一張：上面一列是名稱、結果與放大，下面直接接輸出，只有一層外框。</summary>
@@ -165,7 +224,7 @@ public partial class MultiRunDialog : Window
         var output = new TextBox
         {
             Style = (Style)FindResource("PlainText"), IsReadOnly = true, FontSize = 12, Padding = new Thickness(12, 8, 4, 4),
-            TextWrapping = TextWrapping.NoWrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            TextWrapping = _files != null ? TextWrapping.Wrap : TextWrapping.NoWrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
         AutomationProperties.SetName(output, s.DisplayName);
         var zoom = new Button { Style = (Style)FindResource("FlatButton"), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), Padding = new Thickness(7) };
