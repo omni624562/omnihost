@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace OmniHost;
 
-/// <summary>設定視窗的「外觀」：程式外觀、配色、強調色與標題列顏色；選了立刻套用。</summary>
+/// <summary>設定視窗的「外觀」：程式外觀、配色、強調色、標題列顏色與字型；選了立刻套用。</summary>
 public partial class SettingsWindow
 {
     static readonly (string Hex, string Name)[] Presets =
@@ -19,7 +19,39 @@ public partial class SettingsWindow
         foreach (var p in Palettes.All) AddPalette(p.Key, p.Name);
         foreach (var (hex, name) in Presets.Append(("", ""))) AddSwatch(Swatches, hex, name, Pick); // 最後一個是從「其他顏色…」選的，有選過才出現
         foreach (var (hex, name) in AccentPresets.Append(("", ""))) AddSwatch(Accents, hex, name, PickAccent);
+        TerminalSizes.ItemsSource = Enumerable.Range(Appearance.MinSize, Appearance.MaxSize - Appearance.MinSize + 1).Select(n => n == Appearance.DefaultSize ? L.F($"{n}（預設）") : n.ToString()).ToList();
         Refresh();
+        Loaded += async (_, _) =>
+        {
+            (_textFonts, _codeFonts) = (await ServerProfile.TextFonts, await ServerProfile.MonospaceFonts);
+            ShowFonts();
+        };
+    }
+
+    List<string> _textFonts = [], _codeFonts = []; // 開啟視窗後在背景查，查好才列出來
+    bool _showingFonts;
+
+    void ShowFonts()
+    {
+        // 第一個是預設；選過的字型不在清單裡（還沒查完、這台電腦沒安裝）也列出來
+        static void Show(ComboBox box, string standard, List<string> fonts, string selected)
+        {
+            box.ItemsSource = (selected.Length > 0 && !fonts.Contains(selected) ? fonts.Prepend(selected) : fonts).Prepend(standard).ToList();
+            box.SelectedItem = selected.Length > 0 ? selected : standard;
+        }
+        _showingFonts = true;
+        Show(UiFonts, L.T("Windows 預設"), _textFonts, Appearance.Current.UiFont);
+        Show(CodeFonts, L.F($"{Appearance.DefaultCodeFont}（預設）"), [.. _codeFonts.Where(f => f != Appearance.DefaultCodeFont)], Appearance.Current.CodeFont);
+        TerminalSizes.SelectedIndex = Appearance.TerminalSize - Appearance.MinSize;
+        _showingFonts = false;
+    }
+
+    void Font_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_showingFonts) return;
+        static string Chosen(ComboBox box) => box.SelectedIndex > 0 ? (string)box.SelectedItem : "";
+        int size = TerminalSizes.SelectedIndex + Appearance.MinSize;
+        Appearance.Set(Appearance.Current with { UiFont = Chosen(UiFonts), CodeFont = Chosen(CodeFonts), TerminalSize = size == Appearance.DefaultSize ? 0 : size });
     }
 
     void AddPalette(string key, string name)
@@ -89,6 +121,7 @@ public partial class SettingsWindow
         }
         foreach (RadioButton r in Titles.Children) r.IsChecked = (string)r.Tag == now.Title;
         Picker.Visibility = now.Title == "custom" ? Visibility.Visible : Visibility.Collapsed;
+        ShowFonts();
         ShowSwatch(Swatches, Presets, now.Custom);
         ShowSwatch(Accents, AccentPresets, now.Accent);
         Appearance.Ink(HomeOther, Appearance.Paint(HomeBar));

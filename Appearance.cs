@@ -12,8 +12,25 @@ namespace OmniHost;
 static class Appearance
 {
     /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"。Title："dark"（固定深色）、"light"（固定淺色）、"tab"（跟著程式外觀）、"custom"（自選，用 Custom）。
-    /// Palette：配色風格，""＝Windows 原本的顏色。Accent：自選的強調色，""＝跟著配色。</summary>
-    public sealed record Settings(string Theme = "", string Title = "dark", string Custom = "#1F3A5F", string Palette = "", string Accent = "");
+    /// Palette：配色風格，""＝Windows 原本的顏色。Accent：自選的強調色，""＝跟著配色。
+    /// UiFont：介面字型，""＝Windows 的字型。CodeFont：終端機與程式碼的字型，""＝Cascadia Mono。TerminalSize：終端機字級，0＝14。</summary>
+    public sealed record Settings(string Theme = "", string Title = "dark", string Custom = "#1F3A5F", string Palette = "", string Accent = "", string UiFont = "", string CodeFont = "", int TerminalSize = 0);
+
+    // ── 字型 ─────────────────────────────────────────────
+
+    public const string DefaultCodeFont = "Cascadia Mono";
+    public const int DefaultSize = 14, MinSize = 8, MaxSize = 32; // 範圍和 terminal.html 相同
+
+    /// <summary>介面文字的字型；選的字型缺字或這台電腦沒有時，用 Windows 的字型補上。</summary>
+    public static FontFamily UiFont => Current.UiFont.Length > 0 ? new($"{Current.UiFont}, {SystemFonts.MessageFontFamily.Source}, Microsoft JhengHei UI") : SystemFonts.MessageFontFamily;
+    static FontFamily CodeFont => new((Current.CodeFont.Length > 0 ? Current.CodeFont + ", " : "") + "Cascadia Mono, Consolas, Microsoft JhengHei UI");
+    public static int TerminalSize => Current.TerminalSize > 0 ? Current.TerminalSize : DefaultSize;
+
+    static void ApplyFonts()
+    {
+        Application.Current.Resources["UiFont"] = UiFont;
+        Application.Current.Resources["CodeFont"] = CodeFont;
+    }
 
     static readonly string FilePath = AppPaths.File("appearance.json");
     public static Settings Current { get; private set; } = Load();
@@ -25,7 +42,8 @@ static class Appearance
         try
         {
             if (File.Exists(FilePath) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) is { } s)
-                return s with { Custom = Parse(s.Custom) != null ? s.Custom : new Settings().Custom, Accent = Parse(s.Accent) != null ? s.Accent : "" };
+                return s with { Custom = Parse(s.Custom) != null ? s.Custom : new Settings().Custom, Accent = Parse(s.Accent) != null ? s.Accent : "",
+                                  UiFont = s.UiFont ?? "", CodeFont = s.CodeFont ?? "", TerminalSize = s.TerminalSize is >= MinSize and <= MaxSize ? s.TerminalSize : 0 };
         }
         catch (Exception e) when (e is IOException or JsonException) { }
         return new();
@@ -104,6 +122,7 @@ static class Appearance
     /// <summary>視窗的底色、系統畫的標題列與外框（對話框會用到）跟著配色，不用 Windows 的輔色。</summary>
     static void PaintWindow(Window w)
     {
+        w.SetResourceReference(Control.FontFamilyProperty, "UiFont");
         var p = Palette?.For(IsDark);
         if (p != null) w.SetResourceReference(Control.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
         else if (w.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue) w.ClearValue(Control.BackgroundProperty);
@@ -125,6 +144,7 @@ static class Appearance
 
     static void ApplyTheme()
     {
+        ApplyFonts();
         var mode = Current.Theme switch { "light" => ThemeMode.Light, "dark" => ThemeMode.Dark, _ => ThemeMode.System };
         if (Application.Current.ThemeMode != mode) Application.Current.ThemeMode = mode;
         var merged = Application.Current.Resources.MergedDictionaries;

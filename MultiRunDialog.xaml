@@ -7,7 +7,7 @@
     <Window.Resources>
         <!-- 沒有外框的文字框：指令和結果的外框由外層畫，不要框裡又有框 -->
         <Style x:Key="PlainText" TargetType="TextBox">
-            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft JhengHei UI"/>
+            <Setter Property="FontFamily" Value="{DynamicResource CodeFont}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
             <Setter Property="CaretBrush" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
             <Setter Property="SelectionBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
@@ -48,7 +48,7 @@
                     </Style>
                 </Border.Style>
                 <DockPanel>
-                    <TextBlock x:Name="Prompt" Text="$" FontFamily="Cascadia Mono, Consolas" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock x:Name="Prompt" Text="$" FontFamily="{DynamicResource CodeFont}" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <Button x:Name="SnippetsButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Margin="4,3" Click="Snippets_Click" AutomationProperties.Name="{local:T '指令片段'}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{local:T '指令片段'}"/>

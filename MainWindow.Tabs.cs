@@ -200,7 +200,7 @@ public partial class MainWindow
     /// <summary>分頁右鍵選單，連線的功能都在這裡。選項依當下的分頁決定，所以每次打開前重建。</summary>
     void EnableTabMenu(Tab tab)
     {
-        var menu = new ContextMenu { FontFamily = SystemFonts.MessageFontFamily, FontSize = 14 }; // 字型與圓鈕選單相同
+        var menu = new ContextMenu { FontFamily = Appearance.UiFont, FontSize = 14 }; // 字型與圓鈕選單相同
         TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
         UseOpaqueMenuWindow(menu);
         tab.Header.ContextMenu = menu;
@@ -295,7 +295,7 @@ public partial class MainWindow
         var tab = _active;
         var menu = new ContextMenu
         {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14, // 不沿用按鈕的圖示字型，文字會變成方框
+            FontFamily = Appearance.UiFont, FontSize = 14, // 不沿用按鈕的圖示字型，文字會變成方框
             PlacementTarget = NewTabMenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
         UseOpaqueMenuWindow(menu);
@@ -483,7 +483,7 @@ public partial class MainWindow
     {
         var menu = new ContextMenu
         {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14, // 不沿用按鈕的圖示字型，文字會變成方框
+            FontFamily = Appearance.UiFont, FontSize = 14, // 不沿用按鈕的圖示字型，文字會變成方框
             PlacementTarget = TabListButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
         UseOpaqueMenuWindow(menu);

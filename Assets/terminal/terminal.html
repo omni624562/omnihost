@@ -261,7 +261,7 @@
   }
 
   // ── 外觀：字型大小與配色（每台伺服器分開記，主程式連線時送來）──────────
-  const DefaultFontSize = 14;
+  let DefaultFontSize = 14; // 設定裡的終端機字級
   const themes = {
     campbell: term.options.theme,
     'one-half-dark': { background: '#282c34', foreground: '#dcdfe4', cursor: '#ffffff', selectionBackground: '#ffffff40',
@@ -326,10 +326,11 @@
   }
   if (window.COLORS) { term.options.theme = window.COLORS; paintPage(window.COLORS); }
 
-  function applyAppearance(size, theme, font, highlight, scrollback, colors) {
+  function applyAppearance(size, theme, font, highlight, scrollback, colors, defaultSize) {
     marksOn = highlight;
     if (scrollback !== term.options.scrollback) term.options.scrollback = scrollback;
     if (size >= 8 && size <= 32) term.options.fontSize = size;
+    if (defaultSize) DefaultFontSize = defaultSize;
     // 選的字型放最前面，沒有的字（中文等）或沒安裝時往後找
     font = (font || '').replace(/["'\\]/g, '');
     term.options.fontFamily = (font ? "'" + font + "', " : '') + DefaultFont;
@@ -446,7 +447,7 @@
       const b = document.getElementById('broadcast');
       b.textContent = m.text; b.style.display = m.text ? 'block' : 'none';
     }
-    else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme, m.font, m.highlight, m.scrollback, m.colors);
+    else if (m.type === 'appearance') applyAppearance(m.fontSize, m.theme, m.font, m.highlight, m.scrollback, m.colors, m.defaultSize);
     else if (m.type === 'status') showStatus(m.items);
     else if (m.type === 'statusDetail') { detailMore[m.kind] = { rows: m.rows, note: m.note }; if (m.kind === detailKind) drawDetail(); }
   });

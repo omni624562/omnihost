@@ -9,7 +9,7 @@
         <StackPanel x:Name="Fields"/>
         <TextBlock Text="{local:T '會執行：'}" FontSize="12" Margin="0,4,0,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
         <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="4" Padding="10,8">
-            <TextBlock x:Name="Preview" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas, Microsoft JhengHei UI"/>
+            <TextBlock x:Name="Preview" TextWrapping="Wrap" FontFamily="{DynamicResource CodeFont}"/>
         </Border>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="{local:T '取消'}" MinWidth="72" IsCancel="True"/>

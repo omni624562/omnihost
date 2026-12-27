@@ -22,7 +22,7 @@
                     <GridViewColumn Header="{local:T 'SHA-256 指紋'}" Width="400">
                         <GridViewColumn.CellTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding Fingerprint}" ToolTip="{Binding Fingerprint}" FontFamily="Cascadia Mono, Consolas" FontSize="12"/>
+                                <TextBlock Text="{Binding Fingerprint}" ToolTip="{Binding Fingerprint}" FontFamily="{DynamicResource CodeFont}" FontSize="12"/>
                             </DataTemplate>
                         </GridViewColumn.CellTemplate>
                     </GridViewColumn>

@@ -522,7 +522,7 @@
                         ToolTip="{local:T '設定'}" AutomationProperties.Name="{local:T '設定'}" Click="SettingsButton_Click">
                     <Button.ContextMenu>
                         <!-- 選單會沿用按鈕的圖示字型，需改回系統字型才能顯示中文 -->
-                        <ContextMenu FontFamily="{x:Static SystemFonts.MessageFontFamily}"
+                        <ContextMenu FontFamily="{DynamicResource UiFont}"
                                      FontSize="14" MinWidth="200">
                             <MenuItem Header="{local:T '設定…'}" Click="Settings_Click" Icon="{local:MenuIcon &#xE713;}"/>
                             <Separator/>

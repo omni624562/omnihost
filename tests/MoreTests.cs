@@ -168,6 +168,46 @@ static class MoreTests
         T.Ok((await FontOf("x', serif; \"\\")).StartsWith("'x, serif; ', "), "名稱裡的引號與反斜線會去掉");
         T.Eq(await FontOf(""), standard, "改回預設");
 
+        T.Section("設定裡的字型");
+        async Task<string> Now() { await Task.Delay(300); return await web.CoreWebView2.ExecuteScriptAsync("term.options.fontFamily.split(',')[0] + '|' + term.options.fontSize"); }
+        T.Eq(await Now(), "\"'Cascadia Mono'|14\"", "沒改過設定：預設字型與字級");
+        var fonts = new SettingsWindow { Owner = w };
+        fonts.Show();
+        ((ListBox)T.Fld(fonts, "Sections")!).SelectedIndex = 1;
+        ComboBox ui = (ComboBox)T.Fld(fonts, "UiFonts")!, code = (ComboBox)T.Fld(fonts, "CodeFonts")!, sizes = (ComboBox)T.Fld(fonts, "TerminalSizes")!;
+        T.Ok(await T.Until(() => code.Items.Contains("Consolas") && ui.Items.Contains("Microsoft JhengHei UI")), "列出這台電腦的字型");
+        T.Ok(ui.SelectedIndex == 0 && code.SelectedIndex == 0 && !code.Items.Contains("Microsoft JhengHei UI") && !ui.Items.Contains("Wingdings"), "一開始是預設；程式碼只列等寬字型，不列符號字型");
+        code.SelectedItem = "Consolas";
+        sizes.SelectedItem = "18";
+        T.Eq(await Now(), "\"'Consolas'|18\"", "開著的終端機立刻換");
+        T.Has(w.TryFindResource("CodeFont")!.ToString()!, "Consolas", "視窗裡的程式碼也換");
+        ui.SelectedItem = "Microsoft JhengHei UI";
+        T.Ok(w.FontFamily.Source.StartsWith("Microsoft JhengHei UI") && fonts.FontFamily.Source.StartsWith("Microsoft JhengHei UI") && ((TextBlock)T.Fld(w, "StatusText")!).FontFamily.Source.StartsWith("Microsoft JhengHei UI"), "介面字型立刻套用到開著的視窗");
+        ((SshView)view).Profile.TerminalFont = "Courier New";
+        T.Inv(view, "ApplyAppearance");
+        T.Eq(await Now(), "\"'Courier New'|18\"", "單獨指定字型的伺服器不受影響");
+        ((SshView)view).Profile.TerminalFont = "";
+        await web.CoreWebView2.ExecuteScriptAsync("setFontSize(20)");
+        T.Ok(await T.Until(() => ((SshView)view).Profile.TerminalFontSize == 20), "Ctrl+= 只改這一台");
+        await web.CoreWebView2.ExecuteScriptAsync("setFontSize(DefaultFontSize)");
+        T.Ok(await T.Until(() => ((SshView)view).Profile.TerminalFontSize == 0), "Ctrl+0 恢復成設定的字級，之後跟著設定");
+        if (ui.Items.Contains("Noto Sans TC")) ui.SelectedItem = "Noto Sans TC";
+        code.SelectedItem = code.Items.Contains("Google Sans Code") ? "Google Sans Code" : "Consolas";
+        fonts.UpdateLayout();
+        ui.BringIntoView();
+        await Task.Delay(300);
+        T.Shot(fonts, "settings-fonts");
+        T.Shot(w, "terminal-fonts");
+        T.Inv(w, "SelectTab", home);
+        await Task.Delay(200);
+        T.Shot(w, "home-fonts");
+        T.Inv(w, "SelectTab", first);
+        T.Eq((Appearance.Settings)T.Static("Appearance", "Load")!, Appearance.Current, "重新啟動後還在");
+        T.Inv(fonts, "Reset_Click", null, null);
+        T.Eq(await Now(), "\"'Cascadia Mono'|14\"", "還原預設");
+        T.Ok(ui.SelectedIndex == 0 && code.SelectedIndex == 0 && sizes.SelectedIndex == 6 && w.FontFamily.Source == SystemFonts.MessageFontFamily.Source, "選項也回到預設");
+        fonts.Close();
+
         T.Section("快速連線面板");
         var box = (TextBox)T.Fld(w, "QuickBox")!;
         var listBox = (ListBox)T.Fld(w, "QuickList")!;

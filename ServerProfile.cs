@@ -108,13 +108,13 @@ public sealed partial class ServerProfile : CardItem
     /// <summary>SFTP 的常用路徑（遠端資料夾）。</summary>
     public List<string> RemotePlaces { get; set; } = [];
 
-    /// <summary>SSH 終端機字型大小（0 = 預設 14）；在終端機按 Ctrl＋滾輪等調整時記下來。</summary>
+    /// <summary>SSH 終端機字型大小（0 = 設定裡的終端機字級）；在終端機按 Ctrl＋滾輪等調整時記下來。</summary>
     public int TerminalFontSize { get; set; }
 
     /// <summary>SSH 終端機配色（空白 = Campbell，FollowApp = 跟隨程式的配色）。</summary>
     public string TerminalTheme { get; set; } = "";
 
-    /// <summary>SSH 終端機字型（空白 = Cascadia Mono）；這台電腦沒有這個字型時用預設的。</summary>
+    /// <summary>SSH 終端機字型（空白 = 設定裡的字型）；這台電腦沒有這個字型時用預設的。</summary>
     public string TerminalFont { get; set; } = "";
 
     /// <summary>SSH 終端機標出 error、failed、warning 等字（只改顯示的顏色）。</summary>
@@ -172,6 +172,20 @@ public sealed partial class ServerProfile : CardItem
     public static Task<List<string>> MonospaceFonts => _monospaceFonts ??= Task.Run(() =>
         System.Windows.Media.Fonts.SystemFontFamilies.Where(IsMonospace).Select(f => f.Source).Order(StringComparer.OrdinalIgnoreCase).ToList());
     static Task<List<string>>? _monospaceFonts;
+
+    /// <summary>這台電腦可以拿來顯示文字的字型（不含符號字型）；同樣在背景查一次。</summary>
+    public static Task<List<string>> TextFonts => _textFonts ??= Task.Run(() => System.Windows.Media.Fonts.SystemFontFamilies.Where(IsText).Select(f => f.Source).Order(StringComparer.OrdinalIgnoreCase).ToList());
+    static Task<List<string>>? _textFonts;
+
+    static bool IsText(System.Windows.Media.FontFamily family)
+    {
+        try
+        {
+            var face = new System.Windows.Media.Typeface(family, System.Windows.FontStyles.Normal, System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal);
+            return face.TryGetGlyphTypeface(out var glyphs) && !glyphs.Symbol && glyphs.CharacterToGlyphMap.ContainsKey('A');
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { return false; } // 壞掉或讀不到的字型
+    }
 
     static bool IsMonospace(System.Windows.Media.FontFamily family)
     {

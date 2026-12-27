@@ -66,7 +66,7 @@ public partial class MainWindow
         if (_active.View is not SshView ssh) return;
         var menu = new ContextMenu
         {
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
+            FontFamily = Appearance.UiFont, FontSize = 14,
             PlacementTarget = LogButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
         FillLog(menu, _active, ssh);
@@ -125,7 +125,7 @@ public partial class MainWindow
     /// <summary>終端機的右鍵選單：有選取文字時處理那段文字，沒有時是終端機的功能。</summary>
     ContextMenu TerminalMenu(Tab tab, SshView ssh, string selected)
     {
-        var menu = new ContextMenu { FontFamily = SystemFonts.MessageFontFamily, FontSize = 14 };
+        var menu = new ContextMenu { FontFamily = Appearance.UiFont, FontSize = 14 };
         TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
         UseOpaqueMenuWindow(menu);
         MenuItem Item(string glyph, string header, Action? click, bool enabled = true, string keys = "")

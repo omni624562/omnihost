@@ -269,7 +269,7 @@ public partial class MainWindow
         var menu = new ContextMenu
         {
             // 14px 與 Windows 11 選單相同；系統的 12px 對中文太小，筆畫擠在一起看起來糊
-            FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
+            FontFamily = Appearance.UiFont, FontSize = 14,
             PlacementTarget = HandleButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
         // Display 排版讓字對齊像素（子選單也會沿用）；主選單另外改成不透明視窗，才能用 ClearType

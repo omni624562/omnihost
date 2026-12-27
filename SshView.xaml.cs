@@ -257,7 +257,7 @@ public partial class SshView : UserControl, ISessionView
                 Dispatcher.BeginInvoke(Paste); // 可能要跳出確認視窗，不在 WebView2 的事件裡直接顯示
                 break;
             case "fontSize":
-                Profile.TerminalFontSize = m.GetProperty("size").GetInt32();
+                Profile.TerminalFontSize = m.GetProperty("size").GetInt32() is var size && size == Appearance.TerminalSize ? 0 : size; // 和設定的字級相同：跟著設定
                 ProfileChanged?.Invoke();
                 break;
             case "context":
@@ -690,8 +690,8 @@ public partial class SshView : UserControl, ISessionView
     /// <summary>把這台伺服器的字型、大小與配色套到終端機（連線時、編輯伺服器後）。</summary>
     public void ApplyAppearance()
     {
-        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize, theme = Profile.TerminalTheme, colors = FollowsApp ? Appearance.TerminalColors : null,
-            font = Profile.TerminalFont,
+        Web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "appearance", fontSize = Profile.TerminalFontSize > 0 ? Profile.TerminalFontSize : Appearance.TerminalSize, defaultSize = Appearance.TerminalSize, theme = Profile.TerminalTheme, colors = FollowsApp ? Appearance.TerminalColors : null,
+            font = Profile.TerminalFont.Length > 0 ? Profile.TerminalFont : Appearance.Current.CodeFont,
             highlight = Profile.TerminalHighlight, scrollback = Profile.TerminalScrollback }));
         PaintFrame();
     }

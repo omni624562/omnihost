@@ -277,7 +277,7 @@ public partial class AiPanel : UserControl
                 if (!local) output = AiClient.Mask(output);
                 step.Children.Clear();
                 var text = Selectable(output);
-                text.FontFamily = Mono;
+                text.SetResourceReference(TextBlock.FontFamilyProperty, "CodeFont");
                 text.FontSize = 12;
                 var outputCard = Card(text);
                 outputCard.Visibility = Visibility.Collapsed;
@@ -299,7 +299,8 @@ public partial class AiPanel : UserControl
         var arrow = new TextBlock { Text = "\uE70D", FontFamily = Icons, FontSize = 10, Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(check, Dock.Left);
         DockPanel.SetDock(arrow, Dock.Right);
-        var text = new TextBlock { Text = command, FontFamily = Mono, TextTrimming = TextTrimming.CharacterEllipsis };
+        var text = new TextBlock { Text = command, TextTrimming = TextTrimming.CharacterEllipsis };
+        text.SetResourceReference(TextBlock.FontFamilyProperty, "CodeFont");
         var b = FlatButton(new DockPanel { Children = { check, arrow, text } }, () =>
         {
             bool open = output.Visibility != Visibility.Visible;
@@ -318,7 +319,7 @@ public partial class AiPanel : UserControl
     {
         var answer = new TaskCompletionSource<bool>();
         var text = Selectable(command);
-        text.FontFamily = Mono;
+        text.SetResourceReference(TextBlock.FontFamilyProperty, "CodeFont");
         text.Margin = new Thickness(-2, 2, -2, 8);
         var buttons = new WrapPanel();
         buttons.Children.Add(SmallButton(L.T("允許"), () => answer.TrySetResult(true)));
@@ -591,7 +592,7 @@ public partial class AiPanel : UserControl
                 continue;
             }
             var code = Selectable(part.Text);
-            code.FontFamily = Mono;
+            code.SetResourceReference(TextBlock.FontFamilyProperty, "CodeFont");
             var content = new StackPanel();
             code.Margin = new Thickness(-2, 0, -2, 0);
             content.Children.Add(code);
@@ -617,7 +618,7 @@ public partial class AiPanel : UserControl
         if (atEnd) Scroll.ScrollToEnd();
     }
 
-    static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Microsoft JhengHei UI"), Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
     static TextBlock Note(string text)
     {

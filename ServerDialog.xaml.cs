@@ -85,13 +85,13 @@ public partial class ServerDialog : Window
 
     readonly List<int> _scrollback;
 
-    /// <summary>終端機字型的選項：第一個是預設，其餘是等寬字型。目前選的不在清單裡（還沒查完、這台電腦沒安裝）也列出來，存檔才不會弄丟。</summary>
+    /// <summary>終端機字型的選項：第一個是跟著設定，其餘是等寬字型。目前選的不在清單裡（還沒查完、這台電腦沒安裝）也列出來，存檔才不會弄丟。</summary>
     void ShowFonts(List<string> installed)
     {
         string selected = FontBox.ItemsSource == null ? Profile.TerminalFont : SelectedFont;
-        var fonts = installed.Where(f => f != "Cascadia Mono").ToList();
+        var fonts = installed.ToList();
         if (selected.Length > 0 && !fonts.Contains(selected)) fonts.Insert(0, selected);
-        FontBox.ItemsSource = fonts.Prepend(L.T("Cascadia Mono（預設）")).ToList();
+        FontBox.ItemsSource = fonts.Prepend(L.F($"跟著設定（{(Appearance.Current.CodeFont is { Length: > 0 } f ? f : Appearance.DefaultCodeFont)}）")).ToList();
         FontBox.SelectedIndex = selected.Length > 0 ? fonts.IndexOf(selected) + 1 : 0;
     }
     string SelectedFont => FontBox.SelectedIndex > 0 ? (string)FontBox.SelectedItem : "";
