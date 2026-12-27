@@ -11,10 +11,10 @@ public partial class ExportDialog : Window
     public string? Password => EncryptBox.IsChecked == true ? PassBox.Password : null;
     public bool IncludePasswords => EncryptBox.IsChecked == true && PasswordsBox.IsChecked == true;
 
-    public ExportDialog(int servers, int tunnels)
+    public ExportDialog(int servers, int tunnels, int snippets, int sets)
     {
         InitializeComponent();
-        Summary.Text = L.F($"匯出 {servers} 台伺服器、{tunnels} 台跳板主機的設定。");
+        Summary.Text = L.F($"匯出 {servers} 台伺服器、{tunnels} 台跳板主機的設定。") + (snippets + sets > 0 ? "\n" + L.F($"也包含 {snippets} 個指令片段、{sets} 個連線組合。") : "");
     }
 
     void Update(object sender, RoutedEventArgs e)

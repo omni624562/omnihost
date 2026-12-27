@@ -181,6 +181,41 @@ static class UiTests
             T.Eq(CredentialStore.Load(direct.KeyHost, 1), "local-kept", "這台電腦已經存的密碼不覆蓋");
             T.Has(texts[^1], T.Tr("已還原 {0} 組登入密碼。").Replace("{0}", "2"), "說明還原了幾組");
             Forget();
+
+            // 指令片段與連線組合
+            var sets = (List<ConnectionSet>)T.Fld(w, "_sets")!;
+            string more = Path.Combine(T.Out, "more.json");
+            servers.AddRange([viaHop, direct]);
+            sets.Add(new ConnectionSet { Name = "imp-set", Tabs = [viaHop.Id.ToString("N") + ":f", direct.Id.ToString("N")] });
+            sets.Add(new ConnectionSet { Name = "imp-kept", Tabs = [direct.Id.ToString("N")] });
+            SnippetStore.Save(["uptime", "df -h {磁碟}"]);
+            T.Inv(w, "ExportTo", more, null, false);
+            Forget();
+            sets.RemoveAt(0);
+            SnippetStore.Save(["uptime"]);
+            var local = new ServerProfile { Kind = ServerKind.Vnc, Name = "imp-local", Host = "127.0.0.43", Port = 1 }; // 同一台，識別碼不同
+            servers.Add(local);
+            bot = new DialogBot(w, "json-snippets-cancel", T.IdCancel);
+            T.Inv(w, "ImportJsonFile", more);
+            await bot.Done(1);
+            T.Ok(SnippetStore.Load().Count == 1 && sets.Count == 1 && servers.Count == before + 1, "確認片段時選不匯入：什麼都不加");
+            bot = new DialogBot(w, "json-snippets", T.IdYes, T.IdOk);
+            T.Inv(w, "ImportJsonFile", more);
+            texts = await bot.Done(2);
+            T.Ok(texts[0].Contains("df -h {磁碟}") && !texts[0].Contains("uptime"), "加入前列出這台電腦沒有的指令片段");
+            T.Eq(string.Join("|", SnippetStore.Load()), "uptime|df -h {磁碟}", "只加入沒有的");
+            T.Eq(string.Join("|", sets.Select(s => s.Name + "=" + string.Join(",", s.Tabs))),
+                 $"imp-kept={direct.Id:N}|imp-set={viaHop.Id:N}:f,{local.Id:N}", "同名的組合不動；已經有的伺服器對到這台電腦的那一台");
+            T.Has(texts[1], T.Tr("另外加入 {0} 個指令片段、{1} 個連線組合。").Replace("{0}", "1").Replace("{1}", "1"), "說明加入了幾個");
+            File.WriteAllText(more, """{"Version":1,"Snippets":["w","a\nrm x","uptime"]}""");
+            bot = new DialogBot(w, "json-snippets-only", T.IdNo, T.IdOk);
+            T.Inv(w, "ImportJsonFile", more);
+            texts = await bot.Done(2);
+            T.Ok(!texts[0].Contains("rm x") && SnippetStore.Load().Count == 2, "藏了換行的片段不收；選不加入就不加");
+            sets.Clear();
+            SetStore.Save(sets);
+            SnippetStore.Save([]);
+            Forget();
             bot = new DialogBot(w, "json-encrypted-nopass", T.IdYes, T.IdOk);
             await Import(noPass, "file-密碼-9");
             texts = await bot.Done();
@@ -189,7 +224,7 @@ static class UiTests
         finally { Forget(); }
 
         T.Section("匯出視窗");
-        var export = new ExportDialog(3, 1) { Owner = w, ShowActivated = false };
+        var export = new ExportDialog(3, 1, 4, 2) { Owner = w, ShowActivated = false };
         export.Show();
         var encryptBox = (CheckBox)T.Fld(export, "EncryptBox")!;
         var exportButton = (Button)T.Fld(export, "ExportButton")!;

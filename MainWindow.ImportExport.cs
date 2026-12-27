@@ -8,7 +8,7 @@ public partial class MainWindow
 {
     // ── 匯出／匯入伺服器清單 ─────────────────────────────
 
-    /// <summary>匯出檔的內容：伺服器與 SSH tunnel 設定。登入密碼存在認證管理員，只有加密匯出時可以選擇包含。</summary>
+    /// <summary>匯出檔的內容：伺服器、SSH tunnel、指令片段與連線組合。登入密碼存在認證管理員，只有加密匯出時可以選擇包含。</summary>
     sealed class ExportFile
     {
         public int Version { get; set; } = 1;
@@ -16,6 +16,10 @@ public partial class MainWindow
         public List<TunnelProfile> Tunnels { get; set; } = [];
         /// <summary>伺服器用到的共用登入帳號。</summary>
         public List<SharedAccount> Accounts { get; set; } = [];
+        /// <summary>指令片段：一行一個指令。</summary>
+        public List<string> Snippets { get; set; } = [];
+        /// <summary>連線組合；裡面的分頁用 Servers 的識別碼。</summary>
+        public List<ConnectionSet> Sets { get; set; } = [];
         /// <summary>伺服器、tunnel 或共用帳號的識別碼 → 登入密碼。</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<Guid, string>? Passwords { get; set; }
@@ -27,7 +31,7 @@ public partial class MainWindow
 
     void ExportServers_Click(object sender, RoutedEventArgs e)
     {
-        var options = new ExportDialog(_servers.Count, _tunnels.Count) { Owner = DialogOwner };
+        var options = new ExportDialog(_servers.Count, _tunnels.Count, SnippetStore.Load().Count, _sets.Count) { Owner = DialogOwner };
         if (options.ShowDialog() != true) return;
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
@@ -40,7 +44,7 @@ public partial class MainWindow
     /// <summary>寫出匯出檔。password = null 時不加密，也一定不含登入密碼。</summary>
     void ExportTo(string path, string? password, bool includePasswords)
     {
-        var file = new ExportFile { Servers = _servers, Tunnels = _tunnels, Accounts = AccountStore.All.FindAll(a => AccountStore.UsedBy(a).Count > 0) };
+        var file = new ExportFile { Servers = _servers, Tunnels = _tunnels, Accounts = AccountStore.All.FindAll(a => AccountStore.UsedBy(a).Count > 0), Snippets = SnippetStore.Load(), Sets = _sets };
         if (password != null && includePasswords)
         {
             file.Passwords = [];
@@ -103,23 +107,36 @@ public partial class MainWindow
             file?.Servers.RemoveAll(s => s is null); // 清單裡的 null 不算一台
             file?.Tunnels.RemoveAll(t => t is null);
             file?.Accounts.RemoveAll(a => a is null);
+            file?.Sets.RemoveAll(s => s is null || s.Name.Trim().Length == 0);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             MessageBox.Show(DialogOwner, L.T("無法讀取這個檔案：") + ex.Message, L.T("匯入失敗"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        if (file == null || (file.Servers.Count == 0 && file.Tunnels.Count == 0))
+        // 只加入還沒有的指令片段；一個片段只能有一行，看不見的控制字元不收
+        var snippets = SnippetStore.Load();
+        var newSnippets = (file?.Snippets ?? []).Where(c => !string.IsNullOrWhiteSpace(c) && !c.Any(x => char.IsControl(x) && x != '\t')).Distinct().Except(snippets).ToList();
+        if (file == null || (file.Servers.Count == 0 && file.Tunnels.Count == 0 && file.Snippets.Count == 0))
         {
             MessageBox.Show(DialogOwner, L.T("這個檔案裡沒有伺服器。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        bool Exists(ServerProfile s) =>
-            _servers.Any(x => x.Kind == s.Kind && x.Port == s.Port && x.TunnelId == s.TunnelId &&
+        ServerProfile? Same(ServerProfile s) =>
+            _servers.Find(x => x.Kind == s.Kind && x.Port == s.Port && x.TunnelId == s.TunnelId &&
                               string.Equals(x.Host, s.Host, StringComparison.OrdinalIgnoreCase) &&
                               string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase));
+        bool Exists(ServerProfile s) => Same(s) != null;
         if (!ConfirmImport(file.Servers.Where(s => !Exists(s)).ToList(), file.Tunnels.Where(t => !_tunnels.Any(x => x.Id == t.Id)).ToList(),
                            L.T("匯入伺服器清單"))) return;
+        // 指令片段點一下就會在遠端執行：全部列出來，確認過才加入
+        if (newSnippets.Count > 0)
+        {
+            var answer = ConfirmDialog.Ask(DialogOwner, L.T("匯入伺服器清單"), L.F($"檔案裡有 {newSnippets.Count} 個這台電腦沒有的指令片段。加入後，在選單點一下就會在遠端執行："),
+                                           L.T("加入"), L.T("不加入指令片段"), L.T("不匯入"), mono: string.Join("\n", newSnippets.Select(ImportReview.Visible)), after: L.T("來源不明或看不懂上面的內容時，請不要加入。"));
+            if (answer is not (MessageBoxResult.Yes or MessageBoxResult.No)) return;
+            if (answer == MessageBoxResult.No) newSnippets.Clear();
+        }
         int addedT = 0, addedS = 0, skipped = 0, restored = 0;
         // 只還原這次加入的項目；這台電腦已經存了同一台主機的密碼時，保留原本的
         void Restore(Guid id, string host, int port, string user, bool remember)
@@ -138,20 +155,34 @@ public partial class MainWindow
             AccountStore.Save(a);
             if (file.Passwords?.GetValueOrDefault(a.Id) is { } saved && AccountStore.SavePassword(a, saved)) restored++;
         }
+        var ids = new Dictionary<Guid, Guid>(); // 檔案裡的伺服器 → 這台電腦的（已經有的是另一個識別碼）
         foreach (var s in file.Servers)
         {
-            if (Exists(s)) { skipped++; continue; }
+            if (Same(s) is { } same) { ids[s.Id] = same.Id; skipped++; continue; }
+            ids[s.Id] = s.Id;
             if (AccountStore.Find(s.AccountId) is { } account) s.User = account.User; else s.AccountId = null; // 找不到共用帳號就各自輸入密碼
             if (s.TunnelId is { } tid && !_tunnels.Any(x => x.Id == tid)) s.TunnelId = null; // 找不到 tunnel 就改直接連線
             _servers.Add(s);
             Restore(s.Id, s.KeyHost, s.Port, s.User, s.RememberPassword);
             addedS++;
         }
+        if (newSnippets.Count > 0) SnippetStore.Save([.. snippets, .. newSnippets]);
+        int addedSets = 0;
+        foreach (var set in file.Sets.Where(s => !_sets.Any(x => x.Name == s.Name)).DistinctBy(s => s.Name).ToList()) // 同名的保留這台電腦的
+        {
+            var tabs = set.Tabs.Where(t => t != null).Select(t => t.Split(':', 2)).Where(t => Guid.TryParse(t[0], out var id) && ids.ContainsKey(id))
+                               .Select(t => ids[Guid.Parse(t[0])].ToString("N") + (t.Length > 1 ? ":" + t[1] : "")).ToList();
+            if (tabs.Count == 0) continue;
+            _sets.Add(new ConnectionSet { Name = set.Name, Tabs = tabs });
+            addedSets++;
+        }
+        SetStore.Save(_sets);
         ServerStore.Save(_servers);
         TunnelStore.Save(_tunnels);
         RefreshServers();
         _ = CheckOnlineAsync();
         MessageBox.Show(DialogOwner, L.F($"已加入 {addedS} 台伺服器、{addedT} 台跳板主機") + (skipped > 0 ? L.F($"，略過 {skipped} 項已存在的。") : L.T("。")) +
+                              (newSnippets.Count + addedSets > 0 ? "\n" + L.F($"另外加入 {newSnippets.Count} 個指令片段、{addedSets} 個連線組合。") : "") +
                               (file.Passwords != null ? "\n\n" + L.F($"已還原 {restored} 組登入密碼。") : L.T("\n\n檔案裡沒有登入密碼，第一次連線時需要再輸入。")),
                         L.T("匯入伺服器清單"), MessageBoxButton.OK, MessageBoxImage.Information);
     }

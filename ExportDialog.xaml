@@ -18,7 +18,7 @@
                        Text="{local:T '忘記檔案密碼就打不開這個檔案，沒有辦法救回來。'}"/>
         </StackPanel>
         <TextBlock x:Name="PlainNote" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                   Text="{local:T '不加密時，任何拿到檔案的人都看得到主機、帳號與備註。登入密碼不會匯出。'}"/>
+                   Text="{local:T '不加密時，任何拿到檔案的人都看得到主機、帳號、備註與指令片段。登入密碼不會匯出。'}"/>
         <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    Text="{local:T 'SSH 金鑰檔本身不會匯出，換電腦時請另外複製。'}"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">

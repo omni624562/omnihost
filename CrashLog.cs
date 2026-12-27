@@ -29,7 +29,7 @@ static class CrashLog
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         switch (ConfirmDialog.Ask(owner, L.T("上次意外結束"), L.T("OmniHost 上次因為錯誤而結束，已留下錯誤記錄。"), L.T("複製記錄"), L.T("打開記錄"), L.T("關閉"),
-                                  mono: string.Join("\n", text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).Take(6)),
+                                  mono: string.Join("\n", text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).Take(4)),
                                   after: L.T("記錄只存在這台電腦，不會自動傳送。裡面可能有主機名稱或檔案路徑，傳給別人前請先看過。")))
         {
             case MessageBoxResult.Yes:
