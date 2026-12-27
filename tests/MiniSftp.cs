@@ -95,7 +95,7 @@ sealed class MiniSftp(Action<byte[]> send)
             case 6:
                 r.U(); int at = (int)r.U(); var data = r.S();
                 Count(data.Length); Written += data.Length;
-                while (Hold && at > 6 << 20) Thread.Sleep(10);
+                while (Hold && at > 6 << 20) Monitor.Wait(Files, 10); // 停住時把 Files 的鎖讓出來，不然畫面執行緒看檔案時會互相等
                 if (node.Data.Length < at + data.Length) Array.Resize(ref node.Data, at + data.Length);
                 data.CopyTo(node.Data, at);
                 Status(id, 0);
