@@ -200,6 +200,7 @@ static class T
         Window.ShowActivatedProperty.OverrideMetadata(typeof(SettingsWindow), new FrameworkPropertyMetadata(false));
         Window.ShowActivatedProperty.OverrideMetadata(typeof(OverviewDialog), new FrameworkPropertyMetadata(false));
         Window.ShowActivatedProperty.OverrideMetadata(typeof(MultiRunDialog), new FrameworkPropertyMetadata(false));
+        Window.ShowActivatedProperty.OverrideMetadata(typeof(NameDialog), new FrameworkPropertyMetadata(false));
         var dispatcher = Dispatcher.CurrentDispatcher;
         dispatcher.UnhandledException += (_, e) => { e.Handled = true; Ok(false, "主程式發生例外：" + e.Exception); Environment.Exit(Finish()); };
         dispatcher.BeginInvoke(async () =>

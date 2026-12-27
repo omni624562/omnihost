@@ -108,6 +108,8 @@ static class MoreTests
         T.Section("終端機與檔案互開");
         T.Ok(T.TabMenu(w, Tab()).Any(m => (string)m.Header == T.Tr("開啟這台的檔案（SFTP）")), "SSH 終端機分頁的選單有「開啟這台的檔案」");
 
+        await Sets(w, ((SshView)view).Profile);
+
         T.Section("同一台再開一個分頁");
         var profile = ((SshView)view).Profile;
         T.Ok(((Button)T.Fld(w, "NewTabMenuButton")!).IsVisible, "SSH 分頁的「＋」旁邊有箭頭");
@@ -148,6 +150,7 @@ static class MoreTests
         T.Inv(w, "CloseTab", T.Tabs(w).First(t => t != first && T.Fld(t, "View") is SshView));
         T.Inv(w, "SelectTab", first);
         await Task.Delay(300);
+        T.Eq(string.Join("、", T.Tabs(w).Skip(1).Select(t => ((TextBlock)T.Fld(t, "Title")!).Text)), profile.DisplayName, "只開了一個，關掉後剩下原本的");
 
         T.Section("終端機字型");
         var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(view, "Web")!;
@@ -302,5 +305,90 @@ static class MoreTests
         T.Ok(ConnectionLog.Load() is { Enabled: true, Entries.Count: 0 }, "檔案壞掉時當成沒有記錄");
         T.Eq(string.Join("|", new[] { 5.0, 65, 3725 }.Select(ConnectionLogDialog.Duration)),
              string.Join("|", T.Tr("{0} 秒").Replace("{0}", "5"), T.Tr("{0} 分 {1} 秒").Replace("{0}", "1").Replace("{1}", "5"), T.Tr("{0} 小時 {1} 分").Replace("{0}", "1").Replace("{1}", "2")), "時間長度的寫法");
+    }
+
+    static async Task Sets(MainWindow w, ServerProfile ssh)
+    {
+        T.Section("連線組合");
+        var cards = (System.Collections.IList)T.Fld(w, "_setCards")!;
+        var section = (FrameworkElement)T.Fld(w, "SetSection")!;
+        List<object> Live() => [.. T.Tabs(w).Where(t => T.Fld(t, "View") is ISessionView { State: SessionState.Connected } v && v.Profile == ssh)];
+        int Files() => Live().Count(t => T.Fld(t, "View") is SftpView);
+        T.Ok(section.Visibility == Visibility.Collapsed, "沒有組合時首頁不顯示這一區");
+        object first = Live().Single();
+        _ = T.Inv(w, "ConnectToAsync", ssh, true, null, "x", 0, -1, true, null, null, 0, null);
+        await T.Until(() => Files() == 1, 20);
+        T.Inv(w, "OpenAnother", first);
+        await T.Until(() => Live().Count == 3, 20);
+
+        async Task Named(string name, Action act)
+        {
+            _ = w.Dispatcher.BeginInvoke(act);
+            NameDialog? d = null;
+            await T.Until(() => (d = Application.Current.Windows.OfType<NameDialog>().FirstOrDefault(x => x.IsLoaded)) != null, 5);
+            ((TextBox)T.Fld(d!, "NameBox")!).Text = name;
+            T.Inv(d!, "Ok_Click", null, null);
+            await Task.Delay(200);
+        }
+        await Named("每天早上檢查", () => T.Inv(w, "SaveTabsAsSet"));
+        var set = ((SetCard)cards[0]!).Set;
+        T.Eq(string.Join("|", set.Tabs), $"{ssh.Id:N}|{ssh.Id:N}|{ssh.Id:N}:f", "記下目前的分頁，包含同一台開了幾個、是不是檔案分頁");
+        T.Ok(System.IO.File.ReadAllText(System.IO.Path.Combine(T.Data, "sets.json")).Contains(ssh.Id.ToString("N")), "有存檔");
+
+        await (Task)T.Inv(w, "OpenSetAsync", set)!;
+        await Task.Delay(800);
+        T.Eq(Live().Count, 3, "都開著時不重複開");
+        foreach (var t in Live().Where(t => t != first).ToList()) T.Inv(w, "CloseTab", t);
+        var home = T.Tabs(w)[0];
+        T.Inv(w, "SelectTab", home);
+        await Task.Delay(300);
+        T.Ok(section.IsVisible, "首頁顯示組合");
+        T.Shot(w, "home-sets");
+        ssh.RememberPassword = true;
+        CredentialStore.Save(ssh.KeyHost, ssh.Port, ssh.User, "x");
+        try
+        {
+            await (Task)T.Inv(w, "OpenSetAsync", set)!;
+            T.Ok(await T.Until(() => Live().Count == 3 && Files() == 1, 20), "只補開缺少的分頁：" + string.Join("、", T.Tabs(w).Skip(1).Select(t => $"{((TextBlock)T.Fld(t, "Title")!).Text}={((ISessionView)T.Fld(t, "View")!).State}{((ISessionView)T.Fld(t, "View")!).Detail}")));
+            T.Ok(ReferenceEquals(T.Fld(w, "_active"), first), "切到組合裡的第一個");
+        }
+        finally { CredentialStore.Delete(ssh.KeyHost, ssh.Port); ssh.RememberPassword = false; }
+
+        await Named("辦公室", () => T.Inv(w, "SaveTabsAsSet"));
+        T.Eq(cards.Count, 2, "可以存好幾組");
+        var ask = new DialogBot(w, "set-replace", T.IdYes);
+        await Named("辦公室", () => T.Inv(w, "SaveTabsAsSet"));
+        T.Has((await ask.Done(5)).Single(), "辦公室", "同名的先問");
+        T.Eq(cards.Count, 2, "取代，不是多一組");
+
+        // 選單
+        T.Inv(w, "SelectTab", home);
+        await Task.Delay(300);
+        var card = (Grid)System.Windows.Media.VisualTreeHelper.GetChild(((ItemsControl)T.Fld(w, "SetList")!).ItemContainerGenerator.ContainerFromIndex(0), 0);
+        T.Inv(w, "TileMore_Click", card.Children[1], new RoutedEventArgs());
+        await Task.Delay(300);
+        var menu = ((Button)card.Children[0]).ContextMenu!;
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(menu)).Handle, "menu-set");
+        T.Eq(string.Join("|", menu.Items.OfType<MenuItem>().Select(m => (string)m.Header)), string.Join("|", new[] { "全部打開", "改成目前開著的分頁", "重新命名…", "刪除" }.Select(T.Tr)), "組合的選單");
+        ask = new DialogBot(w, "set-delete", T.IdYes);
+        menu.IsOpen = false;
+        menu.Items.OfType<MenuItem>().Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        T.Has((await ask.Done(5)).Single(), "每天早上檢查", "刪除前先問");
+        await Task.Delay(200);
+        T.Ok(cards.Count == 1 && T.Servers(w).Contains(ssh), "只刪掉組合，伺服器還在");
+
+        T.Inv(w, "SelectTab", first);
+        T.Inv(w, "NewTabMenuButton_Click", null, null);
+        await Task.Delay(300);
+        var (source, open) = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>().Select(s => (s, OpenMenu(s.RootVisual))).First(x => x.Item2 != null);
+        T.Eq((string)open!.Items.OfType<MenuItem>().Last().Header, T.Tr("把目前的分頁存成組合…"), "「＋」旁邊的箭頭可以存成組合");
+        T.Shot(source.Handle, "menu-save-set");
+        open.IsOpen = false;
+        foreach (var t in Live().Where(t => t != first).ToList()) T.Inv(w, "CloseTab", t);
+        T.Inv(w, "SelectTab", first);
+        ((List<ConnectionSet>)T.Fld(w, "_sets")!).Clear();
+        T.Inv(w, "SaveSets");
+        System.IO.File.Delete(System.IO.Path.Combine(T.Data, "connections.json")); // 後面的「連線記錄」只看它自己關掉的
+        await Task.Delay(300);
     }
 }

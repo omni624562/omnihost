@@ -130,6 +130,7 @@ public partial class MainWindow : Window
         SetListView(savedList);
         RecentList.ItemsSource = _recentCards;
         TunnelList.ItemsSource = _tunnelCards;
+        SetList.ItemsSource = _setCards;
         _home = AddTab(L.T("首頁"), HomePage, closable: false, icon: "", iconOnly: true);
         _active = _home;
         SelectTab(_home);
@@ -210,7 +211,7 @@ public partial class MainWindow : Window
         _tray = null;
         // 記下開著的連線分頁（依分頁順序；檔案分頁加 f），下次啟動可重開
         _openTabsAtClose = string.Join("\t", _tabs.Where(t => t.View is { State: not SessionState.Ended } and not SshView { TailPath: not null })
-                                                  .Select(t => t.View!.Profile.Id.ToString("N") + (t.View is SftpView ? ":f" : "")));
+                                                  .Select(TabKey));
         foreach (var t in _tabs) { t.View?.Close(); t.Log?.Ended(null); t.Split?.Close(); TakeWindow(t)?.Dismiss(); }
         RemoteEdits.CleanUp();
         SaveSettings();
@@ -298,11 +299,7 @@ public partial class MainWindow : Window
         _tabsToRestore = null;
         foreach (var entry in list.Split('\t', StringSplitOptions.RemoveEmptyEntries))
         {
-            var f = entry.Split(':');
-            if (!Guid.TryParse(f[0], out var id) || _servers.FirstOrDefault(s => s.Id == id) is not { } p) continue; // 已刪除的伺服器略過
-            bool files = f.Length > 1 && f[1] == "f";
-            if (files && !p.IsSsh) continue;
-            _ = ConnectToAsync(p, files, select: false);
+            if (FindTab(entry) is { } t) _ = ConnectToAsync(t.Server, t.Files, select: false); // 已刪除的伺服器略過
         }
     }
 

@@ -25,7 +25,7 @@ Windows 上的遠端連線工具：把 VNC、Windows 遠端桌面（RDP）、SSH
 - **連線類型：** VNC、RDP、SSH 終端機、SFTP 檔案傳輸（可以直接編輯遠端檔案）。
 - **分頁：** 多個連線並排在分頁列，可以拆成獨立視窗、全螢幕，連線的功能在分頁的右鍵選單；分頁太多時有「所有分頁」清單。
 - **快速連線：** 搜尋伺服器、切換分頁、重新開啟剛關掉的分頁，或輸入「帳號@主機」不儲存直接連線。
-- **伺服器清單：** 磚或清單檢視、最近連線、群組、顏色標籤、備註、搜尋、線上狀態、多台共用登入帳號；清單每天自動備份，檔案損壞時用備份還原。
+- **伺服器清單：** 磚或清單檢視、最近連線、群組、顏色標籤、備註、連線組合（一次打開好幾個分頁）、搜尋、線上狀態、多台共用登入帳號；清單每天自動備份，檔案損壞時用備份還原。
 - **主機總覽：** 一次看所有 SSH 主機的 CPU、記憶體、磁碟與開機時間；可以定時更新，超過 90% 時跳通知。
 - **SSH：** 金鑰登入、跳板主機、指令片段（可以加變數）、同步輸入到多個分頁、對多台主機執行同一個指令、終端機內容存成 Markdown、工作階段記錄、主機狀態列（CPU、記憶體、磁碟）、斷線後接回原本的工作（主機要有 tmux）、標出 error 與 warning 等字；在終端機按右鍵有複製、貼上、搜尋、用 SFTP 開啟選取的路徑等功能。
 - **SFTP：** 上傳下載（中斷後可以接續）、把檔案傳到多台主機、即時查看記錄檔（`tail -F`）、比較左右兩邊的資料夾、直接編輯遠端檔案、修改權限、排序與篩選、常用路徑。
@@ -85,7 +85,7 @@ pwsh publish.ps1
 OmniHost puts VNC, Windows Remote Desktop (RDP), SSH terminal and SFTP file transfer into one tabbed window. The interface is available in Traditional Chinese and English.
 
 - **Download:** get `OmniHost.exe` from [Releases](https://github.com/omni624562/omnihost/releases/latest) and run it. No installer and no separate .NET runtime needed. Requires 64-bit Windows 10 or 11; the SSH terminal needs the WebView2 Runtime (built into Windows 11). The executable is not code-signed, so SmartScreen may warn on first run.
-- **Features:** tabs that can be detached or shown full screen; a quick-connect panel (Ctrl+Shift+K); server groups, colour tags, notes and shared sign-in accounts; daily backups of the server list; an overview of CPU, memory and disk across SSH hosts, with optional auto refresh and alerts; SFTP uploads to several hosts at once, folder comparison and live log viewing; light or dark theme with custom accent and title bar colours; SSH keys, jump hosts, snippets, broadcast input, session logs and a host status bar; an optional AI assistant for the SSH terminal (Claude with your own API key, or a local model such as Ollama; off by default); import from `.rdp` files, OpenSSH config and PuTTY.
+- **Features:** tabs that can be detached or shown full screen; a quick-connect panel (Ctrl+Shift+K); server groups, colour tags, notes, connection sets that open several tabs at once, and shared sign-in accounts; daily backups of the server list; an overview of CPU, memory and disk across SSH hosts, with optional auto refresh and alerts; SFTP uploads to several hosts at once, folder comparison and live log viewing; light or dark theme with custom accent and title bar colours; SSH keys, jump hosts, snippets, broadcast input, session logs and a host status bar; an optional AI assistant for the SSH terminal (Claude with your own API key, or a local model such as Ollama; off by default); import from `.rdp` files, OpenSSH config and PuTTY.
 - **Data:** settings live in `%APPDATA%\OmniHost`; passwords and AI API keys are kept in Windows Credential Manager.
 - **Build:** .NET 10 SDK on Windows, then `dotnet build -c Release`.
 - **License:** none chosen yet; all rights reserved until one is added.

@@ -38,6 +38,8 @@ public partial class SshView : UserControl, ISessionView
     bool _closing;
     TaskCompletionSource<string?>? _ended;              // 結果：null = 正常結束，否則為錯誤說明
     TaskCompletionSource<(int cols, int rows)>? _ready; // 終端機頁面載入完成
+    /// <summary>終端機頁面已經量好大小；在這之前切到別的分頁，會停在「連線中」。</summary>
+    public bool PageReady => _ready?.Task.IsCompleted == true;
     int _cols = 80, _rows = 24;
 
     // 遠端輸出先累積，再一次送進頁面，避免大量輸出時訊息過多

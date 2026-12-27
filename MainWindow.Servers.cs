@@ -91,6 +91,7 @@ public partial class MainWindow
             : _servers.Where(s => s.LastConnected != null).OrderByDescending(s => s.LastConnected).Take(5).Cast<object>().ToList();
         Sync(_recentCards, recent);
         RecentSection.Visibility = recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RefreshSets(q.Length > 0);
         Sync(_tunnelCards, _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList());
         NoMatch.Visibility = q.Length > 0 && shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyHome.Visibility = _servers.Count == 0 && q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

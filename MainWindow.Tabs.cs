@@ -289,24 +289,28 @@ public partial class MainWindow
         if (((FrameworkElement)sender).DataContext is ServerProfile p && OpenTerminal(p) is { } tab) OpenAnother(tab);
     }
 
-    /// <summary>「＋」旁邊的箭頭：同一台再開一個分頁，或連到別台。</summary>
+    /// <summary>「＋」旁邊的箭頭：同一台再開一個分頁、連到別台，或把開著的分頁存成組合。</summary>
     void NewTabMenuButton_Click(object sender, RoutedEventArgs e)
     {
         var tab = _active;
-        if (tab.View is not { Profile.IsSsh: true } view) return;
         var menu = new ContextMenu
         {
             FontFamily = SystemFonts.MessageFontFamily, FontSize = 14, // 不沿用按鈕的圖示字型，文字會變成方框
             PlacementTarget = NewTabMenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
         UseOpaqueMenuWindow(menu);
-        string name = view.Profile.DisplayName;
-        var again = new MenuItem { Header = L.F($"再開一個：{name}").Replace("_", "__"), Icon = MenuIcon.Of("\uE710") };
-        again.Click += (_, _) => Dispatcher.BeginInvoke(() => OpenAnother(tab)); // 等選單關好再動分頁
+        if (tab.View is { Profile: { IsSsh: true, DisplayName: var name } })
+        {
+            var again = new MenuItem { Header = L.F($"再開一個：{name}").Replace("_", "__"), Icon = MenuIcon.Of("\uE710") };
+            again.Click += (_, _) => Dispatcher.BeginInvoke(() => OpenAnother(tab)); // 等選單關好再動分頁
+            menu.Items.Add(again);
+        }
         var other = new MenuItem { Header = L.T("新連線"), Icon = MenuIcon.Of("\uE703") };
         other.Click += (_, _) => Dispatcher.BeginInvoke(OpenQuickConnect);
-        menu.Items.Add(again);
         menu.Items.Add(other);
+        var save = new MenuItem { Header = L.T("把目前的分頁存成組合…"), Icon = MenuIcon.Of("\uE74E"), IsEnabled = SavableTabs().Count > 0 };
+        save.Click += (_, _) => Dispatcher.BeginInvoke(SaveTabsAsSet);
+        menu.Items.Add(save);
         menu.IsOpen = true;
     }
 
@@ -440,7 +444,7 @@ public partial class MainWindow
         string? log = (v as SshView)?.LogPath;
         LogButton.Visibility = log != null ? Visibility.Visible : Visibility.Collapsed;
         LogButton.ToolTip = L.T("記錄中：") + log;
-        NewTabMenuButton.Visibility = v is { Profile.IsSsh: true } ? Visibility.Visible : Visibility.Collapsed;
+        NewTabMenuButton.Visibility = v != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void UpdateHomeStatus()
