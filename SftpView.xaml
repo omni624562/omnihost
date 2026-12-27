@@ -203,12 +203,12 @@
                               DragOver="LocalList_DragOver" Drop="LocalList_Drop">
                         <ListView.ContextMenu>
                             <ContextMenu Opened="LocalMenu_Opened">
-                                <MenuItem x:Name="LocalMenuOpen" Header="{local:T '開啟'}" Click="LocalOpen_Click"/>
-                                <MenuItem x:Name="LocalMenuUpload" Header="{local:T '上傳到右邊'}" Click="Upload_Click"/>
-                                <MenuItem x:Name="LocalMenuRename" Header="{local:T '重新命名…'}" Click="LocalRename_Click"/>
-                                <MenuItem Header="{local:T '新增資料夾…'}" Click="LocalNewFolder_Click"/>
+                                <MenuItem x:Name="LocalMenuOpen" Header="{local:T '開啟'}" Icon="{local:MenuIcon &#xE8E5;}" Click="LocalOpen_Click"/>
+                                <MenuItem x:Name="LocalMenuUpload" Header="{local:T '上傳到右邊'}" Icon="{local:MenuIcon &#xE898;}" Click="Upload_Click"/>
+                                <MenuItem x:Name="LocalMenuRename" Header="{local:T '重新命名…'}" Icon="{local:MenuIcon &#xE8AC;}" Click="LocalRename_Click"/>
+                                <MenuItem Header="{local:T '新增資料夾…'}" Icon="{local:MenuIcon &#xE8F4;}" Click="LocalNewFolder_Click"/>
                                 <Separator x:Name="LocalMenuSep"/>
-                                <MenuItem x:Name="LocalMenuDelete" Header="{local:T '刪除（移到資源回收筒）'}" Click="LocalDelete_Click"/>
+                                <MenuItem x:Name="LocalMenuDelete" Header="{local:T '刪除（移到資源回收筒）'}" Icon="{local:MenuIcon &#xE74D;}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" Click="LocalDelete_Click"/>
                             </ContextMenu>
                         </ListView.ContextMenu>
                     </ListView>
@@ -288,16 +288,16 @@
                               DragOver="RemoteList_DragOver" Drop="RemoteList_Drop">
                         <ListView.ContextMenu>
                             <ContextMenu Opened="RemoteMenu_Opened">
-                                <MenuItem x:Name="RemoteMenuOpen" Header="{local:T '開啟'}" Click="RemoteOpen_Click"/>
-                                <MenuItem x:Name="RemoteMenuEdit" Header="{local:T '編輯'}" FontWeight="SemiBold" Click="RemoteEdit_Click"/>
-                                <MenuItem x:Name="RemoteMenuEndEdit" Header="{local:T '結束編輯'}" Click="RemoteEndEdit_Click"/>
-                                <MenuItem x:Name="RemoteMenuDownload" Header="{local:T '下載到左邊'}" Click="Download_Click"/>
-                                <MenuItem x:Name="RemoteMenuMode" Header="{local:T '權限…'}" Click="RemoteMode_Click"/>
-                                <MenuItem x:Name="RemoteMenuRename" Header="{local:T '重新命名…'}" Click="RemoteRename_Click"/>
-                                <MenuItem Header="{local:T '新增資料夾…'}" Click="RemoteNewFolder_Click"/>
-                                <MenuItem x:Name="RemoteMenuEditor" Header="{local:T '更換編輯程式…'}" Click="RemoteEditor_Click"/>
+                                <MenuItem x:Name="RemoteMenuOpen" Header="{local:T '開啟'}" Icon="{local:MenuIcon &#xE8E5;}" Click="RemoteOpen_Click"/>
+                                <MenuItem x:Name="RemoteMenuEdit" Header="{local:T '編輯'}" FontWeight="SemiBold" Icon="{local:MenuIcon &#xE70F;}" Click="RemoteEdit_Click"/>
+                                <MenuItem x:Name="RemoteMenuEndEdit" Header="{local:T '結束編輯'}" Icon="{local:MenuIcon &#xE711;}" Click="RemoteEndEdit_Click"/>
+                                <MenuItem x:Name="RemoteMenuDownload" Header="{local:T '下載到左邊'}" Icon="{local:MenuIcon &#xE896;}" Click="Download_Click"/>
+                                <MenuItem x:Name="RemoteMenuMode" Header="{local:T '權限…'}" Icon="{local:MenuIcon &#xE8D7;}" Click="RemoteMode_Click"/>
+                                <MenuItem x:Name="RemoteMenuRename" Header="{local:T '重新命名…'}" Icon="{local:MenuIcon &#xE8AC;}" Click="RemoteRename_Click"/>
+                                <MenuItem Header="{local:T '新增資料夾…'}" Icon="{local:MenuIcon &#xE8F4;}" Click="RemoteNewFolder_Click"/>
+                                <MenuItem x:Name="RemoteMenuEditor" Header="{local:T '更換編輯程式…'}" Icon="{local:MenuIcon &#xE7AC;}" Click="RemoteEditor_Click"/>
                                 <Separator x:Name="RemoteMenuSep"/>
-                                <MenuItem x:Name="RemoteMenuDelete" Header="{local:T '刪除（無法復原）'}" Click="RemoteDelete_Click"/>
+                                <MenuItem x:Name="RemoteMenuDelete" Header="{local:T '刪除（無法復原）'}" Icon="{local:MenuIcon &#xE74D;}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" Click="RemoteDelete_Click"/>
                             </ContextMenu>
                         </ListView.ContextMenu>
                     </ListView>

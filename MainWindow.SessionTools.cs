@@ -68,20 +68,20 @@ public partial class MainWindow
             FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
             PlacementTarget = LogButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        void Add(string header, Action click)
+        void Add(string glyph, string header, Action click)
         {
-            var item = new MenuItem { Header = header };
+            var item = new MenuItem { Header = header, Icon = MenuIcon.Of(glyph) };
             item.Click += (_, _) => click();
             menu.Items.Add(item);
         }
         if (_active.Split is SshView right)
         {
-            Add(L.T("把左邊窗格存成 Markdown…"), () => _ = SaveTerminalAsync(ssh));
-            Add(L.T("把右邊窗格存成 Markdown…"), () => _ = SaveTerminalAsync(right));
+            Add("\uE74E", L.T("把左邊窗格存成 Markdown…"), () => _ = SaveTerminalAsync(ssh));
+            Add("\uE74E", L.T("把右邊窗格存成 Markdown…"), () => _ = SaveTerminalAsync(right));
         }
-        else Add(L.T("把目前內容存成 Markdown…"), () => _ = SaveTerminalAsync(ssh));
-        if (ssh.LogPath != null) Add(L.T("停止記錄"), () => ToggleLog(ssh));
-        else Add(L.T("從現在開始記錄（文字檔）"), () => ToggleLog(ssh));
+        else Add("\uE74E", L.T("把目前內容存成 Markdown…"), () => _ = SaveTerminalAsync(ssh));
+        if (ssh.LogPath != null) Add("\uE71A", L.T("停止記錄"), () => ToggleLog(ssh));
+        else Add("\uE7C8", L.T("從現在開始記錄（文字檔）"), () => ToggleLog(ssh));
         LogButton.ContextMenu = menu;
         menu.Closed += (_, _) => LogButton.ContextMenu = null; // 內容跟著目前分頁，每次重新產生
         menu.IsOpen = true;
@@ -153,7 +153,7 @@ public partial class MainWindow
         }
         if (snippets.Count == 0) menu.Items.Add(new MenuItem { Header = L.T("還沒有指令片段"), IsEnabled = false });
         menu.Items.Add(new Separator());
-        var edit = new MenuItem { Header = L.T("編輯指令片段…") };
+        var edit = new MenuItem { Header = L.T("編輯指令片段…"), Icon = MenuIcon.Of("\uE70F") };
         edit.Click += (_, _) => new SnippetsDialog { Owner = this }.ShowDialog();
         menu.Items.Add(edit);
         menu.IsOpen = true;
@@ -185,9 +185,9 @@ public partial class MainWindow
             FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
             PlacementTarget = ScreenshotButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        var copy = new MenuItem { Header = L.T("複製到剪貼簿") };
+        var copy = new MenuItem { Header = L.T("複製到剪貼簿"), Icon = MenuIcon.Of("\uE8C8") };
         copy.Click += (_, _) => _ = TakeScreenshotAsync(save: false);
-        var save = new MenuItem { Header = L.T("存成圖檔…") };
+        var save = new MenuItem { Header = L.T("存成圖檔…"), Icon = MenuIcon.Of("\uE74E") };
         save.Click += (_, _) => _ = TakeScreenshotAsync(save: true);
         menu.Items.Add(copy);
         menu.Items.Add(save);

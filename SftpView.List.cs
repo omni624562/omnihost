@@ -75,23 +75,23 @@ public partial class SftpView
     void Places_Click(object sender, RoutedEventArgs e)
     {
         var menu = PlacesButton.ContextMenu = new ContextMenu { FontSize = 14, PlacementTarget = PlacesButton, Placement = PlacementMode.Bottom };
-        void Item(string text, Action click, bool check = false)
+        void Item(string text, Action click, bool check = false, string glyph = "")
         {
             // 用 TextBlock 顯示：路徑裡的「_」才不會被當成快速鍵
-            var item = new MenuItem { Header = new TextBlock { Text = text, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis }, IsCheckable = check, IsChecked = check, ToolTip = check || text.Length < 50 ? null : text };
+            var item = new MenuItem { Header = new TextBlock { Text = text, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis }, IsCheckable = check, IsChecked = check, Icon = glyph.Length > 0 ? MenuIcon.Of(glyph) : null, ToolTip = check || text.Length < 50 ? null : text };
             System.Windows.Automation.AutomationProperties.SetName(item, text);
             item.Click += (_, _) => click();
             menu.Items.Add(item);
         }
         foreach (string path in Profile.RemotePlaces) Item(path, () => _ = ShowRemoteAsync(path), path == _remotePath);
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
-        if (Profile.RemotePlaces.Contains(_remotePath)) Item(L.T("移除目前的資料夾"), () => SavePlaces(Profile.RemotePlaces.Where(p => p != _remotePath)));
-        else Item(L.T("加入目前的資料夾"), () => SavePlaces(Profile.RemotePlaces.Append(_remotePath)));
+        if (Profile.RemotePlaces.Contains(_remotePath)) Item(L.T("移除目前的資料夾"), () => SavePlaces(Profile.RemotePlaces.Where(p => p != _remotePath)), glyph: "\uE738");
+        else Item(L.T("加入目前的資料夾"), () => SavePlaces(Profile.RemotePlaces.Append(_remotePath)), glyph: "\uE710");
         if (Profile.RemotePlaces.Count > 0) Item(L.T("管理…"), () =>
         {
             var dlg = new SnippetsDialog(L.F($"「{Profile.DisplayName}」的常用路徑"), L.T("一行一個遠端資料夾，照這裡的順序顯示。刪掉整行就是移除，不會動到主機上的資料夾。"), Profile.RemotePlaces) { Owner = Window.GetWindow(this) };
             if (dlg.ShowDialog() == true) SavePlaces(dlg.Lines);
-        });
+        }, glyph: "\uE70F");
         menu.IsOpen = true;
     }
 

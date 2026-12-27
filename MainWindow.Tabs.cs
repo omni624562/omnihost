@@ -199,7 +199,7 @@ public partial class MainWindow
             var item = new MenuItem
             {
                 Header = header, IsEnabled = enabled, IsChecked = check,
-                Icon = glyph.Length > 0 ? new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 } : null,
+                Icon = glyph.Length > 0 ? MenuIcon.Of(glyph) : null,
             };
             item.Click += (_, _) => Dispatcher.BeginInvoke(click); // 等選單關好再動分頁
             menu.Items.Add(item);
@@ -255,9 +255,9 @@ public partial class MainWindow
         };
         UseOpaqueMenuWindow(menu);
         string name = view.Profile.DisplayName;
-        var again = new MenuItem { Header = L.F($"再開一個：{name}").Replace("_", "__") };
+        var again = new MenuItem { Header = L.F($"再開一個：{name}").Replace("_", "__"), Icon = MenuIcon.Of("\uE710") };
         again.Click += (_, _) => Dispatcher.BeginInvoke(() => OpenAnother(tab)); // 等選單關好再動分頁
-        var other = new MenuItem { Header = L.T("新連線") };
+        var other = new MenuItem { Header = L.T("新連線"), Icon = MenuIcon.Of("\uE703") };
         other.Click += (_, _) => Dispatcher.BeginInvoke(OpenQuickConnect);
         menu.Items.Add(again);
         menu.Items.Add(other);

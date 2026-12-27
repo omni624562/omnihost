@@ -293,7 +293,7 @@ public partial class MainWindow
             var item = new MenuItem
             {
                 Header = new TextBlock { Text = header, MaxWidth = 320, TextTrimming = TextTrimming.CharacterEllipsis },
-                Icon = glyph.Length > 0 ? new TextBlock { Text = glyph, FontFamily = iconFont, FontSize = 14 } : null,
+                Icon = glyph.Length > 0 ? MenuIcon.Of(glyph) : null,
             };
             AutomationProperties.SetName(item, header);
             if (click != null) item.Click += (_, _) => click();

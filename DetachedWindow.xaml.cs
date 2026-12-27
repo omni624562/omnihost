@@ -98,9 +98,9 @@ public partial class DetachedWindow : Window
             FontFamily = SystemFonts.MessageFontFamily, FontSize = 14,
             PlacementTarget = ScreenshotButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        var copy = new MenuItem { Header = L.T("複製到剪貼簿") };
+        var copy = new MenuItem { Header = L.T("複製到剪貼簿"), Icon = MenuIcon.Of("\uE8C8") };
         copy.Click += (_, _) => Screenshot(false);
-        var save = new MenuItem { Header = L.T("存成圖檔…") };
+        var save = new MenuItem { Header = L.T("存成圖檔…"), Icon = MenuIcon.Of("\uE74E") };
         save.Click += (_, _) => Screenshot(true);
         menu.Items.Add(copy);
         menu.Items.Add(save);

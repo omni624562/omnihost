@@ -50,6 +50,12 @@ static class Appearance
     {
         ApplyTheme();
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((w, _) => PaintWindow((Window)w)));
+        // 關著的選單收不到換色的通知（不在視窗裡）；打開過的選單直接掛上程式的資源，之後就會跟著換
+        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((m, _) =>
+        {
+            var merged = ((ContextMenu)m).Resources.MergedDictionaries;
+            if (merged.Count == 0) merged.Add(Application.Current.Resources);
+        }));
         // Windows 換了深淺或輔色：系統樣式會整份換掉，等它換完再套一次
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
@@ -118,6 +124,10 @@ static class Appearance
         // 檔案的選取列：強調色的淡色底（淺色、深色都看得清楚）
         var accent = Application.Current.TryFindResource("SystemAccentColor") is Color c ? c : Color.FromRgb(0x00, 0x78, 0xD4);
         Application.Current.Resources["SelectedRowBrush"] = new SolidColorBrush(accent) { Opacity = 0.28 };
+        // 選單：滑過用強調色的淡色底，外框比系統樣式深一點，和後面的畫面分得開
+        Application.Current.Resources["MenuBarItemBackgroundSelected"] = new SolidColorBrush(accent) { Opacity = IsDark ? 0.24 : 0.12 };
+        foreach (string key in new[] { "ContextMenuBorderBrush", "FlyoutBorderBrush" })
+            Application.Current.Resources[key] = Application.Current.FindResource("ControlStrokeColorSecondaryBrush");
         foreach (Window w in Application.Current.Windows) PaintWindow(w);
     }
 
