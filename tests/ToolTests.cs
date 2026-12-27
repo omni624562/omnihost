@@ -13,6 +13,7 @@ static class ToolTests
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
         await KeepSession(w, server);
         await Variables(w);
+        await Snippets(w, server);
         await Ending(w, server);
         await SaveText(w, server);
         await Highlight(w, server);
@@ -727,11 +728,86 @@ static class ToolTests
         T.Ok(run.IsEnabled && ((TextBlock)T.Fld(d, "Preview")!).Text == "systemctl status nginx -n 20" && d.Result == "systemctl status nginx -n 20", "顯示填好後的完整指令");
         T.Shot(d, "variables");
         d.Close();
-        var help = new SnippetsDialog { Owner = w, ShowActivated = false };
-        help.Show();
+    }
+
+    static async Task Snippets(MainWindow w, ServerProfile server)
+    {
+        T.Section("指令片段的名稱與群組");
+        string All(IEnumerable<Snippet> list) => string.Join("|", list.Select(s => $"{s.Group},{s.Name},{s.Command}"));
+        string file = Path.Combine(T.Data, "snippets.json"), old = Path.Combine(T.Data, "snippets.txt");
+        File.Delete(file);
+        File.WriteAllText(old, "uptime\r\n\r\ndf -h_x\r\n");
+        T.Eq(All(SnippetStore.Load()), ",,uptime|,,df -h_x", "以前一行一個的片段帶過來");
+
+        SnippetsDialog Open()
+        {
+            var d = new SnippetsDialog { Owner = w, ShowActivated = false };
+            d.Show();
+            return d;
+        }
+        var d = Open();
         await Task.Delay(100);
-        T.Shot(help, "snippets");
-        help.Close();
+        var list = (ListBox)T.Fld(d, "List")!;
+        var (name, group, command) = ((TextBox)T.Fld(d, "NameBox")!, (ComboBox)T.Fld(d, "GroupBox")!, (TextBox)T.Fld(d, "CommandBox")!);
+        bool Can(string button) => ((Button)T.Fld(d, button)!).IsEnabled;
+        void Press(string button) => ((Button)T.Fld(d, button)!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        string Rows() => string.Join("|", list.Items.Cast<SnippetsDialog.Row>().Select(r => r.Group + ":" + r.Title));
+        void Select(string title) => list.SelectedItem = list.Items.Cast<SnippetsDialog.Row>().Single(r => r.Title == title);
+        void Add(string n, string g, string c) { Press("AddButton"); (name.Text, group.Text, command.Text) = (n, g, c); }
+        string none = T.Tr("未分組");
+        T.Ok(command.Text == "uptime" && name.Text == "" && list.Items.GroupDescriptions!.Count == 0, "打開時選第一個；都沒有群組時不顯示群組標題");
+        (name.Text, group.Text) = ("開機多久", "系統");
+        Add("磁碟用量", "系統", "df -h");
+        Add("檢查設定", "網站", "sudo nginx -t");
+        Add("重新啟動服務", "系統", "sudo systemctl restart {服務}");
+        T.Eq(Rows(), $"系統:開機多久|系統:磁碟用量|系統:重新啟動服務|網站:檢查設定|{none}:df -h_x", "依群組排，未分組的在最後，沒有名稱的顯示指令");
+        T.Eq(string.Join(",", group.Items.Cast<string>()), "系統,網站", "群組可以選現有的");
+        T.Ok(Can("UpButton") && !Can("DownButton"), "只在同一個群組裡移動");
+        Press("UpButton");
+        T.Ok(Rows().StartsWith("系統:開機多久|系統:重新啟動服務|系統:磁碟用量") && name.Text == "重新啟動服務", "上移，選取跟著走");
+        await Task.Delay(200);
+        T.Shot(d, "snippets");
+        Select("磁碟用量");
+        T.Eq(name.Text + group.Text + command.Text, "磁碟用量系統df -h", "選另一個就換成它的內容");
+        group.Text = "網站";
+        T.Eq(Rows(), $"系統:開機多久|系統:重新啟動服務|網站:檢查設定|網站:磁碟用量|{none}:df -h_x", "換群組時排到那一群的最後");
+        Press("DeleteButton");
+        T.Ok(!Rows().Contains("磁碟用量") && command.Text == "df -h_x", "刪除後選下一個");
+        T.Ok(!File.Exists(file), "按儲存之前不寫入");
+        Add("忘了填", "", "");
+        Press("SaveButton");
+        T.Ok(d.IsVisible && ((UIElement)T.Fld(d, "ErrorText")!).IsVisible && !File.Exists(file), "有名稱但沒有指令：指出來，不儲存");
+        d.Close();
+        T.Ok(!File.Exists(file), "取消就不變");
+
+        SnippetStore.Save([new() { Command = "df -h_x" }, new() { Name = "開機_多久", Group = "系統", Command = "uptime" }, new() { Name = "重新啟動服務", Group = "系統", Command = "sudo systemctl restart {服務}" }, new() { Name = "檢查設定", Group = "網站", Command = "sudo nginx -t" }]);
+        T.Eq(All(SnippetStore.Load()), "系統,開機_多久,uptime|系統,重新啟動服務,sudo systemctl restart {服務}|網站,檢查設定,sudo nginx -t|,,df -h_x", "存檔後讀回來一樣；有新檔案就不再讀舊的");
+        T.Eq(File.ReadAllText(old), "uptime\r\n\r\ndf -h_x\r\n", "舊檔案不動");
+
+        var view = await ToolTests.Open(w, server);
+        var menu = T.TabMenu(w, T.Fld(w, "_active")!).Single(m => m.Header as string == T.Tr("指令片段"));
+        string Label(object item) => item is Separator ? "-" : System.Windows.Automation.AutomationProperties.GetName((MenuItem)item) is { Length: > 0 } n ? n : (string)((MenuItem)item).Header;
+        T.Eq(string.Join("|", menu.Items.Cast<object>().Select(Label)), $"系統|網站|-|df -h_x|-|{T.Tr("編輯指令片段…")}", "群組是子選單，未分組的列在下面");
+        var sub = (MenuItem)menu.Items[0];
+        T.Eq(string.Join("|", sub.Items.Cast<object>().Select(Label)), "開機_多久，uptime|重新啟動服務，sudo systemctl restart {服務}", "子選單有名稱與指令");
+        lock (MiniSsh.Typed) MiniSsh.Typed.Clear();
+        ((MenuItem)sub.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await T.Until(() => MiniSsh.TypedText.Length > 0, 5);
+        T.Eq(MiniSsh.TypedText, "uptime\r", "按一下就送出指令，不是名稱");
+
+        var popup = new ContextMenu { PlacementTarget = w, FontFamily = Appearance.UiFont, FontSize = 14 };
+        T.Inv(w, "FillSnippets", popup, T.Fld(w, "_active")!, view);
+        popup.IsOpen = true;
+        await Task.Delay(300);
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(popup)!).Handle, "snippets-menu");
+        var first = (MenuItem)popup.Items[0];
+        first.IsSubmenuOpen = true;
+        await Task.Delay(400);
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual((MenuItem)first.Items[0])!).Handle, "snippets-submenu");
+        popup.IsOpen = false;
+        T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+        SnippetStore.Save([]);
+        File.Delete(old);
     }
 
     static async Task KeepSession(MainWindow w, ServerProfile server)

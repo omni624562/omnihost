@@ -168,23 +168,13 @@ public partial class MainWindow
     /// <summary>指令片段選單：點一下送出並執行；最後一項編輯清單。</summary>
     void FillSnippets(ItemsControl menu, Tab tab, SshView ssh)
     {
-        var snippets = SnippetStore.Load();
-        foreach (var cmd in snippets)
+        SnippetMenu.Fill(menu, cmd =>
         {
-            // 標題用 TextBlock，指令裡的底線才不會被當成快速鍵
-            var item = new MenuItem { Header = new TextBlock { Text = cmd, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis },
-                                      ToolTip = cmd };
-            AutomationProperties.SetName(item, cmd);
-            item.Click += (_, _) =>
-            {
-                SelectTab(tab); // 同步輸入只從目前的分頁送出
-                if (VariablesDialog.Ask(this, cmd) is not { } filled || ssh.State != SessionState.Connected) { ssh.FocusScreen(); return; }
-                ssh.SendCommand(filled);
-                foreach (var other in BroadcastTargets(ssh)) other.SendInput(filled + "\r");
-            };
-            menu.Items.Add(item);
-        }
-        if (snippets.Count == 0) menu.Items.Add(new MenuItem { Header = L.T("還沒有指令片段"), IsEnabled = false });
+            SelectTab(tab); // 同步輸入只從目前的分頁送出
+            if (VariablesDialog.Ask(this, cmd) is not { } filled || ssh.State != SessionState.Connected) { ssh.FocusScreen(); return; }
+            ssh.SendCommand(filled);
+            foreach (var other in BroadcastTargets(ssh)) other.SendInput(filled + "\r");
+        });
         menu.Items.Add(new Separator());
         var edit = new MenuItem { Header = L.T("編輯指令片段…"), Icon = MenuIcon.Of("\uE70F") };
         edit.Click += (_, _) => new SnippetsDialog { Owner = this }.ShowDialog();

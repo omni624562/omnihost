@@ -188,11 +188,11 @@ static class UiTests
             servers.AddRange([viaHop, direct]);
             sets.Add(new ConnectionSet { Name = "imp-set", Tabs = [viaHop.Id.ToString("N") + ":f", direct.Id.ToString("N")] });
             sets.Add(new ConnectionSet { Name = "imp-kept", Tabs = [direct.Id.ToString("N")] });
-            SnippetStore.Save(["uptime", "df -h {磁碟}"]);
+            SnippetStore.Save([new() { Command = "uptime" }, new() { Name = "磁碟用量", Group = "系統", Command = "df -h {磁碟}" }]);
             T.Inv(w, "ExportTo", more, null, false);
             Forget();
             sets.RemoveAt(0);
-            SnippetStore.Save(["uptime"]);
+            SnippetStore.Save([new() { Name = "開機多久", Command = "uptime" }]);
             var local = new ServerProfile { Kind = ServerKind.Vnc, Name = "imp-local", Host = "127.0.0.43", Port = 1 }; // 同一台，識別碼不同
             servers.Add(local);
             bot = new DialogBot(w, "json-snippets-cancel", T.IdCancel);
@@ -202,16 +202,16 @@ static class UiTests
             bot = new DialogBot(w, "json-snippets", T.IdYes, T.IdOk);
             T.Inv(w, "ImportJsonFile", more);
             texts = await bot.Done(2);
-            T.Ok(texts[0].Contains("df -h {磁碟}") && !texts[0].Contains("uptime"), "加入前列出這台電腦沒有的指令片段");
-            T.Eq(string.Join("|", SnippetStore.Load()), "uptime|df -h {磁碟}", "只加入沒有的");
+            T.Ok(texts[0].Contains("系統 / 磁碟用量\n    df -h {磁碟}") && !texts[0].Contains("uptime"), "加入前列出這台電腦沒有的指令片段，名稱與指令都看得到");
+            T.Eq(string.Join("|", SnippetStore.Load().Select(s => $"{s.Group},{s.Name},{s.Command}")), "系統,磁碟用量,df -h {磁碟}|,開機多久,uptime", "只加入沒有的，名稱與群組一起帶過來；同一個指令保留這台電腦的名稱");
             T.Eq(string.Join("|", sets.Select(s => s.Name + "=" + string.Join(",", s.Tabs))),
                  $"imp-kept={direct.Id:N}|imp-set={viaHop.Id:N}:f,{local.Id:N}", "同名的組合不動；已經有的伺服器對到這台電腦的那一台");
             T.Has(texts[1], T.Tr("另外加入 {0} 個指令片段、{1} 個連線組合。").Replace("{0}", "1").Replace("{1}", "1"), "說明加入了幾個");
-            File.WriteAllText(more, """{"Version":1,"Snippets":["w","a\nrm x","uptime"]}""");
+            File.WriteAllText(more, """{"Version":1,"Snippets":[{"Command":"w"},{"Command":"a\nrm x"},{"Name":"ok\nw","Command":"rm y"},{"Command":"uptime"},null]}""");
             bot = new DialogBot(w, "json-snippets-only", T.IdNo, T.IdOk);
             T.Inv(w, "ImportJsonFile", more);
             texts = await bot.Done(2);
-            T.Ok(!texts[0].Contains("rm x") && SnippetStore.Load().Count == 2, "藏了換行的片段不收；選不加入就不加");
+            T.Ok(!texts[0].Contains("rm x") && !texts[0].Contains("rm y") && SnippetStore.Load().Count == 2, "藏了換行的片段不收；選不加入就不加");
             sets.Clear();
             SetStore.Save(sets);
             SnippetStore.Save([]);

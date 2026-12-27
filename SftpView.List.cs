@@ -93,7 +93,7 @@ public partial class SftpView
         else Item(L.T("加入目前的資料夾"), () => SavePlaces(Profile.RemotePlaces.Append(_remotePath)), glyph: "\uE710");
         if (Profile.RemotePlaces.Count > 0) Item(L.T("管理…"), () =>
         {
-            var dlg = new SnippetsDialog(L.F($"「{Profile.DisplayName}」的常用路徑"), L.T("一行一個遠端資料夾，照這裡的順序顯示。刪掉整行就是移除，不會動到主機上的資料夾。"), Profile.RemotePlaces) { Owner = Window.GetWindow(this) };
+            var dlg = new LinesDialog(L.F($"「{Profile.DisplayName}」的常用路徑"), L.T("一行一個遠端資料夾，照這裡的順序顯示。刪掉整行就是移除，不會動到主機上的資料夾。"), Profile.RemotePlaces) { Owner = Window.GetWindow(this) };
             if (dlg.ShowDialog() == true) SavePlaces(dlg.Lines);
         }, glyph: "\uE70F");
         menu.IsOpen = true;

@@ -16,8 +16,7 @@ public partial class MainWindow
         public List<TunnelProfile> Tunnels { get; set; } = [];
         /// <summary>伺服器用到的共用登入帳號。</summary>
         public List<SharedAccount> Accounts { get; set; } = [];
-        /// <summary>指令片段：一行一個指令。</summary>
-        public List<string> Snippets { get; set; } = [];
+        public List<Snippet> Snippets { get; set; } = [];
         /// <summary>連線組合；裡面的分頁用 Servers 的識別碼。</summary>
         public List<ConnectionSet> Sets { get; set; } = [];
         /// <summary>伺服器、tunnel 或共用帳號的識別碼 → 登入密碼。</summary>
@@ -107,6 +106,7 @@ public partial class MainWindow
             file?.Servers.RemoveAll(s => s is null); // 清單裡的 null 不算一台
             file?.Tunnels.RemoveAll(t => t is null);
             file?.Accounts.RemoveAll(a => a is null);
+            file?.Snippets.RemoveAll(s => s is null);
             file?.Sets.RemoveAll(s => s is null || s.Name.Trim().Length == 0);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -116,7 +116,8 @@ public partial class MainWindow
         }
         // 只加入還沒有的指令片段；一個片段只能有一行，看不見的控制字元不收
         var snippets = SnippetStore.Load();
-        var newSnippets = (file?.Snippets ?? []).Where(c => !string.IsNullOrWhiteSpace(c) && !c.Any(x => char.IsControl(x) && x != '\t')).Distinct().Except(snippets).ToList();
+        var newSnippets = (file?.Snippets ?? []).Where(s => !string.IsNullOrWhiteSpace(s.Command) && !(s.Name + s.Group + s.Command).Any(x => char.IsControl(x) && x != '\t'))
+                                                .DistinctBy(s => s.Command).Where(s => !snippets.Any(x => x.Command == s.Command)).ToList();
         if (file == null || (file.Servers.Count == 0 && file.Tunnels.Count == 0 && file.Snippets.Count == 0))
         {
             MessageBox.Show(DialogOwner, L.T("這個檔案裡沒有伺服器。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
@@ -129,11 +130,17 @@ public partial class MainWindow
         bool Exists(ServerProfile s) => Same(s) != null;
         if (!ConfirmImport(file.Servers.Where(s => !Exists(s)).ToList(), file.Tunnels.Where(t => !_tunnels.Any(x => x.Id == t.Id)).ToList(),
                            L.T("匯入伺服器清單"))) return;
+        // 名稱可能和指令做的事不同，所以兩個都列出來
+        static string Describe(Snippet s)
+        {
+            string title = string.Join(" / ", new[] { s.Group, s.Name }.Where(x => x.Length > 0));
+            return (title.Length > 0 ? ImportReview.Visible(title) + "\n    " : "") + ImportReview.Visible(s.Command);
+        }
         // 指令片段點一下就會在遠端執行：全部列出來，確認過才加入
         if (newSnippets.Count > 0)
         {
             var answer = ConfirmDialog.Ask(DialogOwner, L.T("匯入伺服器清單"), L.F($"檔案裡有 {newSnippets.Count} 個這台電腦沒有的指令片段。加入後，在選單點一下就會在遠端執行："),
-                                           L.T("加入"), L.T("不加入指令片段"), L.T("不匯入"), mono: string.Join("\n", newSnippets.Select(ImportReview.Visible)), after: L.T("來源不明或看不懂上面的內容時，請不要加入。"));
+                                           L.T("加入"), L.T("不加入指令片段"), L.T("不匯入"), mono: string.Join("\n", newSnippets.Select(Describe)), after: L.T("來源不明或看不懂上面的內容時，請不要加入。"));
             if (answer is not (MessageBoxResult.Yes or MessageBoxResult.No)) return;
             if (answer == MessageBoxResult.No) newSnippets.Clear();
         }

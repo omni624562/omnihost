@@ -102,18 +102,12 @@ public partial class MultiRunDialog : Window
     void Snippets_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = SnippetsButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        foreach (string cmd in SnippetStore.Load())
+        SnippetMenu.Fill(menu, cmd =>
         {
-            var item = new MenuItem { Header = new TextBlock { Text = cmd, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = cmd };
-            item.Click += (_, _) =>
-            {
-                if (VariablesDialog.Ask(this, cmd) is not { } filled) return;
-                CommandBox.Text = filled; // 只填進來，按「執行」才會執行
-                CommandBox.Focus();
-            };
-            menu.Items.Add(item);
-        }
-        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = L.T("還沒有指令片段"), IsEnabled = false });
+            if (VariablesDialog.Ask(this, cmd) is not { } filled) return;
+            CommandBox.Text = filled; // 只填進來，按「執行」才會執行
+            CommandBox.Focus();
+        });
         menu.IsOpen = true;
     }
 

@@ -74,10 +74,10 @@ static class SftpTests
         T.Eq((string)T.Fld(view, "_remotePath")!, "/logs/z_dir", "按一下就切換過去");
         Pick("移除目前的資料夾");
         T.Eq(string.Join(",", view.Profile.RemotePlaces), "/logs", "移除");
-        var edit = new SnippetsDialog("places", "hint", ["/logs"]) { Owner = w, ShowActivated = false };
+        var edit = new LinesDialog("places", "hint", ["/logs"]) { Owner = w, ShowActivated = false };
         edit.Show();
         ((TextBox)T.Fld(edit, "Box")!).Text = "/a\r\n\r\n/b";
-        T.Ok(string.Join(",", edit.Lines) == "/a,/b" && !File.Exists(Path.Combine(T.Data, "snippets.txt")), "管理視窗一行一個，不會動到指令片段");
+        T.Ok(string.Join(",", edit.Lines) == "/a,/b" , "管理視窗一行一個");
         edit.Close();
     }
 
