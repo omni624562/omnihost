@@ -49,8 +49,7 @@ sealed class AiSettings
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
+            AppPaths.Write(FilePath, JsonSerializer.Serialize(this));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // 存不進去時這次開啟期間仍有效
     }

@@ -54,8 +54,7 @@ static class TunnelStore
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(tunnels, Options));
+            AppPaths.Write(FilePath, JsonSerializer.Serialize(tunnels, Options));
         }
         catch (IOException) { }
     }

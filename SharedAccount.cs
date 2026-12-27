@@ -70,8 +70,7 @@ static class AccountStore
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(All, Options));
+            AppPaths.Write(FilePath, JsonSerializer.Serialize(All, Options));
         }
         catch (IOException) { }
         ServerStore.Save(Servers());

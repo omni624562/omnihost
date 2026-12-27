@@ -49,8 +49,7 @@ static class SnippetStore
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
-            File.WriteAllLines(FilePath, lines);
+            AppPaths.WriteLines(FilePath, lines);
         }
         catch (IOException) { }
     }

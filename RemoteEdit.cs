@@ -182,8 +182,7 @@ static class EditorStore
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
-            File.WriteAllText(FilePath, path);
+            AppPaths.Write(FilePath, path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

@@ -55,8 +55,7 @@ static class Appearance
         Current = settings;
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(settings));
+            AppPaths.Write(FilePath, JsonSerializer.Serialize(settings));
         }
         catch (IOException) { }
         ApplyTheme();

@@ -47,8 +47,7 @@ static class Updater
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
-            File.WriteAllLines(SettingsPath, [AutoCheck ? "1" : "0", IntervalDays.ToString(), LastCheck.Ticks.ToString()]);
+            AppPaths.WriteLines(SettingsPath, [AutoCheck ? "1" : "0", IntervalDays.ToString(), LastCheck.Ticks.ToString()]);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

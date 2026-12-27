@@ -216,6 +216,7 @@ static class UnitTests
         FileNames();
         Forwards();
         HostStatusParsing();
+        SafeWrite();
         LanguageFile();
         Backups();
     }
@@ -429,6 +430,21 @@ static class UnitTests
         T.Has(Lines(), warning, "匯入時特別說明遠端轉送");
         risky.Forwards = "8080:80";
         T.Lacks(Lines(), warning, "只有本機轉送時不出現那句");
+    }
+
+    static void SafeWrite()
+    {
+        T.Section("設定檔存檔");
+        string path = Path.Combine(T.Out, "safe", "settings.txt");
+        AppPaths.WriteLines(path, ["中文", "b"]);
+        T.Eq(Convert.ToHexString(File.ReadAllBytes(path)), Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes("中文\r\nb\r\n")), "內容和直接寫檔相同（UTF-8、沒有 BOM）");
+        AppPaths.Write(path, "new");
+        T.Ok(File.ReadAllText(path) == "new" && !File.Exists(path + ".tmp"), "覆寫舊的內容，不留暫存檔");
+        string error = "";
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            try { AppPaths.Write(path, "lost"); }
+            catch (Exception e) { error = e.GetType().Name; }
+        T.Eq(error + "|" + File.ReadAllText(path), "IOException|new", "換不過去時丟 IOException，原本的內容還在");
     }
 
     static void HostStatusParsing()

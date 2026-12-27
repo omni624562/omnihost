@@ -66,7 +66,7 @@ public partial class KnownHostsDialog : Window
                               L.T("刪除")) != MessageBoxResult.Yes) return;
         try
         {
-            File.WriteAllLines(_path, File.ReadAllLines(_path).Where(l => !keys.Contains(l.Split(' ', 2)[0])));
+            AppPaths.WriteLines(_path, File.ReadAllLines(_path).Where(l => !keys.Contains(l.Split(' ', 2)[0])));
         }
         catch (IOException ex)
         {

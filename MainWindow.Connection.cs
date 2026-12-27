@@ -554,7 +554,7 @@ public partial class MainWindow
             if (!replace) return false;
             try
             {
-                File.WriteAllLines(KnownHostsPath, File.ReadAllLines(KnownHostsPath)
+                AppPaths.WriteLines(KnownHostsPath, File.ReadAllLines(KnownHostsPath)
                     .Select(l => l.Split(' ', 2) is [var k, _] && k == key ? $"{key} {fp}" : l));
             }
             catch (IOException) { }

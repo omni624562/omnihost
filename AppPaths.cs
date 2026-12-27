@@ -19,6 +19,25 @@ static class AppPaths
 
     public static string File(string name) => Path.Combine(DataDir, name);
 
+    /// <summary>先完整寫到另一個檔案再換過去：寫到一半當機或停電，原本的設定還在。寫不進去一律丟 IOException。</summary>
+    public static void Write(string path, string text)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string temp = path + ".tmp";
+            using (var file = System.IO.File.Create(temp))
+            {
+                file.Write(System.Text.Encoding.UTF8.GetBytes(text));
+                file.Flush(flushToDisk: true);
+            }
+            System.IO.File.Move(temp, path, overwrite: true);
+        }
+        catch (UnauthorizedAccessException e) { throw new IOException(e.Message, e); } // 檔案被占用時 Move 丟的是這個
+    }
+
+    public static void WriteLines(string path, IEnumerable<string> lines) => Write(path, string.Concat(lines.Select(l => l + Environment.NewLine)));
+
     /// <summary>
     /// 認證管理員的項目前綴。改用其他資料夾時加上該資料夾的雜湊，
     /// 測試建立或刪除的密碼不會碰到使用者真正存的密碼。

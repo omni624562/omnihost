@@ -60,8 +60,7 @@ static class ConnectionLog
         if (data.Entries.Count > Max) data.Entries.RemoveRange(0, data.Entries.Count - Max);
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(data, Options));
+            AppPaths.Write(FilePath, JsonSerializer.Serialize(data, Options));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // 記不下來不影響連線
     }

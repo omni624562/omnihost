@@ -309,8 +309,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsPath)!);
-            File.WriteAllLines(SettingsPath,
+            AppPaths.WriteLines(SettingsPath,
                 ["v2", ClipboardSync.IsChecked == true ? "1" : "0", FollowWindowSize.IsChecked == true ? "1" : "0", SavePlacement(), _sort,
                  string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###}", _handlePos.X, _handlePos.Y),
                  string.Join("\t", _collapsedGroups), RequireHello.IsChecked ? "1" : "0",
