@@ -192,6 +192,7 @@ public partial class RdpView : UserControl, ISessionView
             Changed?.Invoke();
             rdp.Connect();
             error = await _ended.Task;
+            if (error != null && !_loggedIn && !LogonFailed && _lease is { } lease) error = await lease.ExplainAsync(error);
         }
         catch (Exception ex)
         {

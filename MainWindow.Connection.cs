@@ -180,7 +180,7 @@ public partial class MainWindow
         RefreshServers(); // 磚顯示「連線中」
 
         await run();
-        tab.Log?.Ended(view.EndError);
+        tab.Log?.Ended(view.EndError?.Split('\n')[0]); // 跳板主機的說明有好幾行，記錄只留結論
         if (loggedIn && view.State == SessionState.Ended) Alert(tab, view.EndError is { Length: > 0 } why ? L.F($"連線中斷：{why}") : L.T("連線已結束"));
 
         // 帳號或密碼錯誤：刪掉存著的（錯誤）密碼，用 OmniHost 的視窗重問；登入成功才會再記住。

@@ -125,5 +125,77 @@ static class ForwardTests
             T.Inv(dialog, "Save_Click", dialog, new RoutedEventArgs());
         };
         T.Ok(dialog.ShowDialog() == true && server.Forwards == "D1080, R9000:localhost:3000", "正確的格式可以存檔");
+
+        await Jump(w, server.Port);
+    }
+
+    /// <summary>經由跳板主機連線：成功的情況，以及每一段失敗時的說明。</summary>
+    static async Task Jump(MainWindow w, int sshPort)
+    {
+        var tunnels = (List<TunnelProfile>)T.Fld(w, "_tunnels")!;
+        var gw = new TunnelProfile { Name = "gw", Host = "127.0.0.1", Port = sshPort, User = "j", RememberPassword = true };
+        tunnels.Add(gw);
+        CredentialStore.Save(gw.Host, gw.Port, gw.User, "x");
+
+        async Task<ISessionView> Open(ServerKind kind, string host, int port, string shot, Func<ISessionView, bool> done, bool trust = false)
+        {
+            var p = new ServerProfile { Kind = kind, Name = shot, Host = host, Port = port, User = "u", TunnelId = gw.Id };
+            T.Servers(w).Add(p);
+            var bot = new DialogBot(w, shot, trust ? [T.IdYes] : []); // 第一次連到目標：信任主機金鑰
+            _ = T.Inv(w, "ConnectToAsync", p, false, null, "x", 0, -1, true, null, null, 0, null);
+            ISessionView? view = null;
+            T.Ok(await T.Until(() => (view = T.Tabs(w).Select(t => T.Fld(t, "View")).OfType<ISessionView>().FirstOrDefault(v => v.Profile == p)) != null && done(view), 40), shot + "：有結果");
+            await bot.Done(1);
+            T.Shot(w, shot);
+            return view!;
+        }
+        async Task<string> Fails(ServerKind kind, string host, int port, string shot)
+        {
+            var view = await Open(kind, host, port, shot, v => v.State == SessionState.Ended);
+            string error = (string?)T.Prop(view, "EndError") ?? "";
+            T.Log("  " + T.OneLine(error));
+            Close(view);
+            return error;
+        }
+        void Close(ISessionView view) => T.Inv(w, "CloseTab", T.Tabs(w).First(t => ReferenceEquals(T.Fld(t, "View"), view)));
+        string F(string key, params object[] args) => string.Format(T.Tr(key), args);
+
+        T.Section("經由跳板主機連線");
+        MiniSsh.Relay = true;
+        var ok = await Open(ServerKind.Ssh, "127.0.0.1", sshPort, "jump-ok", v => v.State != SessionState.Connecting, trust: true);
+        T.Eq(ok.State, SessionState.Connected, "經由跳板主機登入目標，開出終端機");
+        Close(ok);
+        MiniSsh.Relay = false;
+
+        T.Section("經由跳板主機連線失敗的說明");
+        MiniSsh.Refuse = _ => (1, "open failed");
+        string why = await Fails(ServerKind.Ssh, "10.9.8.7", 22, "jump-prohibited");
+        T.Has(why, "AllowTcpForwarding", "跳板主機不允許轉接：說明要請管理員檢查的設定");
+        T.Has(why, "10.9.8.7:22", "寫出要連的目標");
+        T.Has(why, "SSH-2.0-MiniTest", "寫出已經登入跳板主機");
+        T.Has(why, "open failed", "附上跳板主機的原文");
+        MiniSsh.Refuse = _ => (2, "Connection refused");
+        T.Has(await Fails(ServerKind.Vnc, "10.9.8.7", 5900, "jump-refused"), T.Tr("目標主機拒絕連線：服務可能沒有執行，或 Port 不對。"), "目標拒絕連線");
+        MiniSsh.Refuse = _ => (2, "Name or service not known");
+        T.Has(await Fails(ServerKind.Ssh, "intra.example", 22, "jump-name"), T.Tr("跳板主機找不到這個主機名稱，請改填 IP 位址，或確認名稱在跳板主機上查得到。"), "跳板主機查不到名稱");
+        T.Has(await Fails(ServerKind.Rdp, "intra.example", 3389, "jump-rdp"), "Name or service not known", "RDP 也有說明");
+        var multi = await MultiRun.RunAsync(new ServerProfile { Kind = ServerKind.Ssh, Host = "10.9.8.7", User = "u", TunnelId = gw.Id }, gw, (TunnelManager)T.Fld(w, "_tunnelManager")!, new Dictionary<string, string>(), "uptime", default);
+        T.Has(multi.Problem, "Name or service not known", "對多台主機執行也有說明");
+        MiniSsh.Refuse = null;
+        T.Has(await Fails(ServerKind.Vnc, "10.9.8.7", 5900, "jump-reached"), F("跳板主機「{0}」連得到 {1}，是連到目標之後才失敗：", "gw", "10.9.8.7:5900"), "連得到目標但之後失敗：分得出來");
+
+        MiniSsh.Refuse = _ => (0, "");
+        var manager = (TunnelManager)T.Fld(w, "_tunnelManager")!;
+        using (var lease = await manager.ForwardAsync(gw, "10.9.8.7", 22, default))
+            T.Has(await lease.ExplainAsync("x"), F("跳板主機「{0}」連不到 {1}：等了 {2} 秒沒有回應。", "gw", "10.9.8.7:22", 10), "目標沒有回應：等 10 秒後說明");
+        MiniSsh.Refuse = null;
+
+        MiniSsh.Accept = (_, _) => false;
+        T.Has(await Fails(ServerKind.Ssh, "10.9.8.7", 22, "jump-login"), "password", "跳板主機登入失敗：附上伺服器的回應");
+        MiniSsh.Accept = null;
+        gw.Port = FreePort();
+        CredentialStore.Save(gw.Host, gw.Port, gw.User, "x");
+        gw.RememberPassword = true;
+        T.Has(await Fails(ServerKind.Ssh, "10.9.8.7", 22, "jump-down"), F("連不到跳板主機「{0}」（{1}:{2}）：", "gw", "127.0.0.1", gw.Port), "連不到跳板主機本身：說清楚是跳板主機");
     }
 }

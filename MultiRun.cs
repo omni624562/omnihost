@@ -124,11 +124,14 @@ static class MultiRun
         }
         catch (Exception ex)
         {
+            string why = OverlayLook.Friendly(ex);
+            if (lease != null && client is not { IsConnected: true } && !needsPhrase && !keyChanged && ex is not LoginFailedException && !limit.IsCancellationRequested)
+                why = await lease.ExplainAsync(why, limit.Token);
             return new("", null, ct.IsCancellationRequested ? stopped()
                 : limit.IsCancellationRequested ? L.F($"超過 {Seconds} 秒沒有完成，已停止等待")
                 : needsPhrase ? L.T("金鑰檔需要密碼（passphrase），無法在背景登入")
                 : keyChanged ? L.T("主機金鑰和上次記錄的不同，沒有登入")
-                : OverlayLook.Friendly(ex), clock.Elapsed.TotalSeconds)
+                : why, clock.Elapsed.TotalSeconds)
                 { Refused = !limit.IsCancellationRequested && (needsPhrase || keyChanged || ex is LoginFailedException or TunnelRefusedException) };
         }
         finally

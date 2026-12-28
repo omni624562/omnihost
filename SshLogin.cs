@@ -4,6 +4,9 @@ using Renci.SshNet.Common;
 
 namespace OmniHost;
 
+/// <summary>使用者沒有信任目標的主機金鑰。</summary>
+sealed class HostKeyRejectedException(string message) : IOException(message);
+
 /// <summary>SSH 終端機與 SFTP 共用的登入：驗證方式、主機金鑰確認、錯誤訊息。</summary>
 static class SshLogin
 {
@@ -66,7 +69,7 @@ static class SshLogin
         };
         // 要在背景執行：SSH.NET 會在呼叫端執行緒等金鑰交換完成，而確認主機金鑰的視窗需要 UI 執行緒，直接呼叫會互等卡死
         try { await Task.Run(() => client.ConnectAsync(CancellationToken.None)); }
-        catch (Exception) when (rejected) { throw new IOException(L.T("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）")); }
+        catch (Exception) when (rejected) { throw new HostKeyRejectedException(L.T("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）")); }
         catch (SshAuthenticationException) { throw new LoginFailedException(L.T("SSH 登入失敗，請確認帳號密碼或金鑰")); }
     }
 }

@@ -9,6 +9,8 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
     // Port 轉送：本機轉送與 SOCKS 開的通道稍後（像真的服務，不和「通道已開」同時到）回「主機:Port」，再照樣回傳收到的資料；遠端轉送由測試呼叫 OpenRemote 假裝有人連進來
     public static uint RefusePort; public static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, (MiniSsh Server, string Address)> RemoteForwards = []; public static volatile string RemoteGot = "";
     readonly HashSet<uint> _echo = [], _remote = []; readonly Dictionary<uint, MiniSftp> _sftp = [];
+    /// <summary>當跳板主機用：對要連的「主機:Port」回應拒絕的代碼與說明（代碼 0 = 完全不回應）；Relay 指定時真的轉接到 127.0.0.1 的那個 Port。</summary>
+    public static Func<string, (uint Code, string Text)?>? Refuse; public static bool Relay; readonly Dictionary<uint, NetworkStream> _relay = [];
     public static void OpenRemote(uint port) { var (s, address) = RemoteForwards[port]; uint local = s._next++; lock (s._remote) s._remote.Add(local); s.Send(new W().B(90).S("forwarded-tcpip").U(local).U(1 << 20).U(32768).S(address).U(port).S("127.0.0.1").U(1).A); }
     /// <summary>（帳號, 密碼）→ 能不能登入；沒指定就全部接受。</summary>
     public static Func<string, string, bool>? Accept;
@@ -66,11 +68,18 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
                 case 5: Send(new W().B(6).S(r.S()).A); break;
                 case 50: { var user = r.T(); r.S(); var method = r.T(); if (method != "none") LastMethod = method; if (method == "password" && Accept != null) { r.B(); var ok = Accept(user, r.T()); Send(ok ? [52] : new W().B(51).S("password").B(0).A); break; }  if (method == "none") Send(new W().B(51).S("password,publickey").B(0).A); else if (Accept != null) Send(new W().B(51).S("password").B(0).A); else Send([52]); break; }
                 case 80: { var name = r.T(); bool want = r.B() != 0; bool ok = false; if (name == "tcpip-forward") { var address = r.T(); uint port = r.U(); if (ok = port != RefusePort) RemoteForwards[port] = (this, address); } if (want) Send([(byte)(ok ? 81 : 82)]); break; }
-                case 90: { var type = r.T(); uint chan = r.U(), local = _next++; _channels[local] = chan; r.U(); r.U(); Send(new W().B(91).U(chan).U(local).U(1 << 20).U(32768).A);
-                    if (type == "direct-tcpip") { _echo.Add(local); var target = $"{r.T()}:{r.U()}\n"; _ = Task.Delay(100).ContinueWith(_ => Send(new W().B(94).U(chan).S(target).A)); } break; }
+                case 90: { var type = r.T(); uint chan = r.U(), local = _next++; _channels[local] = chan; r.U(); r.U(); bool direct = type == "direct-tcpip"; string to = direct ? r.T() : ""; uint toPort = direct ? r.U() : 0;
+                    if (direct && Refuse?.Invoke($"{to}:{toPort}") is { } no) { if (no.Code != 0) Send(new W().B(92).U(chan).U(no.Code).S(no.Text).S("").A); break; }
+                    if (direct && Relay)
+                    {
+                        var far = new TcpClient("127.0.0.1", (int)toPort).GetStream(); _relay[local] = far; Send(new W().B(91).U(chan).U(local).U(1 << 20).U(32768).A);
+                        _ = Task.Run(() => { var b = new byte[16384]; try { while (far.Read(b) is > 0 and int n) Send(new W().B(94).U(chan).S(b[..n]).A); Send(new W().B(97).U(chan).A); } catch (IOException) { } catch (ObjectDisposedException) { } }); break;
+                    }
+                    Send(new W().B(91).U(chan).U(local).U(1 << 20).U(32768).A);
+                    if (direct) { _echo.Add(local); var target = $"{to}:{toPort}\n"; _ = Task.Delay(100).ContinueWith(_ => Send(new W().B(94).U(chan).S(target).A)); } break; }
                 case 91: { uint local = r.U(), chan = r.U(); _channels[local] = chan; Send(new W().B(94).U(chan).S("PING\n").A); break; }
                 case 92: r.U(); RemoteGot = "拒絕"; break;
-                case 96: case 97: { uint local = r.U(); bool mine; lock (_remote) mine = _echo.Contains(local) || _remote.Contains(local); if (mine && m[0] == 97) Send(new W().B(97).U(_channels[local]).A); break; }
+                case 96: case 97: { uint local = r.U(); if (m[0] == 97 && _relay.Remove(local, out var end)) { end.Close(); break; } bool mine; lock (_remote) mine = _echo.Contains(local) || _remote.Contains(local); if (mine && m[0] == 97) Send(new W().B(97).U(_channels[local]).A); break; }
                 case 98: { uint own = r.U(), chan = _channels[own]; var kind = r.T(); if (r.B() != 0) Send(new W().B(99).U(chan).A);
                     if (kind == "shell") { Interlocked.Increment(ref ShellCount); _peer = chan; Data("Welcome-MOTD\r\n\x1b[32mt@mini\x1b[0m:~$ "); }
                     else if (kind == "pty-req") { r.S(); r.U(); PtyRows = (int)r.U(); WindowChanges = 0; } // 終端機一開始的列數；之後改大小的次數從這裡算起
@@ -79,7 +88,7 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
                     else if (kind == "exec") { Interlocked.Increment(ref ExecCount); string? result = Exec?.Invoke(r.T()); if (result != null) Send(new W().B(94).U(chan).S(result).A);
                         Send(new W().B(98).U(chan).S("exit-status").B(0).U(result != null ? 0u : 127u).A); Send(new W().B(96).U(chan).A); Send(new W().B(97).U(chan).A); }
                     break; }
-                case 94: uint on = r.U(); if (_sftp.TryGetValue(on, out var sftp)) { var d = r.S(); Send(new W().B(93).U(_channels[on]).U((uint)d.Length).A); sftp.Feed(d); break; } if (_echo.Contains(on)) { Send(new W().B(94).U(_channels[on]).S(r.S()).A); break; } bool back; lock (_remote) back = _remote.Contains(on); if (back) { RemoteGot += r.T(); break; }
+                case 94: uint on = r.U(); if (_relay.TryGetValue(on, out var relay)) { var d = r.S(); relay.Write(d); Send(new W().B(93).U(_channels[on]).U((uint)d.Length).A); break; } if (_sftp.TryGetValue(on, out var sftp)) { var d = r.S(); Send(new W().B(93).U(_channels[on]).U((uint)d.Length).A); sftp.Feed(d); break; } if (_echo.Contains(on)) { Send(new W().B(94).U(_channels[on]).S(r.S()).A); break; } bool back; lock (_remote) back = _remote.Contains(on); if (back) { RemoteGot += r.T(); break; }
                     var typed = r.T(); lock (Typed) Typed.Append(typed); foreach (char c in typed) { if (c != '\r') { _line += c; Data(c.ToString()); continue; } var line = _line; _line = "";
                         if (line == "exit") { Data("\r\nlogout\r\n"); Send(new W().B(96).U(_peer).A); Send(new W().B(97).U(_peer).A); } else Data($"\r\n\x1b[1mreply:{line}\x1b[0m\r\nt@mini:~$ "); } break;
             }

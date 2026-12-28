@@ -148,6 +148,7 @@ public partial class SshView : UserControl, ISessionView
         {
             error = ex is OperationCanceledException ? null : OverlayLook.Friendly(ex);
             LogonFailed = ex is LoginFailedException;
+            if (error != null && State == SessionState.Connecting && ex is not (LoginFailedException or HostKeyRejectedException) && _lease is { } lease) error = await lease.ExplainAsync(error);
         }
         finally
         {

@@ -1,8 +1,11 @@
 using System.IO;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Renci.SshNet;
 using Renci.SshNet.Common;
+using Renci.SshNet.Messages;
+using Renci.SshNet.Messages.Connection;
 
 namespace OmniHost;
 
@@ -102,14 +105,19 @@ public sealed class TunnelManager
             if (!_open.TryGetValue(tunnel.Id, out var open) || !open.Ssh.IsConnected)
             {
                 open?.Ssh.Dispose();
-                open = new Open { Ssh = await ConnectAsync(tunnel, ct) };
+                try { open = new Open { Ssh = await ConnectAsync(tunnel, ct) }; }
+                catch (Exception e) when (e is not (OperationCanceledException or TunnelRefusedException))
+                {
+                    // 說清楚是跳板主機這一段出錯，不是後面的目標
+                    throw new IOException(L.F($"連不到跳板主機「{tunnel.DisplayName}」（{tunnel.Host}:{tunnel.Port}）：") + OverlayLook.Friendly(e)); // 不附原本的錯誤：Friendly 會改用裡面那個的說明
+                }
                 _open[tunnel.Id] = open;
             }
             var fwd = new ForwardedPortLocal("127.0.0.1", 0, targetHost, (uint)targetPort);
             open.Ssh.AddForwardedPort(fwd);
             fwd.Start();
             open.Users++;
-            return new TunnelLease(this, tunnel.Id, open.Ssh, fwd);
+            return new TunnelLease(this, tunnel, open.Ssh, fwd);
         }
         finally { _lock.Release(); }
     }
@@ -191,11 +199,11 @@ public sealed class TunnelManager
             ssh.Dispose();
             throw new TunnelRefusedException(L.T("未信任 SSH 主機金鑰，已中止連線（尚未送出帳密）"));
         }
-        catch (SshAuthenticationException)
+        catch (SshAuthenticationException e)
         {
             ssh.Dispose();
             if (!t.UseKeyFile) CredentialStore.Delete(t.Host, t.Port); // 記住的密碼不對了：清掉，下次連線會重新詢問
-            throw new TunnelRefusedException(L.F($"跳板主機「{t.DisplayName}」登入失敗，請確認帳號密碼"));
+            throw new TunnelRefusedException(L.F($"跳板主機「{t.DisplayName}」登入失敗，請確認帳號密碼") + "\n\n" + L.T("伺服器的回應：") + e.Message);
         }
         catch
         {
@@ -211,14 +219,14 @@ public sealed class TunnelManager
 public sealed class TunnelLease : IDisposable
 {
     readonly TunnelManager _owner;
-    readonly Guid _id;
+    readonly TunnelProfile _tunnel;
     readonly SshClient _ssh;
     readonly ForwardedPortLocal _fwd;
     int _disposed;
 
-    internal TunnelLease(TunnelManager owner, Guid id, SshClient ssh, ForwardedPortLocal fwd)
+    internal TunnelLease(TunnelManager owner, TunnelProfile tunnel, SshClient ssh, ForwardedPortLocal fwd)
     {
-        _owner = owner; _id = id; _ssh = ssh; _fwd = fwd;
+        _owner = owner; _tunnel = tunnel; _ssh = ssh; _fwd = fwd;
     }
 
     /// <summary>本機轉送 Port，連 127.0.0.1:LocalPort 即可。</summary>
@@ -226,6 +234,79 @@ public sealed class TunnelLease : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) == 0) _owner.Release(_id, _ssh, _fwd);
+        if (Interlocked.Exchange(ref _disposed, 1) == 0) _owner.Release(_tunnel.Id, _ssh, _fwd);
+    }
+
+    /// <summary>
+    /// 經由跳板連目標失敗時，請跳板主機再連一次目標，說明卡在哪一段。
+    /// SSH.NET 的轉送會丟掉伺服器拒絕的理由，所以自己問。只試連線，不在跳板主機上執行指令，也不用特別的權限。
+    /// </summary>
+    /// <param name="error">原本的錯誤訊息；問不出來時照原樣傳回。</param>
+    public async Task<string> ExplainAsync(string error, CancellationToken ct = default)
+    {
+        string name = _tunnel.DisplayName, target = $"{_fwd.Host}:{_fwd.Port}";
+        try
+        {
+            if (!_ssh.IsConnected) return L.F($"與跳板主機「{name}」的連線中斷了。") + "\n\n" + error;
+            string about = "\n\n" + L.F($"已登入跳板主機：{_tunnel.Address}（{_ssh.ConnectionInfo.ServerVersion}）");
+            if (await TunnelProbe.AskAsync(_ssh, _fwd.Host, _fwd.Port, ct) is not { } answer)
+                return L.F($"跳板主機「{name}」連不到 {target}：等了 {TunnelProbe.Seconds} 秒沒有回應。") + "\n" +
+                       L.T("目標主機可能沒開機，或跳板主機到目標之間被防火牆擋住。") + about;
+            if (answer.Code == 0) return L.F($"跳板主機「{name}」連得到 {target}，是連到目標之後才失敗：") + "\n" + error + about;
+            about += "\n" + L.F($"跳板主機的回應：{ImportReview.Visible(answer.Text)}（代碼 {answer.Code}）");
+            return answer.Code == 1
+                ? L.F($"跳板主機「{name}」不允許轉接到 {target}。") + "\n" + L.T("請跳板主機的管理員檢查 SSH 伺服器的 AllowTcpForwarding、PermitOpen 設定，以及這個帳號的限制。") + about
+                : L.F($"跳板主機「{name}」連不到 {target}。") + "\n" + TunnelProbe.Hint(answer.Text) + about;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return error; } // 分頁關掉了，或跳板主機剛好斷線
+    }
+}
+
+/// <summary>請 SSH 伺服器連到某個位址，取得它的回應。SSH.NET 沒有公開這個功能，所以直接收送通道訊息。</summary>
+static class TunnelProbe
+{
+    public const int Seconds = 10;
+    static int _next = 0x40000000; // 遠離 SSH.NET 自己從 0 開始的通道編號
+
+    /// <summary>代碼 0 = 連得到；其他是伺服器拒絕的代碼（1 = 不允許、2 = 連不到）與說明；null = 時間內沒有回應。</summary>
+    public static async Task<(uint Code, string Text)?> AskAsync(SshClient ssh, string host, uint port, CancellationToken ct)
+    {
+        const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var session = (Session)typeof(BaseClient).GetProperty("Session", Hidden)!.GetValue(ssh)!;
+        var send = typeof(Session).GetMethod("SendMessage", Hidden, [typeof(Message)])!;
+        var info = (ChannelOpenInfo)Activator.CreateInstance(typeof(Session).Assembly.GetType("Renci.SshNet.Messages.Connection.DirectTcpipChannelInfo")!, host, port, "127.0.0.1", 0u)!;
+        uint channel = (uint)Interlocked.Increment(ref _next);
+        var answer = new TaskCompletionSource<(uint, string)?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Failed(object? _, MessageEventArgs<ChannelOpenFailureMessage> e)
+        {
+            if (e.Message.LocalChannelNumber == channel) answer.TrySetResult((e.Message.ReasonCode, e.Message.Description));
+        }
+        void Opened(object? _, MessageEventArgs<ChannelOpenConfirmationMessage> e)
+        {
+            if (e.Message.LocalChannelNumber != channel) return;
+            // 連得到就夠了，馬上關掉。逾時之後才開好的也要關，所以不管有沒有人在等
+            uint remote = e.Message.RemoteChannelNumber;
+            _ = Task.Run(() => { try { send.Invoke(session, [new ChannelCloseMessage(remote)]); } catch (TargetInvocationException) { } });
+            answer.TrySetResult((0, ""));
+            session.ChannelOpenConfirmationReceived -= Opened;
+        }
+        session.ChannelOpenFailureReceived += Failed;
+        session.ChannelOpenConfirmationReceived += Opened;
+        try
+        {
+            await Task.Run(() => send.Invoke(session, [new ChannelOpenMessage(channel, 1 << 16, 1 << 15, info)]), ct);
+            return await answer.Task.WaitAsync(TimeSpan.FromSeconds(Seconds), ct);
+        }
+        catch (TimeoutException) { return null; }
+        finally { session.ChannelOpenFailureReceived -= Failed; }
+    }
+
+    /// <summary>從伺服器的英文說明看出常見的原因。</summary>
+    internal static string Hint(string text)
+    {
+        bool Has(params string[] words) => words.Any(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
+        return Has("refused") ? L.T("目標主機拒絕連線：服務可能沒有執行，或 Port 不對。")
+             : Has("not known", "resolve", "no address", "name resolution", "nodename") ? L.T("跳板主機找不到這個主機名稱，請改填 IP 位址，或確認名稱在跳板主機上查得到。")
+             : L.T("目標主機可能沒開機，或跳板主機到目標之間被防火牆擋住。");
     }
 }
