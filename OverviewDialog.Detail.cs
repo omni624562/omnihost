@@ -81,7 +81,7 @@ public partial class OverviewDialog
     void OpenService(Button button, ServerProfile server, string name) =>
         _ = ExpandAsync(button, server, "service:" + name, L.F($"{name} 最近的記錄"), ServiceCommand(name), r => (Mono(r.Output.Length > 0 ? r.Output : L.T("（沒有輸出）")), r.Output));
 
-    async Task ExpandAsync(Button button, ServerProfile server, string key, string title, string command, Func<MultiRun.Result, (UIElement View, string Text)> show)
+    async Task ExpandAsync(Button button, ServerProfile server, string key, string title, string? command, Func<MultiRun.Result, (UIElement View, string Text)> show)
     {
         var body = new ContentControl { Content = Note(L.T("查詢中…")), Margin = new Thickness(0, 6, 0, 0), Focusable = false };
         var copy = new Button { Content = L.T("複製"), Padding = new Thickness(12, 3, 12, 3), FontSize = 12, Visibility = Visibility.Collapsed };
@@ -95,7 +95,8 @@ public partial class OverviewDialog
         Rows.Children.Insert(Rows.Children.IndexOf(button) + 1, panel);
         panel.BringIntoView();
 
-        var r = await MultiRun.RunAsync(server, _tunnels.FirstOrDefault(t => t.Id == server.TunnelId), _manager, _known, command, detail.Cts.Token);
+        // 已經查過的（command 是 null）直接顯示，不用再登入一次
+        var r = command == null ? new("", 0, "", 0) : await MultiRun.RunAsync(server, _tunnels.FirstOrDefault(t => t.Id == server.TunnelId), _manager, _known, command, detail.Cts.Token);
         if (detail.Cts.IsCancellationRequested) return;
         if (r.ExitCode == null) { body.Content = Note(r.Problem); return; }
         var (view, text) = show(r);

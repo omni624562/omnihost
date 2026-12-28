@@ -584,7 +584,7 @@ static class ToolTests
             var commands = new List<string>();
             var one = await Query([full], c => { lock (commands) commands.Add(c); return Usage(12, 41, 94); });
             T.Eq(Texts(one).Single(), "備份主機|12%|41%|94% " + T.Tr("快滿了") + " · /|" + T.Tr("已開機 {0} 天").Split("||")[^1].Replace("{0}", "63"), "CPU、記憶體、磁碟與開機時間");
-            T.Eq(string.Join("\n", commands), OverviewDialog.Command, "只執行固定的查詢指令");
+            T.Eq(string.Join("\n", commands), OverviewDialog.FullCommand, "只執行固定的查詢指令");
             one.Close();
             // 最滿的不是「/」：網路磁碟由 df -l 排除；光碟和同一個裝置的其他掛載點不算
             const string more = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000000 410000 590000 41% /\n/dev/sda1 1000000 410000 590000 41% /home\n" +
@@ -638,6 +638,31 @@ static class ToolTests
             T.Ok(Texts(states).Single().Split('|').Length == 5 && ((TextBlock)T.Fld(states, "Summary")!).Text.Contains(T.Tr("都正常")), "沒有 systemd、不必重新開機：維持一行，算正常");
             states.Close();
             T.Has(OverviewDialog.Command, "timeout -s KILL 5 df -Pkl", "只查本機磁碟，而且有時限");
+
+            // 可以更新的套件
+            string apt = "omnihost-services\nomnihost-updates\nListing...\nzlib1g/jammy-updates 1:1.2.11-3 amd64 [upgradable from: 1:1.2.11-2]\nnginx/jammy-updates,jammy-security 1.18.0-6ubuntu14.5 amd64 [upgradable from: 1.18.0-6ubuntu14.4]\n" +
+                "openssl/stable-security 3.0.15-1 amd64 [upgradable from: 3.0.14-1]\n" + string.Concat(Enumerable.Range(1, 8).Select(i => $"lib{i}/jammy-updates 2.{i} amd64 [upgradable from: 1.{i}]\n")) + "ls: cannot access '/var/run/reboot-required': No such file or directory\n";
+            commands.Clear();
+            var updates = await Query([full], c => { lock (commands) commands.Add(c); return Usage(12, 41, 41) + apt; });
+            T.Eq(Texts(updates).Single().Split('|')[5], T.Tr("{0} 個套件可以更新，其中 {1} 個是安全性更新").Split("||")[^1].Replace("{0}", "11").Replace("{1}", "2"), "寫出幾個套件可以更新、幾個是安全性");
+            T.Has(((TextBlock)T.Fld(updates, "Summary")!).Text, T.Tr("都正常"), "有套件可以更新不算要注意");
+            var updateNote = ((Grid)((StackPanel)T.Fld(updates, "Rows")!).Children.OfType<Button>().Single().Content).Children.OfType<TextBlock>().Last();
+            LinkIn(updateNote).DoClick();
+            await T.Until(() => { updates.UpdateLayout(); return PanelText(updates).Contains("nginx"); });
+            T.Ok(PanelText(updates).StartsWith(T.Tr("複製") + "|" + T.Tr("可以更新的套件") + "|nginx|1.18.0-6ubuntu14.4 → 1.18.0-6ubuntu14.5|" + T.Tr("安全性") + "|openssl|3.0.14-1 → 3.0.15-1|" + T.Tr("安全性") + "|lib1|1.1 → 2.1|"), "安全性更新在前，寫出現在和新的版本：" + PanelText(updates));
+            T.Has(PanelText(updates), T.Tr("另外還有 {0} 個。").Split("||")[^1].Replace("{0}", "3") + T.Tr("這是主機上次檢查更新的結果，可能不是最新的。"), "太多時只列前幾個");
+            T.Eq(commands.Count, 1, "展開時不用再登入一次");
+            await Task.Delay(300);
+            T.Shot(updates, "overview-updates");
+            commands.Clear();
+            MiniSsh.Exec = c => { lock (commands) commands.Add(c); return Usage(15, 41, 41) + "omnihost-services\n"; };
+            await (Task)T.Inv(updates, "QueryAsync", true)!;
+            T.Ok(commands.Single() == OverviewDialog.Command && Texts(updates).Single().Split('|')[5].Contains("11") && Panels(updates).Length == 1, "自動更新時不查套件，沿用上次的");
+            updates.Close();
+            string Packages(string text) => string.Join(",", OverviewDialog.Packages(text).Select(p => p.Name + " " + p.New + (p.Security ? "!" : "")));
+            T.Eq(Packages("\nAvailable Upgrades\nkernel.x86_64    5.14.0-503.el9    baseos\nvim-minimal.x86_64\n        2:8.2.2637-21.el9   baseos\nbash.x86_64 5.1.8-9.el9 baseos\nomnihost-security\nRHSA-2024:1234 Important/Sec. kernel-5.14.0-503.el9.x86_64\nRHSA-2024:99 Low/Sec. vim-minimal-2:8.2.2637-21.el9.x86_64\n"), "kernel 5.14.0-503.el9!,vim-minimal 2:8.2.2637-21.el9!,bash 5.1.8-9.el9", "dnf、yum 的格式");
+            T.Eq(Packages("Listing...\n") + Packages("Error: Cache-only enabled but no cache for 'baseos'\n") + Packages("omnihost-security\n"), "", "沒有可以更新的，或讀不到：不顯示");
+            T.Ok(OverviewDialog.FullCommand.Contains("timeout -s KILL 10 sh -c") && !System.Text.RegularExpressions.Regex.IsMatch(OverviewDialog.FullCommand, @"sudo|apt(-get)? (update|upgrade|install)|(dnf|yum) (?!-q -C |>)"), "只讀快取，不檢查更新也不安裝");
 
             // 依連線先後給用量：哪一台拿到哪一份不固定，所以只看排序
             int n = 0;

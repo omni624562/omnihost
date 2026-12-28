@@ -18,6 +18,8 @@ public partial class OverviewDialog : Window
         /// <summary>失敗的服務，不含 .service。</summary>
         public List<string> Failed { get; init; } = [];
         public bool NeedsReboot { get; init; }
+        /// <summary>可以更新的套件；自動更新時不查，沿用上次的。</summary>
+        public List<Package> Updates { get; init; } = [];
         /// <summary>最滿的磁碟。</summary>
         public HostStatus.Disk? Fullest => Disks.OrderByDescending(d => d.Percent).FirstOrDefault();
         double Highest => Math.Round(Math.Max(Math.Max(Cpu, Memory), Fullest?.Percent ?? -1), MidpointRounding.AwayFromZero);
@@ -30,6 +32,8 @@ public partial class OverviewDialog : Window
 
     /// <summary>CPU 用量要隔一下查兩次相減，所以先取一次，過 1 秒再查全部。內容固定，不含任何使用者或遠端給的文字。</summary>
     internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command + "; " + LocalDisks + "; echo " + ServiceMark + "; " + Services;
+    /// <summary>使用者打開或按「重新查詢」時，再加上可以更新的套件。讀套件清單比較花 CPU，自動更新時不查。</summary>
+    internal const string FullCommand = Command + "; echo " + UpdateMark + "; " + Updates;
     /// <summary>只查本機的磁碟；舊版 df 遇到斷線的網路磁碟仍可能卡住，所以最多等 5 秒。查不到時還有 HostStatus.Command 的「/」。</summary>
     const string LocalDisks = "timeout -s KILL 5 df -Pkl";
     /// <summary>失敗的服務（systemd），以及 Debian、Ubuntu 更新後要重新開機時會有的檔案。</summary>
@@ -96,7 +100,7 @@ public partial class OverviewDialog : Window
         bool closed = cts.IsCancellationRequested;
         cts.Dispose();
         if (closed) return;
-        _rows = rows;
+        _rows = auto ? [.. rows.Select(r => r with { Updates = _rows.FirstOrDefault(o => o.Server == r.Server)?.Updates ?? [] })] : rows;
         string time = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         int attention = rows.Count(r => r.Rank <= 2);
         Show(_servers.Count == 0 ? L.T("還沒有 SSH 伺服器")
@@ -127,7 +131,7 @@ public partial class OverviewDialog : Window
             try
             {
                 if (ct.IsCancellationRequested) return;
-                var r = await MultiRun.RunAsync(s, Via(s), manager, known, Command, ct);
+                var r = await MultiRun.RunAsync(s, Via(s), manager, known, auto ? Command : FullCommand, ct);
                 if (r.Refused) paused.Add(s.Id);
                 rows[i] = Read(s, r);
             }
@@ -141,7 +145,8 @@ public partial class OverviewDialog : Window
     {
         if (r.ExitCode == null) return new(s, false, r.Problem);
         var parts = r.Output.Split(Mark, 2);
-        var services = parts[^1].Split(ServiceMark, 2);
+        var updates = parts[^1].Split(UpdateMark, 2);
+        var services = updates[0].Split(ServiceMark, 2);
         parts[^1] = services[0];
         var lines = services.Length < 2 ? [] : services[1].Split('\n').Select(l => l.Trim()).ToList();
         return parts.Length == 2 && HostStatus.Parse(parts[1]) is { } now ? new(s, false, "", now, HostStatus.Parse(parts[0]))
@@ -151,6 +156,7 @@ public partial class OverviewDialog : Window
             Failed = [.. lines.Select(l => l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).SkipWhile(f => f is "●" or "*").ToArray())
                              .Where(f => f.Length >= 4 && f[0].EndsWith(".service", StringComparison.Ordinal) && f[2] == "failed").Select(f => f[0][..^".service".Length])],
             NeedsReboot = lines.Contains(RebootFile),
+            Updates = updates.Length < 2 ? [] : Packages(updates[1]),
         } : new(s, false, L.T("讀不到用量，可能不是 Linux"));
     }
 
@@ -194,6 +200,14 @@ public partial class OverviewDialog : Window
                 cell.Inlines.Add(Link(row.Server, "disk:" + disk.Mount, shown, L.T("按一下看哪些資料夾最佔空間") + "\n" + string.Join("\n", row.Disks.Select(d => $"{d.Mount}  {d.Percent}%")), // 位置太長時會被截斷
                                       disk.Percent >= Warn, b => OpenFolders(b, row.Server, disk.Mount)));
             }
+            void AddNote(TextBlock note)
+            {
+                if (grid.RowDefinitions.Count == 0) grid.RowDefinitions.Add(new RowDefinition());
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(note, grid.RowDefinitions.Count - 1);
+                Grid.SetColumnSpan(note, 5);
+                grid.Children.Add(note);
+            }
             if (row.Failed.Count > 0 || row.NeedsReboot)
             {
                 var note = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
@@ -211,12 +225,9 @@ public partial class OverviewDialog : Window
                 }
                 if (row.NeedsReboot) note.Inlines.Add((row.Failed.Count > 0 ? " · " : "") + L.T("需要重新開機"));
                 Color(note, row.Failed.Count > 0 ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
-                grid.RowDefinitions.Add(new RowDefinition());
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetRow(note, 1);
-                Grid.SetColumnSpan(note, 5);
-                grid.Children.Add(note);
+                AddNote(note);
             }
+            if (row.Updates.Count > 0) AddNote(UpdateNote(row));
         }
         else
         {
