@@ -110,7 +110,7 @@ sealed record HostStatus(long CpuBusy, long CpuTotal, long MemTotalKb, long MemA
     static string Level(double percent) => percent >= 90 ? "bad" : percent >= 75 ? "warn" : "ok";
 
     /// <summary>容量：不到 1 GB 用 MB，1024 GB 以上用 TB。</summary>
-    static string Size(long kb)
+    internal static string Size(long kb)
     {
         var inv = CultureInfo.InvariantCulture;
         const double Gb = 1024 * 1024;

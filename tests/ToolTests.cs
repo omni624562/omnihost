@@ -568,7 +568,7 @@ static class ToolTests
                 await T.Until(() => ((Button)T.Fld(d, "RefreshButton")!).IsEnabled, 30);
                 return d;
             }
-            string[] Texts(OverviewDialog d) => [.. ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().Select(b => string.Join("|", ((Grid)b.Content).Children.OfType<TextBlock>().Select(t => t.Text)))];
+            string[] Texts(OverviewDialog d) => [.. ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().Select(b => string.Join("|", ((Grid)b.Content).Children.OfType<TextBlock>().Select(OverviewDialog.Shown)))];
             var commands = new List<string>();
             var one = await Query([full], c => { lock (commands) commands.Add(c); return Usage(12, 41, 94); });
             T.Eq(Texts(one).Single(), "備份主機|12%|41%|94% " + T.Tr("快滿了") + " · /|" + T.Tr("已開機 {0} 天").Split("||")[^1].Replace("{0}", "63"), "CPU、記憶體、磁碟與開機時間");
@@ -580,8 +580,27 @@ static class ToolTests
             var disks = await Query([full], _ => Usage(12, 41, 41) + more);
             T.Eq(Texts(disks).Single().Split('|')[3], "93% " + T.Tr("快滿了") + " · /var", "顯示最滿的磁碟和它的位置");
             var diskCell = (TextBlock)((Grid)((StackPanel)T.Fld(disks, "Rows")!).Children.OfType<Button>().Single().Content).Children[3];
-            T.Eq(diskCell.ToolTip as string, "/  41%\n/var  93%\n/data  91%", "滑鼠停在磁碟上列出全部");
+            System.Windows.Documents.Hyperlink LinkIn(TextBlock t, int i = 0) => t.Inlines.OfType<System.Windows.Documents.Hyperlink>().ElementAt(i);
+            Border[] Panels(OverviewDialog d) => [.. ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Border>()];
+            string PanelText(OverviewDialog d) => string.Join("|", Panels(d).SelectMany(All).Select(x => x is TextBlock t ? t.Text : x is TextBox b ? b.Text : null).Where(x => x is { Length: > 0 }));
+            IEnumerable<DependencyObject> All(DependencyObject o) => Enumerable.Range(0, System.Windows.Media.VisualTreeHelper.GetChildrenCount(o)).Select(i => System.Windows.Media.VisualTreeHelper.GetChild(o, i)).SelectMany(c => new[] { c }.Concat(c is TextBox ? [] : All(c)));
+            T.Has((string)LinkIn(diskCell).ToolTip, "/  41%\n/var  93%\n/data  91%", "滑鼠停在磁碟上列出全部");
             T.Shot(disks, "overview-disks");
+            // 展開：哪些資料夾佔空間
+            commands.Clear();
+            MiniSsh.Exec = c => { lock (commands) commands.Add(c); return "omnihost-du 1 3\n35000000\t/var\n21000000\t/var/log\n19000000\t/var/log/journal\n12000000\t/var/lib\n11800000\t/var/lib/mysql\n1900000\t/var/log/nginx\n1000\t/var/tmp\n"; };
+            LinkIn(diskCell).DoClick();
+            T.Ok(Panels(disks).Length == 1 && !disks.Dispatcher.HasShutdownStarted && disks.IsVisible && disks.Chosen == null, "點磁碟是展開，不是連線");
+            await T.Until(() => { disks.UpdateLayout(); return PanelText(disks).Contains("journal"); });
+            T.Eq(PanelText(disks), T.Tr("複製") + "|" + T.Tr("{0} 最佔空間的資料夾").Replace("{0}", "/var") + "|/var/log/journal|18.1 GB|/var/lib/mysql|11.3 GB|/var/log/nginx|1.8 GB|" + T.Tr("有 {0} 個資料夾沒有權限讀取，沒有算進去。").Split("||")[^1].Replace("{0}", "3"), "列出最大的資料夾，同一份空間不列兩次");
+            T.Eq(commands.Single(), OverviewDialog.FoldersCommand("/var"), "只執行查資料夾大小的指令");
+            await Task.Delay(300);
+            T.Shot(disks, "overview-folders");
+            LinkIn(diskCell).DoClick();
+            T.Eq(Panels(disks).Length, 0, "再點一次收起");
+            T.Has(OverviewDialog.FoldersCommand("/a'; rm -rf /"), " sh '/a'\\''; rm -rf /'", "掛載位置裡的引號不會變成指令");
+            T.Eq(string.Join(",", OverviewDialog.Biggest("/", ["500\t/home/a/x", "300\t/home/a", "100\t/opt"]).Select(f => f.Path + "=" + f.Kb)), "/home/a/x=500,/opt=100", "沒算完：上層沒有數字也列得出來");
+            T.Eq(OverviewDialog.Biggest("/", ["du: not found"]).Count, 0, "沒有 du：沒有結果");
             disks.Close();
             // 服務狀態
             const string failed = "omnihost-services\n● nginx.service loaded failed failed A web server\nbackup.service loaded failed failed Nightly backup\n";
@@ -591,6 +610,17 @@ static class ToolTests
             T.Has(((TextBlock)T.Fld(states, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[0].Replace("{0}", "1"), "有服務失敗算要注意");
             T.Has(System.Windows.Automation.AutomationProperties.GetName(((StackPanel)T.Fld(states, "Rows")!).Children[0]), "nginx", "報讀軟體也讀得到");
             T.Shot(states, "overview-services");
+            commands.Clear();
+            MiniSsh.Exec = c => { lock (commands) commands.Add(c); return "× nginx.service - A web server\n     Active: failed (Result: exit-code)\nDec 28 14:02:11 web nginx[812]: bind() to 0.0.0.0:80 failed (98: Address already in use)\n"; };
+            var note = ((Grid)((StackPanel)T.Fld(states, "Rows")!).Children.OfType<Button>().Single().Content).Children.OfType<TextBlock>().Last();
+            LinkIn(note).DoClick();
+            await T.Until(() => { states.UpdateLayout(); return PanelText(states).Contains("Address already in use"); });
+            T.Has(PanelText(states), T.Tr("{0} 最近的記錄").Replace("{0}", "nginx") + "|", "點服務：展開最近的記錄");
+            T.Eq(commands.Single(), "timeout -s KILL 20 systemctl status --no-pager --full --lines=20 'nginx.service'", "只執行查服務狀態的指令");
+            await Task.Delay(300);
+            T.Shot(states, "overview-service-log");
+            LinkIn(note, 1).DoClick();
+            T.Ok(Panels(states).Length == 1 && System.Windows.Automation.AutomationProperties.GetName(Panels(states)[0]).Contains("backup") && string.Join("|", note.Inlines.OfType<System.Windows.Documents.Hyperlink>().Select(h => ((System.Windows.Documents.Run)h.Inlines.LastInline).Text)) == "\uE70D|\uE70E", "同一台點另一個：換成那一個");
             states.Close();
             states = await Query([full], _ => Usage(12, 41, 41) + "omnihost-services\nsh: 1: systemctl: not found\nls: cannot access '/var/run/reboot-required': No such file or directory\n");
             T.Ok(Texts(states).Single().Split('|').Length == 5 && ((TextBlock)T.Fld(states, "Summary")!).Text.Contains(T.Tr("都正常")), "沒有 systemd、不必重新開機：維持一行，算正常");

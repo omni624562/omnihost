@@ -81,7 +81,11 @@ public partial class OverviewDialog : Window
         if (_cts != null) return;
         var cts = _cts = new CancellationTokenSource();
         RefreshButton.IsEnabled = false;
-        if (!auto) _watch.Paused.Clear();
+        if (!auto)
+        {
+            _watch.Paused.Clear();
+            foreach (var s in _details.Keys.ToList()) Collapse(s);
+        }
         var rows = await QueryAllAsync(_servers, _tunnels, _manager, _known, _watch.Paused, auto, (now, finished, total) =>
         {
             if (auto || cts.IsCancellationRequested) return;
@@ -160,6 +164,7 @@ public partial class OverviewDialog : Window
         {
             var button = NewRow(row);
             Rows.Children.Add(button);
+            if (_details.TryGetValue(row.Server, out var detail)) Rows.Children.Add(detail.Panel);
             if (focused == row.Server) button.Focus();
         }
     }
@@ -181,12 +186,30 @@ public partial class OverviewDialog : Window
                     cell.FontWeight = FontWeights.SemiBold;
                     Color(cell, v >= Bad ? "SystemFillColorCriticalBrush" : "SystemFillColorCautionBrush");
                 }
+            if (disk != null)
+            {
+                var cell = (TextBlock)grid.Children[3];
+                string shown = cell.Text;
+                cell.Inlines.Clear();
+                cell.Inlines.Add(Link(row.Server, "disk:" + disk.Mount, shown, L.T("按一下看哪些資料夾最佔空間") + "\n" + string.Join("\n", row.Disks.Select(d => $"{d.Mount}  {d.Percent}%")), // 位置太長時會被截斷
+                                      disk.Percent >= Warn, b => OpenFolders(b, row.Server, disk.Mount)));
+            }
             if (row.Failed.Count > 0 || row.NeedsReboot)
             {
-                var parts = new List<string>();
-                if (row.Failed.Count > 0) parts.Add("⚠ " + L.F($"{row.Failed.Count} 個服務失敗：{string.Join(L.T("、"), row.Failed)}"));
-                if (row.NeedsReboot) parts.Add(L.T("需要重新開機"));
-                var note = new TextBlock { Text = string.Join(" · ", parts), FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+                var note = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+                if (row.Failed.Count > 0)
+                {
+                    const string names = "\u0001";
+                    var around = L.F($"{row.Failed.Count} 個服務失敗：{names}").Split(names);
+                    note.Inlines.Add("⚠ " + around[0]);
+                    foreach (string service in row.Failed)
+                    {
+                        if (service != row.Failed[0]) note.Inlines.Add(L.T("、"));
+                        note.Inlines.Add(ServiceName().IsMatch(service) ? Link(row.Server, "service:" + service, service, L.T("按一下看失敗的原因"), true, b => OpenService(b, row.Server, service)) : new System.Windows.Documents.Run(service));
+                    }
+                    note.Inlines.Add(around[^1]);
+                }
+                if (row.NeedsReboot) note.Inlines.Add((row.Failed.Count > 0 ? " · " : "") + L.T("需要重新開機"));
                 Color(note, row.Failed.Count > 0 ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
                 grid.RowDefinitions.Add(new RowDefinition());
                 grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -194,7 +217,6 @@ public partial class OverviewDialog : Window
                 Grid.SetColumnSpan(note, 5);
                 grid.Children.Add(note);
             }
-            if (disk != null) ((TextBlock)grid.Children[3]).ToolTip = string.Join("\n", row.Disks.Select(d => $"{d.Mount}  {d.Percent}%")); // 位置太長時會被截斷
         }
         else
         {
@@ -209,7 +231,7 @@ public partial class OverviewDialog : Window
             Content = grid, Tag = row.Server, ToolTip = row.Server.Address, Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 4),
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        AutomationProperties.SetName(button, string.Join("，", grid.Children.OfType<TextBlock>().Select((t, i) => i == 0 || i >= Header.Children.Count || row.Status == null ? t.Text : ((TextBlock)Header.Children[i]).Text + " " + t.Text)));
+        AutomationProperties.SetName(button, string.Join("，", grid.Children.OfType<TextBlock>().Select((t, i) => i == 0 || i >= Header.Children.Count || row.Status == null ? Shown(t) : ((TextBlock)Header.Children[i]).Text + " " + Shown(t))));
         button.Click += (_, _) => { Chosen = row.Server; Close(); };
         return button;
     }
@@ -227,5 +249,9 @@ public partial class OverviewDialog : Window
 
     static void Color(TextBlock t, string brush) => t.SetResourceReference(TextBlock.ForegroundProperty, brush);
 
-    void Window_Closed(object? sender, EventArgs e) => _cts?.Cancel();
+    void Window_Closed(object? sender, EventArgs e)
+    {
+        _cts?.Cancel();
+        foreach (var d in _details.Values) d.Cts.Cancel();
+    }
 }
