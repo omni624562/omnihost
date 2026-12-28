@@ -29,7 +29,7 @@ static class EditTests
         _ = w.Dispatcher.BeginInvoke(() => T.Inv(view, "LocalUploadMany_Click", null, null));
         await T.Until(() => w.OwnedWindows.OfType<MultiRunDialog>().Any(d => d.IsLoaded), 5);
         var many = w.OwnedWindows.OfType<MultiRunDialog>().Single();
-        T.Ok(((TextBox)T.Fld(many, "CommandBox")!).Text == "/home" && ((TextBlock)T.Fld(many, "FilesText")!).Text.Contains("one.txt"), "帶入選取的檔案和目前的遠端資料夾");
+        T.Ok(((TextBox)T.Fld(many.View, "CommandBox")!).Text == "/home" && ((TextBlock)T.Fld(many.View, "FilesText")!).Text.Contains("one.txt"), "帶入選取的檔案和目前的遠端資料夾");
         many.Close();
         await Delete(w, view);
         await Edit(w, server, view, local);

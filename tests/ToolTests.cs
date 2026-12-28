@@ -71,14 +71,15 @@ static class ToolTests
         {
             foreach (var s in all) CredentialStore.Save(s.KeyHost, s.Port, s.User, "x");
             MiniSftp.Files["/srv"] = new() { Dir = true };
-            var d = new MultiRunDialog(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, known, null, [file, folder], "/srv") { Owner = w, ShowActivated = false };
+            var d = new MultiRunDialog(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, known, [file, folder], "/srv") { Owner = w, ShowActivated = false };
+            var v = d.View;
             d.Show();
-            var boxes = ((StackPanel)T.Fld(d, "Hosts")!).Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).ToDictionary(b => System.Windows.Automation.AutomationProperties.GetName(b));
-            var target = (TextBox)T.Fld(d, "CommandBox")!;
-            var run = (Button)T.Fld(d, "RunButton")!;
-            var summary = (TextBlock)T.Fld(d, "Summary")!;
+            var boxes = ((StackPanel)T.Fld(v, "Hosts")!).Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).ToDictionary(b => System.Windows.Automation.AutomationProperties.GetName(b));
+            var target = (TextBox)T.Fld(v, "CommandBox")!;
+            var run = (Button)T.Fld(v, "RunButton")!;
+            var summary = (TextBlock)T.Fld(v, "Summary")!;
             void Click() => run.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            async Task Finish() { await T.Until(() => T.Fld(d, "_cts") == null, 30); await Task.Delay(200); }
+            async Task Finish() { await T.Until(() => T.Fld(v, "_cts") == null, 30); await Task.Delay(200); }
             async Task<string> Asked(string shot, int answer)
             {
                 var bot = new DialogBot(w, shot, answer);
@@ -87,7 +88,7 @@ static class ToolTests
                 await Finish();
                 return text;
             }
-            T.Ok(d.Title == T.Tr("把檔案傳到多台主機") && ((TextBlock)T.Fld(d, "FilesText")!).Text.Contains("app.conf") && boxes.Values.All(b => b.IsChecked == false), "寫出要傳哪些，主機要自己勾");
+            T.Ok(d.Title == T.Tr("把檔案傳到多台主機") && ((TextBlock)T.Fld(v, "FilesText")!).Text.Contains("app.conf") && boxes.Values.All(b => b.IsChecked == false), "寫出要傳哪些，主機要自己勾");
             await Task.Delay(200);
             T.Shot(d, "upload-many-start");
             boxes["web-1"].IsChecked = true;
@@ -96,7 +97,7 @@ static class ToolTests
             target.Text = "/srv/none";
             Click();
             await Finish();
-            T.Ok(d.AllText().Contains("/srv/none") && Remote("/srv/none/app.conf") == null, "沒有那個資料夾：寫出原因，不自己建立");
+            T.Ok(v.AllText().Contains("/srv/none") && Remote("/srv/none/app.conf") == null, "沒有那個資料夾：寫出原因，不自己建立");
 
             target.Text = "/srv";
             boxes["web-2"].IsChecked = boxes["db-down"].IsChecked = true;
@@ -110,7 +111,7 @@ static class ToolTests
             File.WriteAllText(file, "v3");
             string asked = await Asked("upload-many-cancel", T.IdCancel);
             T.Ok(asked.Contains("web-1") && asked.Contains("web-2") && asked.Contains("app.conf") && asked.Contains("conf.d"), "已經有同名的：先列出哪幾台、哪些項目");
-            T.Ok(Remote("/srv/app.conf") == "v2" && d.AllText().Contains(T.Tr("已取消，沒有上傳")), "取消就不傳");
+            T.Ok(Remote("/srv/app.conf") == "v2" && v.AllText().Contains(T.Tr("已取消，沒有上傳")), "取消就不傳");
             lock (MiniSftp.Files) MiniSftp.Files.Remove("/srv/conf.d/a.conf");
             await Asked("upload-many-skip", T.IdNo);
             T.Ok(Remote("/srv/app.conf") == "v2" && Remote("/srv/conf.d/a.conf") == null, "略過：同名的都不動");
@@ -121,18 +122,19 @@ static class ToolTests
             string big = Path.Combine(from, "big.bin");
             File.WriteAllBytes(big, new byte[12 << 20]);
             d.Close();
-            d = new MultiRunDialog(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, known, null, [big], "/srv") { Owner = w, ShowActivated = false };
+            d = new MultiRunDialog(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, known, [big], "/srv") { Owner = w, ShowActivated = false };
+            v = d.View;
             d.Show();
-            ((StackPanel)T.Fld(d, "Hosts")!).Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).First(b => System.Windows.Automation.AutomationProperties.GetName(b) == "web-1").IsChecked = true;
-            run = (Button)T.Fld(d, "RunButton")!;
-            T.Inv(d, "Refresh");
+            ((StackPanel)T.Fld(v, "Hosts")!).Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).First(b => System.Windows.Automation.AutomationProperties.GetName(b) == "web-1").IsChecked = true;
+            run = (Button)T.Fld(v, "RunButton")!;
+            T.Inv(v, "Refresh");
             MiniSftp.Hold = true;
             Click();
             await T.Until(() => { lock (MiniSftp.Files) return MiniSftp.Files.TryGetValue("/srv/big.bin", out var n) && n.Data.Length > 5 << 20; }, 20);
             Click();
             MiniSftp.Hold = false;
             await Finish();
-            T.Ok(d.AllText().Contains("/srv/big.bin") && d.AllText().Contains(T.Tr("✕ 沒有成功")), "傳到一半停止：寫出哪個檔案可能不完整");
+            T.Ok(v.AllText().Contains("/srv/big.bin") && v.AllText().Contains(T.Tr("✕ 沒有成功")), "傳到一半停止：寫出哪個檔案可能不完整");
             d.Close();
         }
         finally
@@ -162,8 +164,9 @@ static class ToolTests
             foreach (var s in saved) CredentialStore.Save(s.KeyHost, s.Port, s.User, "x");
             var ran = new List<string>();
             MiniSsh.Exec = c => { lock (ran) ran.Add(c); return c == "uptime" ? " 10:00 up 3 days, load average: 0.10\n" : null; };
-            var d = new MultiRunDialog(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path, "正式") { Owner = w, ShowActivated = false };
-            d.Show();
+            var d = new MultiRunView(all, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path, "正式");
+            var host = new Window { Owner = w, ShowActivated = false, Width = 1000, Height = 640, Content = d };
+            host.Show();
             var boxes = ((StackPanel)T.Fld(d, "Hosts")!).Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).ToDictionary(b => System.Windows.Automation.AutomationProperties.GetName(b));
             var command = (TextBox)T.Fld(d, "CommandBox")!;
             var run = (Button)T.Fld(d, "RunButton")!;
@@ -198,12 +201,12 @@ static class ToolTests
             command.Text = "uptime";
             Click(run);
             await Finish();
-            T.Shot(d, "multi-run");
+            T.Shot(host, "multi-run");
             foreach (var (theme, palette) in new[] { ("dark", ""), ("light", "forest") })
             {
                 Appearance.Set(new(theme, Palette: palette));
                 await Task.Delay(300);
-                T.Shot(d, "multi-run-" + theme + palette);
+                T.Shot(host, "multi-run-" + theme + palette);
             }
             Appearance.Set(new());
             T.Eq(summary.Text, T.Tr("{0} 台成功，{1} 台沒有成功").Replace("{0}", "2").Replace("{1}", "1"), "連不上的算沒有成功");
@@ -220,7 +223,7 @@ static class ToolTests
             T.Has(summary.Text, Same(2) + T.Tr("、") + Differ(1), "比對：兩台結果相同，連不上的另外一組");
             T.Ok(groups.IsVisible && groups.Children.Count == 2 && !((UIElement)T.Fld(d, "Results")!).IsVisible, "相同的歸成一張");
             T.Eq(Marked(1).Length, 0, "沒有執行完的不標不同的行");
-            T.Shot(d, "multi-compare");
+            T.Shot(host, "multi-compare");
             string md = d.ExportText();
             File.WriteAllText(Path.Combine(T.Out, "multi-export.md"), md);
             T.Ok(md.Contains("```\nuptime\n```") && md.Contains("## " + Same(2) + "\n\nweb-1" + T.Tr("、") + "web-2 · " + T.Tr("✓ 成功")) && System.Text.RegularExpressions.Regex.Matches(md, "load average").Count == 1, "匯出：寫出指令，相同的結果只寫一次");
@@ -238,7 +241,7 @@ static class ToolTests
             {
                 Appearance.Set(new(theme));
                 await Task.Delay(300);
-                T.Shot(d, "multi-compare-" + theme);
+                T.Shot(host, "multi-compare-" + theme);
             }
             Appearance.Set(new());
             done.Clear();
@@ -262,23 +265,23 @@ static class ToolTests
             Button ZoomButton(Border f) => ((DockPanel)((Border)((DockPanel)f.Child).Children[0]).Child).Children.OfType<Button>().Single();
             double Lowest() => ((FrameworkElement)((DockPanel)frames[^1].Child).Children[1]).TranslatePoint(new Point(0, ((FrameworkElement)((DockPanel)frames[^1].Child).Children[1]).ActualHeight), scroll).Y;
             T.Ok(scroll.ScrollableHeight == 0 && Lowest() > scroll.ActualHeight - 40, $"兩台：填滿視窗高度（{Lowest():0} / {scroll.ActualHeight:0}）");
-            T.Shot(d, "multi-fill");
+            T.Shot(host, "multi-fill");
             double full = frames[0].ActualWidth;
             T.Ok(Math.Abs(full + 10 - scroll.ViewportWidth) < 2, "預設上下排列：每台和視窗同寬");
             Click((Button)T.Fld(d, "SideButton")!);
             await Task.Delay(200);
             double half = frames[0].ActualWidth;
             T.Ok(half < full * 0.55 && scroll.ScrollableHeight == 0 && Lowest() > scroll.ActualHeight - 40, "並排：一列兩台，填滿高度");
-            T.Shot(d, "multi-side");
+            T.Shot(host, "multi-side");
             Click(ZoomButton(frames[1]));
             await Task.Delay(300);
             T.Ok(!frames[0].IsVisible && frames[1].ActualWidth > half * 1.8, "放大：只剩那一台，寬度加倍");
-            T.Shot(d, "multi-zoom");
+            T.Shot(host, "multi-zoom");
             var esc = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(d)!, 0, System.Windows.Input.Key.Escape) { RoutedEvent = UIElement.PreviewKeyDownEvent };
             command.RaiseEvent(esc);
             await Task.Delay(300);
-            T.Ok(esc.Handled && d.IsVisible && frames.All(f => f.IsVisible), "Esc 回到全部的結果，不關視窗");
-            d.Height = 400;
+            T.Ok(esc.Handled && d.IsVisible && frames.All(f => f.IsVisible), "Esc 回到全部的結果");
+            host.Height = 400;
             boxes["db-down"].IsChecked = true;
             Click(run);
             await Finish();
@@ -297,12 +300,78 @@ static class ToolTests
             r = await MultiRun.RunAsync(web2, null, (TunnelManager)T.Fld(w, "_tunnelManager")!, known, "sleep 9", stop.Token);
             T.Ok(r.ExitCode == null && clock.ElapsedMilliseconds < 8000, $"按停止馬上停，不等指令跑完（{clock.ElapsedMilliseconds} ms）：{r.Problem}");
             release.Set();
-            d.Close();
+            host.Close();
+            await MultiTab(w, web1, web2);
         }
         finally
         {
             foreach (var s in saved) CredentialStore.Delete(s.KeyHost, s.Port);
             MiniSsh.Exec = null;
+        }
+    }
+
+    /// <summary>「多台執行」分頁：執行中可以切到別的分頁，結果留著；關閉時停止。</summary>
+    static async Task MultiTab(MainWindow w, ServerProfile web1, ServerProfile web2)
+    {
+        T.Section("多台執行的分頁");
+        var servers = T.Servers(w);
+        servers.Add(web1);
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            File.AppendAllLines(Path.Combine(T.Data, "known_hosts.txt"), [$"ssh:{web2.KeyHost}:{web2.Port} " + File.ReadAllLines(Path.Combine(T.Data, "known_hosts.txt")).First(l => l.StartsWith("ssh:")).Split(' ', 2)[1]]);
+            object home = T.Fld(w, "_home")!;
+            int before = T.Tabs(w).Count();
+            T.Inv(w, "OpenMultiRun", (string?)null);
+            var tab = T.Fld(w, "_active")!;
+            var view = (MultiRunView)T.Fld(tab, "Content")!;
+            Dictionary<string, CheckBox> Boxes() => ((StackPanel)T.Fld(view, "Hosts")!).Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).ToDictionary(b => System.Windows.Automation.AutomationProperties.GetName(b));
+            void Run() => ((Button)T.Fld(view, "RunButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            T.Ok(((TextBlock)T.Fld(tab, "Title")!).Text == T.Tr("多台執行") && T.Tabs(w).Count() == before + 1 && view.IsVisible, "開成分頁");
+            Boxes()["web-1"].IsChecked = true;
+            servers.Add(web2); // 分頁開著的時候新增的伺服器
+            T.Inv(w, "SelectTab", home);
+            T.Inv(w, "OpenMultiRun", (string?)null);
+            T.Ok(T.Tabs(w).Count() == before + 1 && Boxes().ContainsKey("web-2") && Boxes()["web-1"].IsChecked == true, "已經開著就切過去；列出新的伺服器，勾選保留");
+            T.Inv(w, "OpenMultiRun", "正式");
+            T.Ok(Boxes()["web-1"].IsChecked == true && Boxes()["web-2"].IsChecked == true, "從群組打開：改勾那一組");
+
+            MiniSsh.Exec = _ => { release.Wait(15000); return "Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        98G   61G   33G  66% /\n"; };
+            ((TextBox)T.Fld(view, "CommandBox")!).Text = "df -h";
+            Run();
+            T.Inv(w, "SelectTab", home);
+            T.Ok(view.Running && !view.IsVisible, "執行中可以切到別的分頁");
+            var bot = new DialogBot(w, "multi-tab-close", T.IdCancel);
+            T.Inv(w, "UserCloseTab", tab);
+            await bot.Done(1);
+            T.Ok(view.Running && T.Tabs(w).Contains(tab), "執行中關閉會先問；取消就繼續執行");
+            release.Set();
+            await T.Until(() => !view.Running, 30);
+            T.Inv(w, "SelectTab", tab);
+            T.Eq(System.Text.RegularExpressions.Regex.Matches(view.AllText(), "/dev/sda1").Count, 2, "切回來結果還在");
+            await Task.Delay(300);
+            T.Shot(w, "multi-tab");
+            Appearance.Set(new("dark"));
+            await Task.Delay(300);
+            T.Shot(w, "multi-tab-dark");
+            Appearance.Set(new());
+
+            T.Inv(w, "FillTabMenu", tab);
+            var items = ((Border)T.Fld(tab, "Header")!).ContextMenu.Items.OfType<MenuItem>().Select(i => i.Header.ToString()).ToList();
+            T.Ok(items.Count == 3 && items[^1] == T.Tr("關閉分頁"), "右鍵選單只有關閉的項目：" + string.Join("、", items));
+            release.Reset();
+            Run();
+            bot = new DialogBot(w, "multi-tab-stop", T.IdYes);
+            T.Inv(w, "UserCloseTab", tab);
+            await bot.Done(1);
+            T.Ok(!T.Tabs(w).Contains(tab), "確認後關閉分頁");
+            T.Ok(await T.Until(() => !view.Running, 8), "主機上的指令也停止等待");
+        }
+        finally
+        {
+            release.Set();
+            servers.Remove(web1);
+            servers.Remove(web2);
         }
     }
 

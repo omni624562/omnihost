@@ -5,17 +5,19 @@ using System.Windows.Media;
 
 namespace OmniHost;
 
-/// <summary>勾選幾台 SSH 主機，執行同一個指令，結果並排比較；或把同一批檔案傳過去（從檔案分頁打開）。</summary>
-public partial class MultiRunDialog : Window
+/// <summary>勾選幾台 SSH 主機，執行同一個指令，結果並排比較（放在分頁裡）；或把同一批檔案傳過去（放在 MultiRunDialog 裡）。</summary>
+public partial class MultiRunView : UserControl
 {
-    sealed record Host(ServerProfile Server, CheckBox Box, Border Row, TextBlock Mark);
+    sealed record HostRow(ServerProfile Server, CheckBox Box, Border Row, TextBlock Mark);
     sealed record Card(ServerProfile Server, Border Frame, TextBlock Status, TextBox Output, Button Zoom);
 
-    readonly List<Host> _hosts = [];
+    readonly List<HostRow> _hosts = [];
     readonly List<(ServerProfile Server, string Status, string Output, int? Code)> _done = [];
     readonly IReadOnlyList<TunnelProfile> _tunnels;
     readonly TunnelManager _manager;
-    readonly Dictionary<string, string> _known;
+    readonly IEnumerable<ServerProfile> _servers;
+    readonly string _knownHosts;
+    Dictionary<string, string> _known = [];
     CancellationTokenSource? _cts;
     List<Card> _cards = [];
     Card? _zoomed; // 單獨放大的那一台
@@ -24,14 +26,13 @@ public partial class MultiRunDialog : Window
 
     /// <param name="group">只先勾選這個群組（null = 都不勾）。</param>
     /// <param name="files">改成上傳這些檔案；target 是先填好的遠端資料夾。</param>
-    public MultiRunDialog(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts, string? group,
+    public MultiRunView(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts, string? group,
                           IReadOnlyList<string>? files = null, string target = "")
     {
         InitializeComponent();
         _files = files;
         if (files != null)
         {
-            Title = L.T("把檔案傳到多台主機");
             Prompt.Text = L.T("傳到");
             Prompt.ClearValue(TextBlock.FontFamilyProperty);
             SnippetsButton.Visibility = CompareButton.Visibility = ExportButton.Visibility = Visibility.Collapsed;
@@ -42,19 +43,47 @@ public partial class MultiRunDialog : Window
             FilesText.Visibility = Visibility.Visible;
             Hint.Text = L.T("每台都要有這個資料夾。已經有同名的項目時會先問你，不會直接覆寫。");
         }
-        (_tunnels, _manager, _known) = (tunnels, manager, MultiRun.KnownHosts(knownHosts));
+        (_servers, _tunnels, _manager, _knownHosts) = (servers, tunnels, manager, knownHosts);
+        ListHosts(s => group != null && s.Group == group);
+        Loaded += (_, _) => CommandBox.Focus();
+    }
+
+    /// <summary>對話框要在所在的視窗上面。</summary>
+    Window Host => Window.GetWindow(this)!;
+
+    public bool Running => _cts != null;
+    public void Stop() => _cts?.Cancel();
+
+    /// <summary>切到這個分頁：分頁開著的時候，伺服器清單或信任的主機可能改過，重新列出主機並保留勾選（執行中不動）。</summary>
+    /// <param name="group">改成只勾這個群組。</param>
+    public void Reopen(string? group = null)
+    {
+        if (!Running)
+        {
+            var on = Selected;
+            ListHosts(s => group != null ? s.Group == group : on.Contains(s));
+            foreach (var d in _done) Mark(d.Server, d.Code);
+        }
+        CommandBox.Focus();
+    }
+
+    void ListHosts(Func<ServerProfile, bool> on)
+    {
+        _known = MultiRun.KnownHosts(_knownHosts);
+        _hosts.Clear();
+        Hosts.Children.Clear();
         string? last = null;
-        var ssh = servers.Where(s => s.Kind == ServerKind.Ssh).ToList();
+        var ssh = _servers.Where(s => s.Kind == ServerKind.Ssh).ToList();
         foreach (var s in ssh.GroupBy(s => s.Group).OrderBy(g => g.Key.Length == 0).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).SelectMany(g => g))
         {
             if (s.Group != last && ssh.Any(x => x.Group.Length > 0))
                 Hosts.Children.Add(new TextBlock { Text = s.Group.Length > 0 ? s.Group : L.T("未分組"), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 10, 0, 4) });
             last = s.Group;
-            string blocked = MultiRun.Blocked(s, _known, files != null);
+            string blocked = MultiRun.Blocked(s, _known, _files != null);
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = s.DisplayName, TextTrimming = TextTrimming.CharacterEllipsis });
             if (blocked.Length > 0) text.Children.Add(new TextBlock { Text = blocked, FontSize = 12, TextWrapping = TextWrapping.Wrap });
-            var box = new CheckBox { Content = text, IsEnabled = blocked.Length == 0, IsChecked = blocked.Length == 0 && group != null && s.Group == group,
+            var box = new CheckBox { Content = text, IsEnabled = blocked.Length == 0, IsChecked = blocked.Length == 0 && on(s),
                                      HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, ToolTip = s.Address };
             AutomationProperties.SetName(box, s.DisplayName);
             box.Click += (_, _) => Refresh();
@@ -67,7 +96,6 @@ public partial class MultiRunDialog : Window
         }
         if (ssh.Count == 0) Hosts.Children.Add(new TextBlock { Text = L.T("還沒有 SSH 伺服器"), Foreground = (Brush)FindResource("TextFillColorSecondaryBrush") });
         Refresh();
-        Loaded += (_, _) => CommandBox.Focus();
     }
 
     List<ServerProfile> Selected => _hosts.Where(h => h.Box.IsChecked == true).Select(h => h.Server).ToList();
@@ -104,7 +132,7 @@ public partial class MultiRunDialog : Window
         var menu = new ContextMenu { PlacementTarget = SnippetsButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         SnippetMenu.Fill(menu, cmd =>
         {
-            if (VariablesDialog.Ask(this, cmd) is not { } filled) return;
+            if (VariablesDialog.Ask(Host, cmd) is not { } filled) return;
             CommandBox.Text = filled; // 只填進來，按「執行」才會執行
             CommandBox.Focus();
         });
@@ -120,7 +148,7 @@ public partial class MultiRunDialog : Window
         if (_files == null && !MultiRun.IsQuery(command))
         {
             string list = string.Join("\n", servers.Take(12).Select(s => "・" + L.F($"{s.DisplayName}（{s.Address}）"))) + (servers.Count > 12 ? L.F($"\n…等 {servers.Count} 台") : "");
-            if (ConfirmDialog.Ask(this, L.T("確認要執行的主機"),
+            if (ConfirmDialog.Ask(Host, L.T("確認要執行的主機"),
                     L.F($"這個指令不是單純的查詢，可能會更改主機，而且會同時在這 {servers.Count} 台執行：\n\n{list}"),
                     L.F($"在 {servers.Count} 台執行"), mono: command) != MessageBoxResult.Yes) return;
         }
@@ -178,7 +206,7 @@ public partial class MultiRunDialog : Window
             if (found.Count > 0)
             {
                 string list = string.Join("\n", found.Take(12).Select(i => "・" + cards[i].Server.DisplayName + L.T("：") + string.Join(L.T("、"), existing[i]))) + (found.Count > 12 ? L.F($"\n…等 {found.Count} 台") : "");
-                answer = ConfirmDialog.Ask(this, L.T("已經有同名的項目"), L.F($"這幾台的「{command}」已經有同名的項目：\n\n{list}\n\n覆寫後無法復原；資料夾會合併，裡面同名的檔案會被覆寫。"),
+                answer = ConfirmDialog.Ask(Host, L.T("已經有同名的項目"), L.F($"這幾台的「{command}」已經有同名的項目：\n\n{list}\n\n覆寫後無法復原；資料夾會合併，裡面同名的檔案會被覆寫。"),
                                            L.T("覆寫"), L.T("略過同名項目"));
             }
             long total = _files.Sum(SizeOf);
@@ -284,12 +312,12 @@ public partial class MultiRunDialog : Window
 
     void Scroll_SizeChanged(object sender, SizeChangedEventArgs e) => Arrange();
 
-    /// <summary>Esc 關視窗；放大時先回到全部的結果。</summary>
+    /// <summary>放大時按 Esc 回到全部的結果。</summary>
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.Escape)
+        if (e.Key == System.Windows.Input.Key.Escape && _zoomed != null)
         {
-            if (_zoomed != null) Zoom(null); else Close();
+            Zoom(null);
             e.Handled = true;
         }
         base.OnPreviewKeyDown(e);
@@ -306,9 +334,15 @@ public partial class MultiRunDialog : Window
         };
         card.Status.SetResourceReference(TextBlock.ForegroundProperty, r.ExitCode == 0 ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush");
         card.Output.Text = r.ExitCode == null ? r.Problem : r.Output.Length > 0 ? r.Output : L.T("（沒有輸出）");
-        var mark = _hosts.First(h => h.Server == card.Server).Mark;
-        mark.Text = r.ExitCode == 0 ? "\uE73E" : "\uE711";
-        mark.SetResourceReference(TextBlock.ForegroundProperty, r.ExitCode == 0 ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush");
+        Mark(card.Server, r.ExitCode);
+    }
+
+    /// <summary>主機右邊的記號：成功或沒有成功。</summary>
+    void Mark(ServerProfile server, int? code)
+    {
+        if (_hosts.FirstOrDefault(h => h.Server == server)?.Mark is not { } mark) return; // 已經從清單刪除
+        mark.Text = code == 0 ? "\uE73E" : "\uE711";
+        mark.SetResourceReference(TextBlock.ForegroundProperty, code == 0 ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush");
     }
 
     internal string AllText() => string.Join("\n\n", _done.Select(d => $"## {d.Server.DisplayName}\n{d.Status}" + (d.Output.Length > 0 ? "\n" + d.Output : "")));
@@ -317,6 +351,4 @@ public partial class MultiRunDialog : Window
     {
         try { Clipboard.SetText(AllText()); } catch (System.Runtime.InteropServices.ExternalException) { }
     }
-
-    void Window_Closed(object? sender, EventArgs e) => _cts?.Cancel();
 }

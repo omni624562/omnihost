@@ -7,7 +7,7 @@ using System.Windows.Documents;
 namespace OmniHost;
 
 /// <summary>多台結果的比對（相同的歸成一組，標出不同的行）與匯出。</summary>
-public partial class MultiRunDialog
+public partial class MultiRunView
 {
     /// <summary>結果相同的一組。Code 是 null 代表沒有執行完，原因在 Output。</summary>
     internal sealed record Same(List<ServerProfile> Servers, int? Code, string Output);
@@ -136,11 +136,11 @@ public partial class MultiRunDialog
     void Export_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.SaveFileDialog { Title = L.T("匯出執行結果"), Filter = "Markdown (*.md)|*.md", FileName = $"OmniHost {_ranAt:yyyyMMdd-HHmm}.md" };
-        if (dlg.ShowDialog(this) != true) return;
+        if (dlg.ShowDialog(Host) != true) return;
         try { System.IO.File.WriteAllText(dlg.FileName, ExportText()); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, ex.Message, L.T("匯出執行結果"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(Host, ex.Message, L.T("匯出執行結果"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 }

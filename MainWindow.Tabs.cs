@@ -166,7 +166,7 @@ public partial class MainWindow
                 header.CaptureMouse(); // 頁籤上的按鈕失去滑鼠，放開時不會觸發點擊
                 header.Opacity = 0.8;
             }
-            off = IsOffTitleBar(e.GetPosition(TitleBar));
+            off = tab.View != null && IsOffTitleBar(e.GetPosition(TitleBar));
             ShowDetachHint(off);
             if (off) return;
             // 目標位置：滑鼠左邊有幾個其他頁籤（中線為準；在獨立視窗裡的不算）
@@ -215,7 +215,6 @@ public partial class MainWindow
     {
         var menu = tab.Header.ContextMenu;
         menu.Items.Clear();
-        if (tab.View is not { } view) return;
         MenuItem Item(string glyph, string header, Action? click, bool enabled = true, bool check = false, string keys = "", ItemsControl? parent = null)
         {
             var item = new MenuItem
@@ -226,6 +225,20 @@ public partial class MainWindow
             if (click != null) item.Click += (_, _) => Dispatcher.BeginInvoke(click); // 等選單關好再動分頁
             (parent ?? menu).Items.Add(item);
             return item;
+        }
+        void CloseOthers()
+        {
+            var others = _tabs.Where(t => t != _home && t != tab && t.Window == null).ToList();
+            var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).Where(t => t.Window == null).ToList();
+            Item("", L.T("關閉其他分頁"), () => { if (ConfirmClose(others)) CloseTabs(others, tab); }, others.Count > 0);
+            Item("", L.T("關閉右邊的分頁"), () => { if (ConfirmClose(right)) CloseTabs(right, tab); }, right.Count > 0);
+            menu.Items.Add(new Separator());
+        }
+        if (tab.View is not { } view) // 多台執行
+        {
+            CloseOthers();
+            Item("\uE711", L.T("關閉分頁"), () => UserCloseTab(tab));
+            return;
         }
         // 對畫面做的事先切到這個分頁，右鍵點的可能是別的分頁
         Action Here(Action act) => () => { SelectTab(tab); if (_active == tab) act(); };
@@ -266,11 +279,7 @@ public partial class MainWindow
         if (view.Profile.Temporary) Item("\uE74E", L.T("儲存到伺服器清單…"), () => SaveTemporary(view.Profile));
         menu.Items.Add(new Separator());
 
-        var others = _tabs.Where(t => t != _home && t != tab && t.Window == null).ToList();
-        var right = _tabs.Skip(_tabs.IndexOf(tab) + 1).Where(t => t.Window == null).ToList();
-        Item("", L.T("關閉其他分頁"), () => { if (ConfirmClose(others)) CloseTabs(others, tab); }, others.Count > 0);
-        Item("", L.T("關閉右邊的分頁"), () => { if (ConfirmClose(right)) CloseTabs(right, tab); }, right.Count > 0);
-        menu.Items.Add(new Separator());
+        CloseOthers();
         // 中斷連線用紅字，跟其他項目分開，免得誤按
         Item("\uE7E8", view.State switch { SessionState.Connecting => L.T("取消連線"), SessionState.Ended => L.T("關閉分頁"), _ => L.T("中斷連線並關閉分頁") }, () => UserCloseTab(tab))
             .SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
@@ -361,6 +370,7 @@ public partial class MainWindow
         UpdateFrame();
         UpdateToolbar();
         tab.View?.FocusScreen();
+        (tab.Content as MultiRunView)?.Reopen();
     }
 
     /// <summary>「顏色」的設定或 Windows 的深淺改了：跟隨程式的終端機一起換。</summary>
@@ -398,6 +408,8 @@ public partial class MainWindow
     /// </summary>
     bool ConfirmClose(IEnumerable<Tab> tabs)
     {
+        if (tabs.Any(t => t.Content is MultiRunView { Running: true }) &&
+            ConfirmDialog.Ask(this, L.T("多台執行"), L.T("指令還在多台主機上執行，要停止並關閉嗎？"), L.T("停止並關閉")) != MessageBoxResult.Yes) return false;
         var live = tabs.Where(t => t.View?.State == SessionState.Connected).ToList();
         if (live.Count == 0) return true;
         string text;
@@ -419,6 +431,7 @@ public partial class MainWindow
     {
         if (tab == _home) return;
         tab.View?.Close();
+        (tab.Content as MultiRunView)?.Stop();
         tab.Log?.Ended(null); // 使用者自己關的；已經中斷的在 ConnectToAsync 記過了
         tab.Split?.Close();
         int index = _tabs.IndexOf(tab);

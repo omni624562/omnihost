@@ -188,8 +188,18 @@ public partial class MainWindow
         if (((FrameworkElement)sender).DataContext is GroupHeader h) OpenMultiRun(h.Name);
     }
 
-    void OpenMultiRun(string? group) =>
-        new MultiRunDialog(_servers, _tunnels, _tunnelManager, KnownHostsPath, group) { Owner = this }.ShowDialog();
+    /// <summary>「多台執行」分頁：只開一個，已經開著就切過去；從群組打開時改勾那一組。</summary>
+    void OpenMultiRun(string? group)
+    {
+        if (_tabs.FirstOrDefault(t => t.Content is MultiRunView) is { } open)
+        {
+            SelectTab(open);
+            if (group != null) ((MultiRunView)open.Content).Reopen(group);
+        }
+        else SelectTab(AddTab(L.T("多台執行"), new MultiRunView(_servers, _tunnels, _tunnelManager, KnownHostsPath, group), closable: true, icon: MultiRunIcon));
+    }
+
+    const string MultiRunIcon = "\uE756"; // 和選單的「對多台主機執行指令」相同
 
     // ── 截圖（VNC、RDP）────────────────────────────────────
 
