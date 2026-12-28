@@ -98,7 +98,7 @@ public partial class MainWindow
         report?.Invoke(done);
         int live = LiveConnections;
         if (ConfirmDialog.Ask(owner ?? this, L.T("更新 OmniHost"), L.F($"OmniHost {version} 已下載完成，重新啟動就會使用新版。") +
-                              (live > 0 ? "\n\n" + L.F($"目前有 {live} 個連線開著，重新啟動時會中斷。") : ""),
+                              (live > 0 ? "\n\n" + L.F($"目前有 {live} 個連線開著，重新啟動時會中斷，之後會自動重開這些分頁。") : ""),
                               L.T("立即重新啟動"), cancel: L.T("稍後"), defaultYes: live == 0) != MessageBoxResult.Yes) return;
         _updating = _exiting = true;
         Close();

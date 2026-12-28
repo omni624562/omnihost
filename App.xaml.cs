@@ -23,6 +23,7 @@ public partial class App : Application
             return;
         }
         var window = new MainWindow();
+        if (e.Args is [Updater.AfterUpdate]) window.ReopenTabsOnce();
         window.Show();
         if (connect is { } c2) window.ConnectById(c2);
     }

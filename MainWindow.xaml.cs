@@ -292,8 +292,11 @@ public partial class MainWindow : Window
     // ── 啟動時重開上次的分頁 ─────────────────────────────
 
     string _savedTabs = "";   // 設定檔裡上次關閉時的分頁
-    string? _tabsToRestore;   // 啟動時要重開的分頁（有開「啟動時重開上次的分頁」才有）
+    string? _tabsToRestore;   // 啟動時要重開的分頁（有開「啟動時重開上次的分頁」，或剛更新完才有）
     string? _openTabsAtClose; // 這次關閉時開著的分頁（還沒關閉時沿用上次存的，避免中途存檔把清單清掉）
+
+    /// <summary>因為更新而重新啟動：沒有開「啟動時重開上次的分頁」，這一次也重開。</summary>
+    internal void ReopenTabsOnce() => _tabsToRestore = _savedTabs;
 
     void RestoreLastTabs()
     {

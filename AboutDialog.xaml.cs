@@ -102,7 +102,7 @@ public partial class AboutDialog : Window
             UpdateTitle.Text = L.F($"有新版本 {latest.Version.ToString(3)}");
             int live = (Owner as MainWindow)?.LiveConnections ?? 0;
             UpdateStatus.Text = L.F($"約 {latest.Size / 1048576.0:0} MB，下載時可以繼續使用");
-            LiveText.Text = L.F($"重新啟動時會中斷 {live} 個連線");
+            LiveText.Text = L.F($"重新啟動時會中斷 {live} 個連線，之後自動重開分頁");
             LiveWarning.Visibility = live > 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateButton.Content = L.T("下載並更新");
             NotesPanel.Children.Clear();

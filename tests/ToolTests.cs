@@ -27,11 +27,37 @@ static class ToolTests
         await Open(w, server);
         await trust.Done(1);
         T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+        await AfterUpdate(w, server);
         await Alerts(w, server);
         await Multi(w, server);
         await Overview(w, server);
         await Watch(w, server);
         await UploadMany(w, server);
+    }
+
+    static async Task AfterUpdate(MainWindow w, ServerProfile server)
+    {
+        T.Section("更新後重開分頁");
+        var saved = typeof(MainWindow).GetField("_savedTabs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        object? before = saved.GetValue(w);
+        int tabs = T.Tabs(w).Count();
+        bool remember = server.RememberPassword;
+        server.RememberPassword = true;
+        CredentialStore.Save(server.KeyHost, server.Port, server.User, "x");
+        saved.SetValue(w, server.Id.ToString("N") + "\t" + Guid.NewGuid().ToString("N"));
+        T.Inv(w, "RestoreLastTabs");
+        T.Eq(T.Tabs(w).Count(), tabs, "一般啟動、沒開「啟動時重開上次的分頁」：不重開");
+        T.Inv(w, "ReopenTabsOnce");
+        T.Inv(w, "RestoreLastTabs");
+        T.Eq(T.Tabs(w).Count(), tabs + 1, "更新後的那一次：重開分頁，已刪除的伺服器略過");
+        T.Inv(w, "SelectTab", T.Tabs(w)[^1]); // 終端機第一次顯示時才連線
+        T.Ok(await T.Until(() => T.Fld(T.Tabs(w)[^1], "View") is ISessionView { State: SessionState.Connected }, 30), "切過去就連線");
+        T.Inv(w, "RestoreLastTabs");
+        T.Eq(T.Tabs(w).Count(), tabs + 1, "只重開一次");
+        T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+        CredentialStore.Delete(server.KeyHost, server.Port);
+        server.RememberPassword = remember;
+        saved.SetValue(w, before);
     }
 
     static async Task SaveText(MainWindow w, ServerProfile server)

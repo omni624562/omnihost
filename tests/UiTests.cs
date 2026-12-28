@@ -743,7 +743,7 @@ static class UiTests
         found = Activator.CreateInstance(found!.GetType(), new Version(9, 1, 0), new DateTime(2027, 1, 2), "", "", new string('A', 64), 73000000L,
             "這一版加入示範功能，換電腦時也能一起帶走。\n\n" + string.Join("\n", Enumerable.Range(1, 12).Select(i => $"- **第 {i} 個示範項目：** 這是一段比較長的說明文字，用來確認會換行，而且不會把下面的按鈕擠到螢幕外面去。")));
         T.Inv(dialog, "ShowResult", found);
-        ((TextBlock)T.Fld(dialog, "LiveText")!).Text = string.Format(T.Tr("重新啟動時會中斷 {0} 個連線").Split("||")[^1], 2);
+        ((TextBlock)T.Fld(dialog, "LiveText")!).Text = string.Format(T.Tr("重新啟動時會中斷 {0} 個連線，之後自動重開分頁").Split("||")[^1], 2);
         warning.Visibility = Visibility.Visible;
         await Task.Delay(300);
         var close = (Button)T.Fld(dialog, "CloseButton")!;

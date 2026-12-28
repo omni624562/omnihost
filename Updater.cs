@@ -346,7 +346,10 @@ static class Updater
         }
     }
 
-    public static void StartNew() => Process.Start(new ProcessStartInfo(ExePath) { UseShellExecute = false });
+    /// <summary>更新後啟動新版時帶的參數：這一次一定重開剛才的分頁。</summary>
+    public const string AfterUpdate = "--after-update";
+
+    public static void StartNew() => Process.Start(new ProcessStartInfo(ExePath, AfterUpdate) { UseShellExecute = false });
 
     /// <summary>啟動時清掉上次更新留下的舊檔（.old）與沒用到的下載（.new）。</summary>
     public static void CleanUp()
