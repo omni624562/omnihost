@@ -534,7 +534,8 @@ public partial class SshView : UserControl, ISessionView
     /// 預設關閉：開啟後每台 SSH 主機都會被定時另外執行查詢指令，有登入通知、稽核或兩步驟驗證的主機不適合。
     /// </summary>
     public static bool HostStatusEnabled { get; set; }
-    static bool ShowsStatus => HostStatusEnabled;
+    /// <summary>這台要不要顯示：伺服器自己有設定就照它的，沒有就跟著上面的開關。</summary>
+    bool ShowsStatus => Profile.HostStatusBar ?? HostStatusEnabled;
     /// <summary>每次重新執行指令時，多久查一次主機狀態（持續回報的間隔寫在 HostStatus.Watch）。</summary>
     internal static TimeSpan HostStatusInterval = TimeSpan.FromSeconds(5);
     /// <summary>原本查得到的主機連續查不到時，隔多久再試一次。</summary>

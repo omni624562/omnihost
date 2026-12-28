@@ -107,6 +107,9 @@ public sealed partial class ServerProfile : CardItem
     /// <summary>SSH 終端機在遠端的 tmux 裡執行，斷線後再連會接回原本的畫面與執行中的程式（主機要有 tmux）。</summary>
     public bool KeepSession { get; set; }
 
+    /// <summary>終端機底部的主機狀態列：true 顯示、false 不顯示、null 跟著設定。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? HostStatusBar { get; set; }
+
     /// <summary>SSH 終端機分頁登入後自動開始記錄輸出（同標題列的「開始記錄」）。</summary>
     public bool AutoLog { get; set; }
 

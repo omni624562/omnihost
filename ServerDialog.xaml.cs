@@ -67,6 +67,8 @@ public partial class ServerDialog : Window
         ThemeBox.ItemsSource = ServerProfile.TerminalThemes.Select(t => t.Name).ToList();
         ThemeBox.SelectedIndex = Math.Max(0, Array.FindIndex(ServerProfile.TerminalThemes, t => t.Key == Profile.TerminalTheme));
         HighlightBox.IsChecked = Profile.TerminalHighlight;
+        StatusBox.ItemsSource = new[] { L.F($"跟著設定（{(SshView.HostStatusEnabled ? L.T("顯示") : L.T("不顯示"))}）"), L.T("顯示"), L.T("不顯示") };
+        StatusBox.SelectedIndex = Profile.HostStatusBar switch { null => 0, true => 1, false => 2 };
         // 設定檔裡手動改過的行數不在選項裡：照樣列出來，存檔才不會弄丟
         _scrollback = [.. ServerProfile.ScrollbackChoices.Append(Profile.TerminalScrollback).Distinct().Order()];
         ScrollbackBox.ItemsSource = _scrollback.Select(n => L.F($"{n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} 行")).ToList();
@@ -170,6 +172,7 @@ public partial class ServerDialog : Window
         Profile.StartupCommand = SelectedKind == ServerKind.Ssh ? StartupBox.Text.Trim() : "";
         Profile.KeepSession = SelectedKind == ServerKind.Ssh && KeepSessionBox.IsChecked == true;
         Profile.AutoLog = SelectedKind == ServerKind.Ssh && AutoLogBox.IsChecked == true;
+        Profile.HostStatusBar = SelectedKind != ServerKind.Ssh ? null : StatusBox.SelectedIndex switch { 1 => true, 2 => false, _ => null };
         Profile.TerminalTheme = ServerProfile.TerminalThemes[Math.Max(0, ThemeBox.SelectedIndex)].Key;
         Profile.TerminalFont = SelectedFont;
         Profile.TerminalHighlight = HighlightBox.IsChecked == true;
@@ -203,7 +206,7 @@ public partial class ServerDialog : Window
         System.Windows.Automation.AutomationProperties.SetName(KindItem, KindNav.Text);
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
-        ScrollbackLabel.Visibility = ScrollbackBox.Visibility = HighlightBox.Visibility = FontLabel.Visibility = FontBox.Visibility = ThemeLabel.Visibility = ThemeBox.Visibility = AutoLogBox.Visibility = KeepSessionBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
+        StatusLabel.Visibility = StatusBox.Visibility = ScrollbackLabel.Visibility = ScrollbackBox.Visibility = HighlightBox.Visibility = FontLabel.Visibility = FontBox.Visibility = ThemeLabel.Visibility = ThemeBox.Visibility = AutoLogBox.Visibility = KeepSessionBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         JumpShellPanel.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? L.T("Windows 帳號，網域帳號可填「網域\\帳號」") : null;
         ApplySshAuth();

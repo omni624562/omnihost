@@ -443,6 +443,23 @@ static class UiTests
         T.Inv(w, "ShowHostStatus_Click", null, null);
         T.Ok(await Shown(true), "再打開又出現");
 
+        T.Section("這一台自己的設定");
+        var profile = ((SshView)view).Profile;
+        profile.HostStatusBar = false;
+        T.Ok(await Shown(false) && await T.Until(() => MiniSsh.Watching == 0, 5), "選不顯示：設定開著，這一台也不顯示、不查詢");
+        item.IsChecked = false;
+        T.Inv(w, "ShowHostStatus_Click", null, null);
+        profile.HostStatusBar = true;
+        T.Ok(await Shown(true), "選顯示：設定關著，這一台也顯示");
+        var dialog = new ServerDialog(profile, [], []) { Owner = w, ShowActivated = false };
+        var choice = (ComboBox)T.Fld(dialog, "StatusBox")!;
+        T.Ok(choice.SelectedIndex == 1 && (string)choice.Items[0] == string.Format(T.Tr("跟著設定（{0}）"), T.Tr("不顯示")), "編輯伺服器：選著「顯示」，也說明設定目前是什麼");
+        dialog.Close();
+        profile.HostStatusBar = null;
+        item.IsChecked = true;
+        T.Inv(w, "ShowHostStatus_Click", null, null);
+        T.Ok(await Shown(true), "改回跟著設定");
+
         T.Section("主機暫時查不到");
         Func<string, string?> linux = MiniSsh.Exec!;
         MiniSsh.Exec = _ => ""; // 例如主機忙到無法執行指令

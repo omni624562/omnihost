@@ -157,11 +157,14 @@ static class ForwardTests
             dialog.ClearValue(Control.FontSizeProperty);
             sections.SelectedIndex = 2;
             ((TextBox)T.Fld(dialog, "ForwardBox")!).Text = "D1080, R9000:localhost:3000";
+            ((ComboBox)T.Fld(dialog, "StatusBox")!).SelectedIndex = 2;
             await Task.Delay(200);
             T.Shot(dialog, "server-forwards");
             T.Inv(dialog, "Save_Click", dialog, new RoutedEventArgs());
         };
         T.Ok(dialog.ShowDialog() == true && server.Forwards == "D1080, R9000:localhost:3000", "正確的格式可以存檔");
+        T.Eq(server.HostStatusBar, false, "主機狀態選「不顯示」有存起來");
+        server.HostStatusBar = null;
 
         await Jump(w, server.Port);
         await ShellOnJump(w, server.Port);
