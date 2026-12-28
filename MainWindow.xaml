@@ -575,6 +575,7 @@
                             <Separator/>
                             <MenuItem Header="{local:T '對多台主機執行指令…'}" Click="MultiRun_Click" Icon="{local:MenuIcon &#xE756;}"/>
                             <MenuItem Header="{local:T '連線記錄…'}" Click="ConnectionLog_Click" Icon="{local:MenuIcon &#xE81C;}"/>
+                            <MenuItem Header="{local:T '搜尋工作階段記錄…'}" Click="SearchLogs_Click" Icon="{local:MenuIcon &#xE721;}"/>
                             <Separator/>
                             <MenuItem Header="{local:T '關於 OmniHost…'}" Click="About_Click" Icon="{local:MenuIcon &#xE946;}"/>
                         </ContextMenu>

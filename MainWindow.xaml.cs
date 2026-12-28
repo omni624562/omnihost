@@ -442,6 +442,8 @@ public partial class MainWindow : Window
 
     void ConnectionLog_Click(object sender, RoutedEventArgs e) => new ConnectionLogDialog(null) { Owner = this }.ShowDialog();
 
+    void SearchLogs_Click(object sender, RoutedEventArgs e) => new LogSearchDialog(SshView.LogFolder) { Owner = this }.ShowDialog();
+
     void ServerLog_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is ServerProfile p) new ConnectionLogDialog(p) { Owner = this }.ShowDialog();

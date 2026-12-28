@@ -65,10 +65,10 @@ public partial class MainWindow
         CloseViewers();
     }
 
-    /// <summary>關掉顯示檔案內容的視窗，鎖定時不能露出。</summary>
+    /// <summary>關掉顯示檔案內容和終端機記錄的視窗，鎖定時不能露出。</summary>
     static void CloseViewers()
     {
-        foreach (var d in Application.Current.Windows.OfType<FileDiffDialog>().ToList()) d.Close();
+        foreach (var d in Application.Current.Windows.OfType<Window>().Where(d => d is FileDiffDialog or LogSearchDialog).ToList()) d.Close();
     }
 
     void Unlock_Click(object sender, RoutedEventArgs e) => _ = UnlockAsync();
