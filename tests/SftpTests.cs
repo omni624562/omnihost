@@ -191,6 +191,17 @@ static class SftpTests
         await (Task)T.Inv(view, "SetModeAsync", Items("a.bin"), Convert.ToInt32("1777", 8))!;
         T.Eq(MiniSftp.Files["/home/a.bin"].Mode, Convert.ToInt32("1777", 8), "四位數的權限");
         T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+    }
+
+    /// <summary>兩台主機之間傳檔。測試伺服器的檔案是共用的，所以左右看到的是同一份：剛好也能測「其實是同一台」。</summary>
+    public static async Task RunRelay(MainWindow w)
+    {
+        var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
+        Directory.CreateDirectory(Path.Combine(T.Out, "from"));
+        var bot = new DialogBot(w, "trust", T.IdYes);
+        await Open(w, server);
+        await bot.Done(1);
+        T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
         await BetweenHosts(w, server);
     }
 

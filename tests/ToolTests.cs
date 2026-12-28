@@ -20,19 +20,31 @@ static class ToolTests
     }
 
     /// <summary>同時用到好幾台主機的功能；和上面分開跑，一組才不會太久。</summary>
-    public static async Task RunMany(MainWindow w)
+    /// <summary>先連一次，主機金鑰才會記下來。</summary>
+    static async Task<ServerProfile> Trusted(MainWindow w)
     {
         var server = T.Servers(w).Single(s => s.Kind == ServerKind.Ssh);
         var trust = new DialogBot(w, "trust", T.IdYes);
         await Open(w, server);
         await trust.Done(1);
         T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+        return server;
+    }
+
+    public static async Task RunMany(MainWindow w)
+    {
+        var server = await Trusted(w);
         await AfterUpdate(w, server);
         await Alerts(w, server);
         await Multi(w, server);
+        await UploadMany(w, server);
+    }
+
+    public static async Task RunOverview(MainWindow w)
+    {
+        var server = await Trusted(w);
         await Overview(w, server);
         await Watch(w, server);
-        await UploadMany(w, server);
     }
 
     static async Task AfterUpdate(MainWindow w, ServerProfile server)

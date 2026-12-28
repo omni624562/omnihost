@@ -99,7 +99,7 @@ static class T
     static int Main(string[] a)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        if (a.Length < 4) { Console.Error.WriteLine("用法：OmniHost.Tests <unit|import|paste|status|about|titlebar|ux|more|vnc|forward|ai|tools|multi|sftp|edit|panes|accounts|palette|look|published> <輸出資料夾> <專案資料夾> <zh-TW|en>"); return 2; }
+        if (a.Length < 4) { Console.Error.WriteLine("用法：OmniHost.Tests <unit|import|paste|status|about|titlebar|ux|more|vnc|forward|ai|tools|multi|overview|sftp|relay|edit|panes|accounts|palette|look|published> <輸出資料夾> <專案資料夾> <zh-TW|en>"); return 2; }
         string group = a[0];
         (Out, Repo, Lang) = (Path.GetFullPath(a[1]), Path.GetFullPath(a[2]), a[3]);
         if (!PrepareData()) return 2;
@@ -125,6 +125,8 @@ static class T
                 case "ai": Start(MiniSsh.Start(Log)); RunUi(AiTests.Run); break;
                 case "tools": Start(MiniSsh.Start(Log)); RunUi(ToolTests.Run); break;
                 case "multi": Start(MiniSsh.Start(Log)); RunUi(ToolTests.RunMany); break;
+                case "overview": Start(MiniSsh.Start(Log)); RunUi(ToolTests.RunOverview); break;
+                case "relay": Start(MiniSsh.Start(Log)); RunUi(SftpTests.RunRelay); break;
                 case "sftp": Start(MiniSsh.Start(Log)); RunUi(SftpTests.Run); break;
                 case "edit": Start(MiniSsh.Start(Log)); RunUi(EditTests.Run); break;
                 case "panes": Start(MiniSsh.Start(Log)); RunUi(PaneTests.Run); break;
