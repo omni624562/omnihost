@@ -209,7 +209,7 @@ static class MoreTests
         T.Ok(await T.Until(() => code.Items.Contains("Consolas") && ui.Items.Contains("Microsoft JhengHei UI")), "列出這台電腦的字型");
         T.Ok(ui.SelectedIndex == 0 && code.SelectedIndex == 0 && !code.Items.Contains("Microsoft JhengHei UI") && !ui.Items.Contains("Wingdings"), "一開始是預設；程式碼只列等寬字型，不列符號字型");
         fonts.UpdateLayout();
-        foreach (string name in new[] { "Themes", "Titles", "UiFonts", "CodeFonts", "TerminalSizes" })
+        foreach (string name in new[] { "Themes", "UiFonts", "CodeFonts", "TerminalSizes" })
         {
             var list = (ComboBox)T.Fld(fonts, name)!;
             var place = Inside<ContentPresenter>(list).First(p => p.TemplatedParent == list);

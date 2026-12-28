@@ -5,11 +5,9 @@ using System.Windows.Media;
 
 namespace OmniHost;
 
-/// <summary>設定視窗的「外觀」：程式外觀、配色、強調色、標題列顏色與字型；選了立刻套用。</summary>
+/// <summary>設定視窗的「外觀」：程式外觀、配色、強調色與字型；選了立刻套用。</summary>
 public partial class SettingsWindow
 {
-    static readonly (string Hex, string Name)[] Presets =
-        [("#1F3A5F", L.T("深藍")), ("#0F4C45", L.T("墨綠")), ("#4A2C5E", L.T("深紫")), ("#6B2D2D", L.T("暗紅")), ("#DCDCDC", L.T("淺灰"))];
     static readonly (string Hex, string Name)[] AccentPresets =
         [("#2E7D4F", L.T("綠色")), ("#0B7F6C", L.T("青色")), ("#7A4FC4", L.T("紫色")), ("#C23A78", L.T("粉紅色")), ("#B8520F", L.T("橘色"))];
 
@@ -17,8 +15,7 @@ public partial class SettingsWindow
     {
         AddPalette("", L.T("Windows 原色"));
         foreach (var p in Palettes.All) AddPalette(p.Key, p.Name);
-        foreach (var (hex, name) in Presets.Append(("", ""))) AddSwatch(Swatches, hex, name, Pick); // 最後一個是從「其他顏色…」選的，有選過才出現
-        foreach (var (hex, name) in AccentPresets.Append(("", ""))) AddSwatch(Accents, hex, name, PickAccent);
+        foreach (var (hex, name) in AccentPresets.Append(("", ""))) AddSwatch(Accents, hex, name, PickAccent); // 最後一個是從「其他…」選的，有選過才出現
         TerminalSizes.ItemsSource = Enumerable.Range(Appearance.MinSize, Appearance.MaxSize - Appearance.MinSize + 1).Select(n => n == Appearance.DefaultSize ? L.F($"{n}（預設）") : n.ToString()).ToList();
         Refresh();
         Loaded += async (_, _) =>
@@ -115,16 +112,13 @@ public partial class SettingsWindow
         var now = Appearance.Current;
         _showing = true;
         Themes.SelectedItem = Themes.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == now.Theme) ?? Themes.Items[0];
-        Titles.SelectedItem = Titles.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == now.Title) ?? Titles.Items[2];
         _showing = false;
         foreach (RadioButton r in PaletteCards.Children)
         {
             r.IsChecked = (string)r.Tag == now.Palette;
             r.Content = Thumbnail((string)r.Tag, AutomationProperties.GetName(r));
         }
-        Picker.Visibility = now.Title == "custom" ? Visibility.Visible : Visibility.Collapsed;
         ShowFonts();
-        ShowSwatch(Swatches, Presets, now.Custom);
         ShowSwatch(Accents, AccentPresets, now.Accent);
         Appearance.Ink(HomeOther, Appearance.Paint(HomeBar));
         Appearance.Ink(RemoteOther, Appearance.Paint(RemoteBar));
@@ -133,8 +127,6 @@ public partial class SettingsWindow
     void Change(Appearance.Settings settings) { Appearance.Set(settings); Refresh(); }
 
     void Theme_Changed(object sender, SelectionChangedEventArgs e) { if (!_showing) Change(Appearance.Current with { Theme = (string)((ComboBoxItem)Themes.SelectedItem).Tag }); }
-    void Title_Changed(object sender, SelectionChangedEventArgs e) { if (!_showing) Change(Appearance.Current with { Title = (string)((ComboBoxItem)Titles.SelectedItem).Tag }); }
-    void Pick(string hex) => Change(Appearance.Current with { Title = "custom", Custom = hex });
     void Reset_Click(object sender, RoutedEventArgs e) => Change(new());
 
     void Accent_Click(object sender, RoutedEventArgs e) => PickAccent("");
@@ -146,6 +138,5 @@ public partial class SettingsWindow
         if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK) pick($"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}");
     }
 
-    void Other_Click(object sender, RoutedEventArgs e) => Choose(Appearance.Current.Custom, Pick);
     void OtherAccent_Click(object sender, RoutedEventArgs e) => Choose(Appearance.Current.Accent is { Length: > 0 } a ? a : AccentPresets[0].Hex, PickAccent);
 }

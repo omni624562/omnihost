@@ -8,13 +8,13 @@ using System.Windows.Threading;
 
 namespace OmniHost;
 
-/// <summary>程式外觀（淺色／深色）與標題列顏色，存在設定資料夾的 appearance.json。改了立刻套用。</summary>
+/// <summary>程式外觀（淺色／深色）、配色與字型，存在設定資料夾的 appearance.json。改了立刻套用。</summary>
 static class Appearance
 {
-    /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"。Title："dark"（固定深色）、"light"（固定淺色）、"tab"（跟著程式外觀）、"custom"（自選，用 Custom）。
+    /// <summary>Theme：""（跟隨 Windows）、"light"、"dark"；標題列也跟著。
     /// Palette：配色風格，""＝Windows 原本的顏色。Accent：自選的強調色，""＝跟著配色。
     /// UiFont：介面字型，""＝Windows 的字型。CodeFont：終端機與程式碼的字型，""＝Cascadia Mono。TerminalSize：終端機字級，0＝14。</summary>
-    public sealed record Settings(string Theme = "", string Title = "dark", string Custom = "#1F3A5F", string Palette = "", string Accent = "", string UiFont = "", string CodeFont = "", int TerminalSize = 0);
+    public sealed record Settings(string Theme = "", string Palette = "", string Accent = "", string UiFont = "", string CodeFont = "", int TerminalSize = 0);
 
     // ── 字型 ─────────────────────────────────────────────
 
@@ -42,7 +42,7 @@ static class Appearance
         try
         {
             if (File.Exists(FilePath) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) is { } s)
-                return s with { Custom = Parse(s.Custom) != null ? s.Custom : new Settings().Custom, Accent = Parse(s.Accent) != null ? s.Accent : "",
+                return s with { Accent = Parse(s.Accent) != null ? s.Accent : "",
                                   UiFont = s.UiFont ?? "", CodeFont = s.CodeFont ?? "", TerminalSize = s.TerminalSize is >= MinSize and <= MaxSize ? s.TerminalSize : 0 };
         }
         catch (Exception e) when (e is IOException or JsonException) { }
@@ -176,21 +176,21 @@ static class Appearance
         catch (Exception e) when (e is FormatException or NotSupportedException) { return null; }
     }
 
-    /// <summary>固定深色比深色外觀的視窗底色（#202020）亮一點，目前的頁籤才看得出來。</summary>
+    /// <summary>沒選配色時的標題列底色。深色比視窗底色（#202020）亮一點，目前的頁籤才看得出來。</summary>
     static readonly Color Dark = Color.FromRgb(0x32, 0x32, 0x32), Light = Color.FromRgb(0xDA, 0xDA, 0xDA);
 
     /// <summary>配色的標題列底色：比框的底色再深（深色外觀是再亮）一點，目前的分頁和工具列那一區才浮得出來。</summary>
     public static Color? Strip(Palettes.Colors? p) => p == null ? null : Palettes.Mix(p.Text, p.Surface, 0.12);
 
-    /// <summary>設定標題列的底色，傳回上面的文字要用的顏色（null = 跟著程式外觀）。</summary>
+    /// <summary>標題列跟著程式外觀與配色上色，傳回上面的文字要用的顏色（null = Windows 的高對比模式，用系統的顏色）。</summary>
     public static ResourceDictionary? Paint(Panel bar)
     {
-        if (Current.Title == "tab" && Palette == null)
+        if (SystemParameters.HighContrast)
         {
             bar.SetResourceReference(Panel.BackgroundProperty, "SolidBackgroundFillColorBaseAltBrush");
             return null;
         }
-        var back = Current.Title switch { "custom" => Parse(Current.Custom) ?? Dark, "light" => Strip(Palette?.Light) ?? Light, "tab" => Strip(Palette!.For(IsDark))!.Value, _ => Strip(Palette?.Dark) ?? Dark };
+        var back = Strip(Palette?.For(IsDark)) ?? (IsDark ? Dark : Light);
         bar.Background = new SolidColorBrush(back);
         return InkOn(back);
     }

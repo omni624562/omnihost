@@ -126,7 +126,7 @@ static class LookTests
             T.Ok(Of(frame.Background) == Of(((Panel)root).Background) && box.Margin == new Thickness(0) && frame.CornerRadius.TopLeft == (kind == ServerKind.Vnc ? 8 : 0), kind + "：外圍是視窗的底色，沒有黑邊");
         }
         T.Inv(w, "UpdateFrame");
-        foreach (var (name, s) in new[] { ("default", new Appearance.Settings("light")), ("light-tab", new("light", "tab")), ("dark", new("dark")), ("forest", new("light", "light", Palette: "forest")), ("purple", new("light", "light", Accent: "#7A4FC4")) })
+        foreach (var (name, s) in new[] { ("default", new Appearance.Settings("light")), ("dark", new("dark")), ("forest", new("light", Palette: "forest")), ("purple", new("light", Accent: "#7A4FC4")) })
         {
             Appearance.Set(s);
             foreach (object tab in new[] { T.Tabs(w)[0], T.Tabs(w).Last() })
@@ -197,7 +197,7 @@ static class LookTests
         T.Eq(Of(T.TabMenu(w, tab)[^1].Foreground), Of(Application.Current.FindResource("SystemFillColorCriticalBrush")), "中斷連線是紅字，在最後");
         foreach (string theme in new[] { "light", "dark" })
         {
-            Appearance.Set(new(theme, theme));
+            Appearance.Set(new(theme));
             T.Inv(w, "FillTabMenu", tab);
             await ShotMenu(header.ContextMenu!, "menu-tab-" + theme);
         }
@@ -265,7 +265,7 @@ static class LookTests
             foreach (string palette in new[] { "", "forest" })
             {
                 if (theme == "dark" && palette == "") continue;
-                Appearance.Set(new(theme, theme, Palette: palette));
+                Appearance.Set(new(theme, Palette: palette));
                 for (int i = 0; i < d.Pages.Children.Count; i++)
                 {
                     d.Sections.SelectedIndex = i;
@@ -382,19 +382,19 @@ static class LookTests
             foreach (string theme in new[] { "light", "dark" })
                 foreach (string accent in new[] { "", "#2E7D4F", "#0B7F6C", "#7A4FC4", "#C23A78", "#B8520F", "#FFFF00", "#FFFFFF", "#000000", "#808080" })
                 {
-                    Appearance.Set(new(theme, "dark", Palette: palette, Accent: accent));
+                    Appearance.Set(new(theme, Palette: palette, Accent: accent));
                     if (accent == "") continue;
                     double button = Palettes.Contrast(Now("AccentFillColorDefaultBrush"), Now("TextOnAccentFillColorPrimaryBrush")),
                            text = Palettes.Contrast(Now("AccentTextFillColorPrimaryBrush"), Now("SolidBackgroundFillColorBaseBrush"));
                     if (button < 4.5 || text < 4.5) bad += $"{palette}/{theme}/{accent} {button:0.0} {text:0.0}；";
                 }
         T.Eq(bad, "", "每種配色、深淺與強調色：按鈕的字和強調文字都看得清楚");
-        Appearance.Set(new("light", "dark", Accent: "#7A4FC4"));
+        Appearance.Set(new("light", Accent: "#7A4FC4"));
         T.Eq(Now("AccentFillColorDefaultBrush").ToString(), "#FF7A4FC4", "夠清楚的顏色照原樣用");
         T.Eq(Now("SelectedRowBrush"), Now("AccentFillColorDefaultBrush"), "檔案的選取列也跟著自選的強調色");
         T.Eq(Now("SolidBackgroundFillColorBaseBrush").ToString(), "#FFF3F3F3", "只選強調色時，其他維持 Windows 原色");
         T.Has(System.IO.File.ReadAllText(System.IO.Path.Combine(T.Data, "appearance.json")), "#7A4FC4", "強調色有存檔");
-        foreach (var (name, s) in new[] { ("purple", new Appearance.Settings("light", "light", Accent: "#7A4FC4")), ("forest-pink-dark", new("dark", "dark", Palette: "forest", Accent: "#C23A78")) })
+        foreach (var (name, s) in new[] { ("purple", new Appearance.Settings("light", Accent: "#7A4FC4")), ("forest-pink-dark", new("dark", Palette: "forest", Accent: "#C23A78")) })
         {
             Appearance.Set(s);
             await Task.Delay(200);
@@ -419,7 +419,7 @@ static class LookTests
         T.Section("選單");
         foreach (string theme in new[] { "light", "dark" })
         {
-            Appearance.Set(new(theme, "dark"));
+            Appearance.Set(new(theme));
             var red = Of(Application.Current.FindResource("SystemFillColorCriticalBrush"));
             var menu = (ContextMenu)w.FindResource("ServerMenu");
             menu.DataContext = T.Servers(w).Single(s => s.IsSsh);

@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using OmniHost;
 
-/// <summary>「顏色」設定：程式外觀、標題列顏色、每種組合的文字都看得清楚。</summary>
+/// <summary>「顏色」設定：標題列跟著程式外觀與配色，每種組合的文字都看得清楚。</summary>
 static class ColorTests
 {
     static double Light(Color c)
@@ -26,19 +26,22 @@ static class ColorTests
         T.Section("顏色設定");
         var bar = (Grid)T.Fld(w, "TitleBar")!;
         object home = T.Tabs(w)[0], remote = T.Tabs(w).Last();
-        T.Eq(Of(bar.Background).ToString(), "#FF323232", "預設：標題列固定深色");
+        Appearance.Set(new("light"));
+        T.Eq(Of(bar.Background).ToString(), "#FFDADADA", "淺色外觀：標題列是淺色");
+        Appearance.Set(new("dark"));
+        T.Eq(Of(bar.Background).ToString(), "#FF323232", "深色外觀：標題列是深色");
         w.Width = 1000;
 
         // 每種組合：標題列上的每段文字和它後面的底色對比都夠
         var bad = new List<string>();
         foreach (string theme in new[] { "light", "dark" })
-            foreach (var (title, custom) in new[] { ("dark", "#1F3A5F"), ("light", "#1F3A5F"), ("tab", "#1F3A5F"), ("custom", "#1F3A5F"), ("custom", "#DCDCDC"), ("custom", "#7A7A7A") })
+            foreach (string palette in Palettes.All.Select(p => p.Key).Prepend(""))
                 foreach (var tab in new[] { home, remote })
                 {
-                    Appearance.Set(new(theme, title, custom));
+                    Appearance.Set(new(theme, Palette: palette));
                     T.Inv(w, "SelectTab", tab);
                     await Task.Delay(120);
-                    string name = $"{theme}-{title}{(title == "custom" ? custom[1..] : "")}-{(tab == home ? "home" : "remote")}";
+                    string name = $"{theme}-{(palette == "" ? "windows" : palette)}-{(tab == home ? "home" : "remote")}";
                     var titleBack = Of(bar.Background);
                     void Check(string what, Brush ink, Color back) { if (Contrast(ink, back) is var c && c < 4.4) bad.Add($"{name} 的{what}（{c:0.0}）"); }
                     if (Of(((Border)T.Fld(tab, "Header")!).Background) == titleBack) bad.Add(name + " 看不出目前的分頁");
@@ -51,47 +54,34 @@ static class ColorTests
                     Check("設定鈕", ((Button)T.Fld(w, "SettingsButton")!).Foreground, titleBack);
                     Check("最大化鈕", ((Button)T.Fld(w, "MaximizeButton")!).Foreground, titleBack);
                     Check("狀態文字", ((TextBlock)T.Fld(w, "StatusText")!).Foreground, titleBack);
-                    if (name is "light-light-remote" or "light-dark-home" or "light-tab-home" or "light-custom1F3A5F-home" or "light-customDCDCDC-remote" or "dark-dark-home") T.Shot(w, "colors-" + name);
+                    if (name is "light-windows-remote" or "light-windows-home" or "light-forest-remote" or "dark-windows-home" or "dark-forest-remote") T.Shot(w, "colors-" + name);
                 }
-        T.Ok(bad.Count == 0, "24 種組合的文字都看得清楚" + (bad.Count > 0 ? "：" + string.Join("、", bad) : ""));
+        T.Ok(bad.Count == 0, "每種深淺與配色的文字都看得清楚" + (bad.Count > 0 ? "：" + string.Join("、", bad) : ""));
 
-        Appearance.Set(new("light", "tab"));
-        T.Inv(w, "SelectTab", home);
-        T.Ok(Light(Of(bar.Background)) > 0.5, "跟著程式外觀：首頁是淺色");
-        T.Inv(w, "SelectTab", remote);
-        T.Ok(Light(Of(bar.Background)) > 0.5, "跟著程式外觀：遠端畫面也是淺色");
-        Appearance.Set(new("light", "light"));
-        T.Eq(Of(bar.Background).ToString(), "#FFDADADA", "固定淺色：遠端畫面也是淺色");
-        T.Inv(w, "SelectTab", home);
-        T.Eq(Of(bar.Background).ToString(), "#FFDADADA", "固定淺色：首頁同一個顏色");
-        T.Inv(w, "SelectTab", remote);
-        Appearance.Set(new("light", "tab"));
-        T.Has(File.ReadAllText(Path.Combine(T.Data, "appearance.json")), "\"tab\"", "設定有存檔");
+        // 舊版存過標題列顏色的設定檔：照樣讀得進來，標題列跟著程式外觀
+        string file = Path.Combine(T.Data, "appearance.json");
+        File.WriteAllText(file, """{"Theme":"light","Title":"dark","Custom":"#1F3A5F","Palette":"forest","Accent":""}""");
+        T.Eq(T.Static("Appearance", "Load"), new Appearance.Settings("light", Palette: "forest"), "讀得到舊的設定檔，其他設定保留");
 
         var detached = new DetachedWindow(w.Resources) { ShowActivated = false, Width = 500, Height = 300 };
         detached.SetContent(new Grid(), (ISessionView)T.Fld(remote, "View")!, "", Brushes.Gray);
         detached.Show();
-        Appearance.Set(new("light", "custom", "#4A2C5E"));
-        T.Eq(Of(((Grid)T.Fld(detached, "TitleBar")!).Background).ToString(), "#FF4A2C5E", "獨立視窗立刻跟著換");
+        Appearance.Set(new("dark"));
+        T.Eq(Of(((Grid)T.Fld(detached, "TitleBar")!).Background).ToString(), "#FF323232", "獨立視窗立刻跟著換");
+        Appearance.Set(new("light"));
+        T.Eq(Of(((Grid)T.Fld(detached, "TitleBar")!).Background).ToString(), "#FFDADADA", "換回淺色也是");
+        T.Lacks(File.ReadAllText(file), "\"Title\"", "設定檔不再有標題列顏色");
         detached.Dismiss();
 
         var d = new SettingsWindow { Owner = w };
         d.Sections.SelectedIndex = 1;
         d.Show();
-        RadioButton Radio(string panel, string tag) => ((Panel)T.Fld(d, panel)!).Children.OfType<RadioButton>().Single(r => (string)r.Tag == tag);
-        ComboBox Combo(string name) => (ComboBox)T.Fld(d, name)!;
-        void Pick(string name, string tag) => Combo(name).SelectedItem = Combo(name).Items.Cast<ComboBoxItem>().Single(i => (string)i.Tag == tag);
-        void Click(RadioButton r) => r.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         await Task.Delay(300);
-        T.Ok((string)((ComboBoxItem)Combo("Titles").SelectedItem).Tag == "custom" && Radio("Swatches", "#4A2C5E").IsChecked == true, "視窗顯示目前的選擇");
         T.Shot(d, "colors-dialog");
-        double height = d.ActualHeight;
-        T.Inv(d, "Pick", "#7A5C00");
-        T.Ok(Radio("Swatches", "#7A5C00") is { IsVisible: true, IsChecked: true }, "自己挑的顏色也列成一個色票");
-        Pick("Titles", "dark");
-        Pick("Themes", "dark");
+        var themes = (ComboBox)T.Fld(d, "Themes")!;
+        themes.SelectedItem = themes.Items.Cast<ComboBoxItem>().Single(i => (string)i.Tag == "dark");
         await Task.Delay(300);
-        T.Ok(Appearance.Current is { Title: "dark", Theme: "dark", Custom: "#7A5C00" } && !((UIElement)T.Fld(d, "Picker")!).IsVisible && d.ActualHeight == height, "選別的就收起色票，記得挑過的顏色");
+        T.Ok(Appearance.Current.Theme == "dark" && Of(bar.Background).ToString() == "#FF323232", "在設定選深色：主視窗的標題列立刻變深");
         T.Shot(d, "colors-dialog-dark");
         T.Inv(d, "Reset_Click", null, null);
         T.Eq(Appearance.Current, new Appearance.Settings(), "還原預設");

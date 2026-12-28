@@ -70,7 +70,7 @@ public partial class SettingsWindow : Window
 
     void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || new[] { Languages, Themes, Titles, UiFonts, CodeFonts, TerminalSizes }.Any(b => b.IsDropDownOpen)) return;
+        if (e.Key != Key.Escape || new[] { Languages, Themes, UiFonts, CodeFonts, TerminalSizes }.Any(b => b.IsDropDownOpen)) return;
         e.Handled = true;
         Close();
     }

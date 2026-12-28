@@ -214,20 +214,6 @@
                             <Button Content="{local:T '其他…'}" Margin="6,0,0,0" Click="OtherAccent_Click" AutomationProperties.Name="{local:T '其他強調色…'}"/>
                         </StackPanel>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '標題列'}">
-                        <StackPanel>
-                            <ComboBox x:Name="Titles" Width="190" HorizontalAlignment="Right" AutomationProperties.Name="{local:T '標題列'}" SelectionChanged="Title_Changed">
-                                <ComboBoxItem Content="{local:T '跟著程式外觀'}" Tag="tab"/>
-                                <ComboBoxItem Content="{local:T '固定淺色'}" Tag="light"/>
-                                <ComboBoxItem Content="{local:T '固定深色'}" Tag="dark"/>
-                                <ComboBoxItem Content="{local:T '自選顏色'}" Tag="custom"/>
-                            </ComboBox>
-                            <StackPanel x:Name="Picker" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
-                                <StackPanel x:Name="Swatches" Orientation="Horizontal"/>
-                                <Button Content="{local:T '其他…'}" Margin="6,0,0,0" Click="Other_Click" AutomationProperties.Name="{local:T '其他標題列顏色…'}"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '還原預設'}" Tag="{local:T '這一頁的顏色與字型都回到預設'}">
                         <Button Click="Reset_Click" AutomationProperties.Name="{local:T '還原預設'}">
                             <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7A7;" Style="{StaticResource NavIcon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="{local:T '還原預設'}"/></StackPanel>

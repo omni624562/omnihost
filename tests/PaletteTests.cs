@@ -80,7 +80,7 @@ static class PaletteTests
         if (await UiTests.ConnectSsh(w) is not SshView ssh) return;
         var web = (Microsoft.Web.WebView2.Wpf.WebView2)T.Fld(ssh, "Web")!;
         async Task<string> Js(string s) => System.Text.Json.JsonSerializer.Deserialize<string>(await web.CoreWebView2.ExecuteScriptAsync(s))!;
-        Appearance.Set(new("light", "light", Palette: "forest"));
+        Appearance.Set(new("light", Palette: "forest"));
         await Task.Delay(300);
         T.Eq(await Js("term.options.theme.background + document.documentElement.className"), "#0c0c0c", "沒選「跟隨程式」的終端機不變");
         T.Shot(w, "pal-forest-campbell");
@@ -116,14 +116,14 @@ static class PaletteTests
         T.Ok(((SolidColorBrush)ai.FindResource("TextFillColorPrimaryBrush")).Color == Color.FromRgb(0x25, 0x30, 0x2A) && Light(((SolidColorBrush)ai.FindResource("AiPanelBrush")).Color) > 0.7, "AI 面板跟著變淺色");
         T.Shot(w, "pal-forest-ai");
         T.Inv(ssh, "ShowAi", "");
-        foreach (var (name, s) in new[] { ("matcha-light", new Appearance.Settings("light", "tab", Palette: "matcha")), ("forest-dark", new("dark", "dark", Palette: "forest")), ("windows-light", new("light", "light")) })
+        foreach (var (name, s) in new[] { ("matcha-light", new Appearance.Settings("light", Palette: "matcha")), ("forest-dark", new("dark", Palette: "forest")), ("windows-light", new("light")) })
         {
             Appearance.Set(s);
             await Task.Delay(300);
             T.Shot(w, "pal-term-" + name);
             T.Eq(await Js("term.options.theme.background"), "#" + Appearance.TerminalBack.ToString()[3..].ToLowerInvariant(), name + "：換配色時開著的終端機立刻跟著換");
         }
-        Appearance.Set(new("light", "light", Palette: "forest"));
+        Appearance.Set(new("light", Palette: "forest"));
         T.Inv(ssh, "ShowOverlay", T.Tr("連線中斷"), "127.0.0.1");
         T.Inv(ssh, "ShowOverlay", T.Tr("連線中…"), "127.0.0.1");
         await Task.Delay(200);
@@ -135,7 +135,7 @@ static class PaletteTests
 
         T.Section("畫面");
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
-        foreach (var (name, s) in new[] { ("forest", new Appearance.Settings("light", "light", Palette: "forest")), ("matcha", new("light", "tab", Palette: "matcha")), ("mint-dark", new("dark", "dark", Palette: "mint")), ("contrast", new("light", "light", Palette: "contrast")) })
+        foreach (var (name, s) in new[] { ("forest", new Appearance.Settings("light", Palette: "forest")), ("matcha", new("light", Palette: "matcha")), ("mint-dark", new("dark", Palette: "mint")), ("contrast", new("light", Palette: "contrast")) })
         {
             Appearance.Set(s);
             await Task.Delay(200);
@@ -143,7 +143,7 @@ static class PaletteTests
         }
         foreach (string theme in new[] { "light", "dark" })
         {
-            Appearance.Set(new(theme, theme, Palette: "forest"));
+            Appearance.Set(new(theme, Palette: "forest"));
             var d = new SettingsWindow { Owner = w };
             d.Sections.SelectedIndex = 1;
             d.Show();
@@ -160,7 +160,7 @@ static class PaletteTests
             T.Eq((string)themes.SelectedItem, T.Tr("跟隨程式"), "伺服器設定選得到「跟隨程式」");
             e.Close();
         }
-        Appearance.Set(new("dark", "tab", Palette: "matcha"));
+        Appearance.Set(new("dark", Palette: "matcha"));
         MiniSftp.Files["/logs"] = new() { Dir = true };
         MiniSftp.Files["/logs/a.log"] = new() { Data = new byte[300] };
         MiniSftp.Files["/logs/b.log"] = new() { Data = new byte[20] };
@@ -171,7 +171,7 @@ static class PaletteTests
         await Task.Delay(300);
         T.Shot(w, "pal-sftp");
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
-        Appearance.Set(new("light", "light", Palette: "forest"));
+        Appearance.Set(new("light", Palette: "forest"));
         ((Button)T.Fld(w, "SettingsButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         await Task.Delay(400);
         T.Shot(((HwndSource)PresentationSource.FromVisual(menu)!).Handle, "pal-menu");
@@ -208,7 +208,7 @@ static class PaletteTests
         web.Visibility = Visibility.Visible;
         foreach (bool dark in new[] { false, true })
         {
-            Appearance.Set(new(dark ? "dark" : "light", "tab", Palette: "forest"));
+            Appearance.Set(new(dark ? "dark" : "light", Palette: "forest"));
             await Task.Delay(300);
             T.Shot(own, "pal-window-" + (dark ? "dark" : "light"));
             T.Ok(((SolidColorBrush)((Panel)T.Fld(own, "TitleBar")!).Background).Color == Appearance.Strip(Palettes.All[0].For(dark)), "標題列" + (dark ? "深色" : "淺色") + "跟著配色");

@@ -741,7 +741,7 @@ static class UiTests
         Add("RaspberryPi", ServerKind.Vnc);
         await Check("一個分頁", 980, true);
         var settingsButton = (Button)T.Fld(w, "SettingsButton")!;
-        T.Eq(status.Foreground.ToString(), settingsButton.Foreground.ToString(), "連線分頁的深色標題列：狀態文字跟按鈕同色");
+        T.Eq(status.Foreground.ToString(), settingsButton.Foreground.ToString(), "連線分頁的標題列：狀態文字跟按鈕同色");
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
         T.Eq(status.Foreground.ToString(), settingsButton.Foreground.ToString(), "回到首頁也同色");
         T.Inv(w, "SelectTab", T.Tabs(w)[1]);

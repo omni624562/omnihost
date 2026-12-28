@@ -27,7 +27,7 @@ public partial class DetachedWindow : Window
         Closed += (_, _) => Appearance.Changed -= UpdateFrame;
     }
 
-    /// <summary>標題列依「顏色」的設定上色（與主視窗相同）。</summary>
+    /// <summary>標題列跟著程式外觀上色（與主視窗相同）。</summary>
     void PaintTitle() => Appearance.Ink(TitleBar, Appearance.Paint(TitleBar));
 
     public void SetContent(FrameworkElement content, ISessionView view, string glyph, Brush glyphBrush)
