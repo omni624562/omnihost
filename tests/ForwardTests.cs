@@ -240,6 +240,9 @@ static class ForwardTests
         T.Eq(rows[0].Problem, T.Tr("讀不到用量，可能不是 Linux"), "主機總覽也問目標（假目標沒有用量可讀）");
         r = await MultiRun.RunAsync(p, null, manager, known, "reboot", default);
         T.Ok(r.ExitCode == null && r.Problem == T.Tr("找不到設定的跳板主機，請編輯伺服器重新選擇"), "找不到跳板主機：不執行");
+        var lost = new ServerProfile { Kind = ServerKind.Ssh, Host = "127.0.0.46", Port = 1, User = "u", TunnelId = Guid.NewGuid() }; // 一般的轉接，跳板主機不在清單裡
+        r = await MultiRun.RunAsync(lost, null, manager, known, "reboot", default);
+        T.Eq(r.Problem, T.Tr("找不到設定的跳板主機，請編輯伺服器重新選擇"), "轉接用的跳板主機不在清單裡：說明原因，不會改成直接連線");
         using (var stop = new CancellationTokenSource(500))
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();

@@ -133,6 +133,7 @@ static class MultiRun
         TunnelLease? lease = null;
         try
         {
+            if (tunnel == null && p.TunnelId != null) throw new IOException(L.T("找不到設定的跳板主機，請編輯伺服器重新選擇")); // 不改成直接連線
             string host = p.Host;
             int port = p.Port;
             if (tunnel != null)
