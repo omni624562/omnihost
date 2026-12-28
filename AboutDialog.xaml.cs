@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace OmniHost;
 
@@ -19,12 +20,19 @@ public partial class AboutDialog : Window
     public AboutDialog()
     {
         InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height;
+        // 檢查到新版本時視窗會變高：超出螢幕下緣就往上移
+        SizeChanged += (_, _) =>
+        {
+            var area = SystemParameters.WorkArea;
+            if (Top + ActualHeight > area.Bottom && Left + ActualWidth / 2 is var x && x > area.Left && x < area.Right) Top = Math.Max(area.Top, area.Bottom - ActualHeight);
+        };
         VersionText.Text = L.F($"版本 {Version}（{BuildDate}）");
         ComponentsText.Text = L.T("使用的元件：") + string.Join(L.T("、"), "SSH.NET", "xterm.js", "WebView2");
 
-        UpdateTitle.Text = L.F($"版本 {Version}");
+        UpdateTitle.Text = L.T("更新");
         UpdateStatus.Text = Updater.LastCheck > DateTime.MinValue ? L.F($"上次檢查：{Updater.LastCheck.ToLocalTime():yyyy/MM/dd HH:mm}") : L.T("還沒檢查過");
-        AutoHint.Text = Updater.CanSelfUpdate ? L.T("有新版本就通知你，下載前會先詢問") : L.T("這是開發用的建置，不會自動檢查；按「檢查更新」可以手動查");
+        AutoHint.Text = Updater.CanSelfUpdate ? L.T("下載前會先詢問") : L.T("這是開發用的建置，不會自動檢查；按「檢查更新」可以手動查");
         AutoCheckBox.IsChecked = Updater.AutoCheck;
         IntervalBox.SelectedIndex = Math.Max(0, Array.IndexOf(Updater.Intervals, Updater.IntervalDays));
         IntervalBox.IsEnabled = Updater.AutoCheck;
@@ -42,7 +50,7 @@ public partial class AboutDialog : Window
         Updater.Save();
     }
 
-    void Interval_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    void Interval_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready || IntervalBox.SelectedIndex < 0) return;
         Updater.IntervalDays = Updater.Intervals[IntervalBox.SelectedIndex];
@@ -93,17 +101,27 @@ public partial class AboutDialog : Window
             _found = latest;
             UpdateTitle.Text = L.F($"有新版本 {latest.Version.ToString(3)}");
             int live = (Owner as MainWindow)?.LiveConnections ?? 0;
-            UpdateStatus.Text = L.F($"目前是 {Version}。下載約 {latest.Size / 1048576.0:0} MB，下載時程式和連線照常執行。") +
-                                (live > 0 ? L.F($"目前有 {live} 個連線開著，重新啟動時會中斷。") : "");
+            UpdateStatus.Text = L.F($"約 {latest.Size / 1048576.0:0} MB，下載時可以繼續使用");
+            LiveText.Text = L.F($"重新啟動時會中斷 {live} 個連線");
+            LiveWarning.Visibility = live > 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateButton.Content = L.T("下載並更新");
-            if (Updater.PlainNotes(latest.Notes) is { Length: > 0 } notes)
+            NotesPanel.Children.Clear();
+            foreach (var (title, body) in Updater.NoteItems(latest.Notes))
             {
-                NotesText.Text = L.T("這一版改了這些：") + "\n" + notes;
-                NotesBox.Visibility = Visibility.Visible;
+                if (title.Length > 0) NotesPanel.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 13, TextWrapping = TextWrapping.Wrap });
+                if (body.Length == 0) continue;
+                var text = new TextBlock { Text = body, FontSize = 12, LineHeight = 19, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, title.Length > 0 ? 1 : 0, 0, 9) };
+                if (title.Length > 0) text.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+                NotesPanel.Children.Add(text);
             }
+            NotesBox.Visibility = NotesPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateButton.Style = (Style)FindResource("AccentButtonStyle");
         }
-        else UpdateStatus.Text = L.F($"已經是最新版本（{DateTime.Now:yyyy/MM/dd HH:mm} 檢查）");
+        else
+        {
+            UpdateTitle.Text = L.T("已經是最新版本");
+            UpdateStatus.Text = L.F($"上次檢查：{DateTime.Now:yyyy/MM/dd HH:mm}");
+        }
     }
 
     void OpenSettings_Click(object sender, RoutedEventArgs e) => OpenFolder(AppPaths.DataDir);

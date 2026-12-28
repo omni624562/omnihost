@@ -657,8 +657,29 @@ static class UiTests
         T.Has(((TextBlock)T.Fld(dialog, "UpdateTitle")!).Text, "9.1.0", "有新版本時寫出版本號");
         T.Eq((string)button.Content, T.Tr("下載並更新"), "按鈕變成「下載並更新」（按一次就下載、更新、重新啟動）");
         T.Has(((TextBlock)T.Fld(dialog, "UpdateStatus")!).Text, "70", "寫出下載大小");
-        T.Has(((TextBlock)T.Fld(dialog, "NotesText")!).Text, "・第一項： 說明文字", "列出這一版改了什麼");
+        var notes = (StackPanel)T.Fld(dialog, "NotesPanel")!;
+        T.Eq(string.Join("|", notes.Children.Cast<TextBlock>().Select(t => t.Text)), "這一版加入示範功能。|第一項|說明文字|第二項|可以用 Ctrl+K|・第三項", "列出這一版改了什麼，標題和內文分開");
+        T.Eq(((TextBlock)notes.Children[1]).FontWeight, FontWeights.SemiBold, "標題用粗體");
+        var warning = (Border)T.Fld(dialog, "LiveWarning")!;
+        T.Eq(warning.Visibility, Visibility.Collapsed, "沒有連線開著就不提醒");
+        // 說明很長時：只有說明那一塊捲動，視窗留在螢幕裡，「關閉」看得到
+        found = Activator.CreateInstance(found!.GetType(), new Version(9, 1, 0), new DateTime(2027, 1, 2), "", "", new string('A', 64), 73000000L,
+            "這一版加入示範功能，換電腦時也能一起帶走。\n\n" + string.Join("\n", Enumerable.Range(1, 12).Select(i => $"- **第 {i} 個示範項目：** 這是一段比較長的說明文字，用來確認會換行，而且不會把下面的按鈕擠到螢幕外面去。")));
+        T.Inv(dialog, "ShowResult", found);
+        ((TextBlock)T.Fld(dialog, "LiveText")!).Text = string.Format(T.Tr("重新啟動時會中斷 {0} 個連線").Split("||")[^1], 2);
+        warning.Visibility = Visibility.Visible;
+        await Task.Delay(300);
+        var close = (Button)T.Fld(dialog, "CloseButton")!;
+        bool Fits() => close.TranslatePoint(new Point(0, close.ActualHeight), dialog).Y < dialog.ActualHeight - 10 && dialog.Top + dialog.ActualHeight <= SystemParameters.WorkArea.Bottom + 1;
+        T.Ok(Fits() && dialog.ActualHeight < 720, $"更新說明很長，視窗仍留在螢幕裡（高 {dialog.ActualHeight:0}）");
         T.Shot(dialog, "about-update");
+        dialog.MaxHeight = 520; // 小螢幕
+        await Task.Delay(300);
+        T.Ok(Fits() && dialog.ActualHeight <= 521 && notes.ActualHeight > ((FrameworkElement)notes.Parent).ActualHeight, $"螢幕矮時縮小說明那一塊，按鈕還在（高 {dialog.ActualHeight:0}）");
+        T.Shot(dialog, "about-update-small");
+        var latest = Activator.CreateInstance(found!.GetType(), new Version(0, 1, 0), new DateTime(2020, 1, 2), "", "", "", 1L, "");
+        T.Inv(dialog, "ShowResult", latest);
+        T.Eq(((TextBlock)T.Fld(dialog, "UpdateTitle")!).Text, T.Tr("已經是最新版本"), "沒有新版本時說明");
         dialog.Close();
     }
 

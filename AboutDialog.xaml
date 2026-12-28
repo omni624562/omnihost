@@ -4,63 +4,71 @@
         xmlns:local="clr-namespace:OmniHost"
         Title="{local:T '關於 OmniHost'}" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <StackPanel Margin="24" Width="380">
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-            <Image Source="Assets/AppIcon.ico" Width="40" Height="40" Margin="0,0,14,0"/>
+    <!-- 螢幕放不下時只縮小「這一版改了什麼」那一塊，按鈕都看得到 -->
+    <Grid Margin="24,16,24,20" Width="434">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+            <Image Source="Assets/AppIcon.ico" Width="44" Height="44" Margin="0,0,14,0"/>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="OmniHost" FontSize="18" FontWeight="SemiBold"/>
-                <TextBlock x:Name="VersionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="OmniHost" FontSize="20" FontWeight="SemiBold"/>
+                <TextBlock x:Name="VersionText" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
         </StackPanel>
-        <TextBlock Text="{local:T 'VNC、RDP、SSH、SFTP 遠端連線'}" Margin="0,0,0,8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-        <TextBlock Margin="0,0,0,12">
-            <Hyperlink Click="OpenSettings_Click"><Run Text="{local:T '開啟設定資料夾'}"/></Hyperlink><Run Text="　·　"/><Hyperlink Click="OpenLogs_Click"><Run Text="{local:T '開啟記錄資料夾'}"/></Hyperlink>
-        </TextBlock>
         <!-- 更新 -->
-        <TextBlock Text="{local:T '更新'}" FontWeight="SemiBold" Margin="0,0,0,6"/>
-        <Border Margin="0,0,0,14" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+        <Border Grid.Row="1" Margin="0,0,0,12" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                 Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-            <StackPanel>
-                <Grid Margin="12,10">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="16,14">
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="UpdateTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="UpdateTitle" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         <TextBlock x:Name="UpdateStatus" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
-                    <Button x:Name="UpdateButton" Grid.Column="1" Content="{local:T '檢查更新'}" MinWidth="88" Margin="10,0,0,0" VerticalAlignment="Center" Click="Update_Click"/>
+                    <Button x:Name="UpdateButton" Grid.Column="1" Content="{local:T '檢查更新'}" MinWidth="88" Margin="16,0,0,0" VerticalAlignment="Center" Click="Update_Click"/>
+                    <!-- 有連線開著才顯示 -->
+                    <Border x:Name="LiveWarning" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed" Margin="0,10,0,0" Padding="10,6" CornerRadius="6"
+                            Background="{DynamicResource SystemFillColorCautionBackgroundBrush}">
+                        <DockPanel>
+                            <TextBlock Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Margin="0,2,8,0" Foreground="{DynamicResource SystemFillColorCautionBrush}"/>
+                            <TextBlock x:Name="LiveText" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
                 </Grid>
                 <!-- 新版本改了什麼（檢查到新版才顯示） -->
-                <ScrollViewer x:Name="NotesBox" Visibility="Collapsed" MaxHeight="150" Margin="12,0,6,10" VerticalScrollBarVisibility="Auto">
-                    <TextBlock x:Name="NotesText" FontSize="12" TextWrapping="Wrap" Margin="0,0,10,0"/>
-                </ScrollViewer>
-                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
-                    <Grid Margin="12,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{local:T '自動檢查更新'}" FontWeight="SemiBold"/>
-                            <TextBlock x:Name="AutoHint" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                        </StackPanel>
-                        <CheckBox x:Name="AutoCheckBox" Grid.Column="1" MinWidth="0" Margin="10,0,0,0" VerticalAlignment="Center"
-                                  AutomationProperties.Name="{local:T '自動檢查更新'}" Click="AutoCheck_Click"/>
-                    </Grid>
+                <Border x:Name="NotesBox" Visibility="Collapsed" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{local:T '這一版改了這些：'}">
+                        <StackPanel x:Name="NotesPanel" Margin="16,12,16,4"/>
+                    </ScrollViewer>
                 </Border>
-                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
-                    <Grid Margin="12,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="{local:T '多久檢查一次新版本'}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                        <ComboBox x:Name="IntervalBox" Grid.Column="1" MinWidth="120" Margin="10,0,0,0" VerticalAlignment="Center"
-                                  AutomationProperties.Name="{local:T '多久檢查一次新版本'}" SelectionChanged="Interval_Changed">
-                            <ComboBoxItem Content="{local:T '每天（預設）'}"/>
-                            <ComboBoxItem Content="{local:T '每週'}"/>
-                            <ComboBoxItem Content="{local:T '每月'}"/>
-                        </ComboBox>
-                    </Grid>
-                </Border>
-            </StackPanel>
+            </DockPanel>
         </Border>
-        <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                   Text="{local:T '快速鍵：Ctrl+Shift+K 快速連線　Ctrl+Alt+←／→ 切換分頁　Ctrl+Alt+Enter 全螢幕　Ctrl+F 搜尋（首頁）'}"/>
-        <TextBlock x:Name="ComponentsText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-        <Button Content="{local:T '關閉'}" MinWidth="72" HorizontalAlignment="Right" Margin="0,16,0,0" IsCancel="True" IsDefault="True"/>
-    </StackPanel>
+        <Border Grid.Row="2" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+            <Grid Margin="16,10">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{local:T '自動檢查更新'}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="AutoHint" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+                <ComboBox x:Name="IntervalBox" Grid.Column="1" MinWidth="88" Margin="12,0,0,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="{local:T '多久檢查一次新版本'}" ToolTip="{local:T '多久檢查一次新版本'}" SelectionChanged="Interval_Changed">
+                    <ComboBoxItem Content="{local:T '每天'}"/>
+                    <ComboBoxItem Content="{local:T '每週'}"/>
+                    <ComboBoxItem Content="{local:T '每月'}"/>
+                </ComboBox>
+                <CheckBox x:Name="AutoCheckBox" Grid.Column="2" MinWidth="0" Margin="12,0,0,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="{local:T '自動檢查更新'}" Click="AutoCheck_Click"/>
+            </Grid>
+        </Border>
+        <DockPanel Grid.Row="3" Margin="0,16,0,0">
+            <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="{local:T '關閉'}" MinWidth="72" IsCancel="True" IsDefault="True"/>
+            <TextBlock FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap">
+                <Hyperlink Click="OpenSettings_Click" TextDecorations="{x:Null}"><Run Text="{local:T '開啟設定資料夾'}"/></Hyperlink><Run Text="　"/><Hyperlink Click="OpenLogs_Click" TextDecorations="{x:Null}"><Run Text="{local:T '開啟記錄資料夾'}"/></Hyperlink>
+            </TextBlock>
+        </DockPanel>
+        <TextBlock x:Name="ComponentsText" Grid.Row="4" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+    </Grid>
 </Window>

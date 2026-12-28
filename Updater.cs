@@ -179,6 +179,13 @@ static class Updater
         return string.Join("\n", lines).Trim();
     }
 
+    /// <summary>更新說明分成一段一段：「- **標題：** 內文」拆成標題與內文，其他整行都是內文。只當文字顯示。</summary>
+    internal static List<(string Title, string Body)> NoteItems(string markdown) => markdown.Replace("\r", "").Split('\n').Where(l => l.Trim().Length > 0).Select(line =>
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(line, @"^\s*[-*] \*\*(.+?)\*\*(.*)$");
+        return m.Success ? (PlainNotes(m.Groups[1].Value).TrimEnd('：', ':'), PlainNotes(m.Groups[2].Value)) : ("", PlainNotes(line));
+    }).ToList();
+
     // ── 更新後第一次開啟時說明改了什麼（updated.txt：第一行版本，其餘是說明） ──
 
     static readonly string UpdatedPath = AppPaths.File("updated.txt");
