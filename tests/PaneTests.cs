@@ -266,8 +266,14 @@ static class PaneTests
         T.PickTab(w, tab, "全螢幕");
         await Settle(Hidden);
         T.Ok(Hidden() && !(bool)T.Fld(w, "_maximizedBeforeFullscreen")!, "從一般大小再進入全螢幕");
+        using var browser = (System.Diagnostics.Process)T.Inv(ssh, "Browser")!;
+        bool? gone = null;
+        void Changed(object? s, EventArgs e) => gone ??= browser.HasExited;
+        w.StateChanged += Changed;
         T.Inv(w, "CloseTab", tab);
         await Settle(() => w.WindowState == WindowState.Normal);
+        w.StateChanged -= Changed;
+        T.Eq(gone, true, "等終端機的瀏覽器程式結束後才還原視窗，不然 Windows 只會做一半");
         T.Ok(w.WindowState == WindowState.Normal && !Hidden() && SameSize(), $"關掉最後一個遠端畫面，自動離開全螢幕，回到原本的大小（{w.WindowState}）");
         T.Log($"  前景視窗：測試前 {already}，測試中 {stolen}");
         source.RemoveHook(NoActivate);

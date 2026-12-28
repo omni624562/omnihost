@@ -1026,6 +1026,13 @@ public partial class SshView : UserControl, ISessionView
         Changed?.Invoke();
     }
 
+    /// <summary>顯示終端機的瀏覽器程式；還沒開始或已經結束時是 null。</summary>
+    internal System.Diagnostics.Process? Browser()
+    {
+        try { return Web.CoreWebView2 is { } core ? System.Diagnostics.Process.GetProcessById((int)core.BrowserProcessId) : null; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
     public void Close()
     {
         _closing = true;

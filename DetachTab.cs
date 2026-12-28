@@ -28,7 +28,7 @@ public partial class MainWindow
         SetWindowPos(new WindowInteropHelper(win).EnsureHandle(), IntPtr.Zero, x, y, w, h, 0x14 /* SWP_NOZORDER | SWP_NOACTIVATE */);
         PutInWindow(tab, win);
         win.BringUp();
-        if (_fullscreen) _ = LeaveFullscreenIfEmptyAsync();
+        if (_fullscreen) _ = LeaveFullscreenIfEmptyAsync(null);
     }
 
     void PutInWindow(Tab tab, DetachedWindow win)

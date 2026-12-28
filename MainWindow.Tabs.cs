@@ -431,6 +431,7 @@ public partial class MainWindow
     void CloseTab(Tab tab)
     {
         if (tab == _home) return;
+        var browser = _fullscreen ? (tab.View as SshView)?.Browser() : null; // 關掉後就查不到了
         tab.View?.Close();
         (tab.Content as MultiRunView)?.Stop();
         tab.Log?.Ended(null); // 使用者自己關的；已經中斷的在 ConnectToAsync 記過了
@@ -443,7 +444,7 @@ public partial class MainWindow
         if (_active == tab) SelectTab(NextTab(index));
         RefreshServers(); // 更新 tunnel 使用狀態
         UpdateHomeStatus();
-        if (_fullscreen) _ = LeaveFullscreenIfEmptyAsync();
+        if (_fullscreen) _ = LeaveFullscreenIfEmptyAsync(browser);
     }
 
     static readonly Brush DotOk = new SolidColorBrush(Color.FromRgb(0x1D, 0x9E, 0x75));
