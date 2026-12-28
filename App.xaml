@@ -4,6 +4,8 @@
              xmlns:local="clr-namespace:OmniHost"
              ThemeMode="System">
     <Application.Resources>
+        <!-- 勾選方塊的文字太長（英文、較寬的字型）時換行，不要切掉 -->
+        <DataTemplate x:Key="WrapText"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
         <!-- 遠端畫面分頁（VNC、RDP、SSH）的連線中／結束畫面：深色底，跟深色標題列連成一塊 -->
         <!-- 終端機跟隨程式的配色時，由 SshView 換掉 -->
         <SolidColorBrush x:Key="OverlayText" Color="White"/>

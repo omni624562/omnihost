@@ -35,7 +35,7 @@
                 <RadioButton x:Name="PasswordRadio" Content="{local:T '密碼'}" IsChecked="True" Margin="0,0,16,0" Checked="Auth_Changed"/>
                 <RadioButton x:Name="KeyRadio" Content="{local:T '金鑰檔'}" Checked="Auth_Changed"/>
             </StackPanel>
-            <CheckBox x:Name="RememberBox" Grid.Row="5" Grid.Column="1" Content="{local:T '記住密碼（連線成功後儲存）'}" Margin="0,0,0,10"/>
+            <CheckBox x:Name="RememberBox" ContentTemplate="{StaticResource WrapText}" Grid.Row="5" Grid.Column="1" Content="{local:T '記住密碼（連線成功後儲存）'}" Margin="0,0,0,10"/>
             <DockPanel x:Name="KeyPanel" Grid.Row="6" Grid.Column="1" Margin="0,0,0,10" Visibility="Collapsed">
                 <Button Content="{local:T '瀏覽…'}" DockPanel.Dock="Right" Margin="8,0,0,0" Click="Browse_Click"/>
                 <TextBox x:Name="KeyFileBox" ToolTip="{local:T 'OpenSSH 格式私鑰，例如 C:\\Users\\你\\.ssh\\id_ed25519'}"/>

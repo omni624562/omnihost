@@ -8,6 +8,7 @@
         <Style x:Key="Label" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,0,12,8"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="Heading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="16"/>
@@ -89,7 +90,7 @@
                     <TextBox x:Name="SshKeyBox" ToolTip="{local:T 'OpenSSH 格式私鑰，例如 C:\\Users\\你\\.ssh\\id_ed25519'}"/>
                 </DockPanel>
             </StackPanel>
-                    <CheckBox x:Name="RememberBox" Grid.Row="7" Grid.Column="1" Content="{local:T '記住密碼（第一次連線時輸入，成功後儲存）'}" Margin="0,0,0,4"
+                    <CheckBox x:Name="RememberBox" ContentTemplate="{StaticResource WrapText}" Grid.Row="7" Grid.Column="1" Content="{local:T '記住密碼（第一次連線時輸入，成功後儲存）'}" Margin="0,0,0,4"
                       ToolTip="{local:T '連線成功後把密碼存在 Windows 認證管理員，下次直接連上'}"/>
                     <TextBlock Grid.Row="8" Grid.Column="1" Text="{local:T '* 必填，其他欄位可以留白'}" FontSize="12" Margin="0,4,0,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
@@ -105,15 +106,15 @@
                 <ComboBoxItem Content="{local:T 'Tight（JPEG）'}"/>
                 <ComboBoxItem Content="ZRLE"/>
             </ComboBox>
-                    <CheckBox x:Name="ViewOnlyBox" Grid.Row="2" Grid.Column="1" Content="{local:T '唯讀（只看畫面，不操作）'}" Margin="0,0,0,8"
+                    <CheckBox x:Name="ViewOnlyBox" ContentTemplate="{StaticResource WrapText}" Grid.Row="2" Grid.Column="1" Content="{local:T '唯讀（只看畫面，不操作）'}" Margin="0,0,0,8"
                       ToolTip="{local:T '不送出滑鼠、鍵盤與剪貼簿，也不改遠端的解析度。連線中可以在分頁上按右鍵切換'}"/>
                     <!-- RDP：本機資源與顯示 -->
                     <StackPanel x:Name="RdpOptions" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed">
-                        <CheckBox x:Name="RdpClipboardBox" Content="{local:T '同步剪貼簿'}"/>
-                        <CheckBox x:Name="RdpFollowBox" Content="{local:T '解析度跟隨視窗@@伺服器'}"
+                        <CheckBox x:Name="RdpClipboardBox" ContentTemplate="{StaticResource WrapText}" Content="{local:T '同步剪貼簿'}"/>
+                        <CheckBox x:Name="RdpFollowBox" ContentTemplate="{StaticResource WrapText}" Content="{local:T '解析度跟隨視窗@@伺服器'}"
                                   ToolTip="{local:T '設定 → 連線的「解析度跟隨視窗」也要開著才有作用'}"/>
-                        <CheckBox x:Name="RdpAudioBox" Content="{local:T '遠端音效在本機播放'}"/>
-                        <CheckBox x:Name="RdpDrivesBox" Content="{local:T '共用本機磁碟'}" ToolTip="{local:T '遠端可存取這台電腦的磁碟'}"/>
+                        <CheckBox x:Name="RdpAudioBox" ContentTemplate="{StaticResource WrapText}" Content="{local:T '遠端音效在本機播放'}"/>
+                        <CheckBox x:Name="RdpDrivesBox" ContentTemplate="{StaticResource WrapText}" Content="{local:T '共用本機磁碟'}" ToolTip="{local:T '遠端可存取這台電腦的磁碟'}"/>
                     </StackPanel>
                     <!-- SSH：終端機配色與字型（字型大小在終端機按 Ctrl＋滾輪調整）、登入後執行的指令、自動記錄 -->
                     <TextBlock x:Name="ThemeLabel" Grid.Row="1" Text="{local:T '配色'}" Style="{StaticResource Label}" Visibility="Collapsed"/>
@@ -127,15 +128,15 @@
                     <TextBlock x:Name="ScrollbackLabel" Grid.Row="3" Text="{local:T '往上捲'}" Style="{StaticResource Label}" Visibility="Collapsed"/>
                     <ComboBox x:Name="ScrollbackBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" MinWidth="140" HorizontalAlignment="Left"
                       Visibility="Collapsed" AutomationProperties.Name="{local:T '往上捲可以看到的行數'}" ToolTip="{local:T '往上捲可以看到幾行舊的輸出；行數越多越占記憶體'}"/>
-                    <CheckBox x:Name="HighlightBox" Grid.Row="4" Grid.Column="1" Content="{local:T '標出 error、failed、warning 等字'}" Margin="0,0,0,8" Visibility="Collapsed"
+                    <CheckBox x:Name="HighlightBox" ContentTemplate="{StaticResource WrapText}" Grid.Row="4" Grid.Column="1" Content="{local:T '標出 error、failed、warning 等字'}" Margin="0,0,0,8" Visibility="Collapsed"
                       ToolTip="{local:T '只改顯示的顏色，複製和存檔的內容不變；程式自己已經上色的字不改'}"/>
                     <TextBlock x:Name="StartupLabel" Grid.Row="5" Text="{local:T '登入後執行'}" Style="{StaticResource Label}" Visibility="Collapsed"/>
                     <TextBox x:Name="StartupBox" Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" Visibility="Collapsed"
                      AutomationProperties.Name="{local:T '登入後執行'}"
                      ToolTip="{local:T '選填：終端機分頁登入後自動執行的指令，例如 cd /var/www 或 tmux attach'}"/>
-                    <CheckBox x:Name="KeepSessionBox" Grid.Row="6" Grid.Column="1" Content="{local:T '斷線後接回原本的工作（使用 tmux）'}" Margin="0,0,0,8" Visibility="Collapsed"
+                    <CheckBox x:Name="KeepSessionBox" ContentTemplate="{StaticResource WrapText}" Grid.Row="6" Grid.Column="1" Content="{local:T '斷線後接回原本的工作（使用 tmux）'}" Margin="0,0,0,8" Visibility="Collapsed"
                       ToolTip="{local:T '終端機在主機的 tmux 裡執行，斷線或關閉分頁後，程式會留在主機上繼續跑，下次連線接回同一個畫面。主機要先安裝 tmux；要真正結束時請輸入 exit'}"/>
-                    <CheckBox x:Name="AutoLogBox" Grid.Row="7" Grid.Column="1" Content="{local:T '連線後自動記錄終端機輸出'}" Margin="0,0,0,8" Visibility="Collapsed"
+                    <CheckBox x:Name="AutoLogBox" ContentTemplate="{StaticResource WrapText}" Grid.Row="7" Grid.Column="1" Content="{local:T '連線後自動記錄終端機輸出'}" Margin="0,0,0,8" Visibility="Collapsed"
                       ToolTip="{local:T '終端機的輸出存成文字檔，每次連線一個檔案，放在「文件」的「OmniHost 記錄」資料夾'}"/>
                 </Grid>
                 <Grid x:Name="NetworkPage" Visibility="Collapsed">

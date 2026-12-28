@@ -11,6 +11,29 @@ static class ForwardTests
 {
     static int FreePort() { var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); int port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); return port; }
 
+    static IEnumerable<TextBlock> Labels(DependencyObject root, Style style) => Enumerable.Range(0, System.Windows.Media.VisualTreeHelper.GetChildrenCount(root))
+        .Select(i => System.Windows.Media.VisualTreeHelper.GetChild(root, i)).SelectMany(o => o is TextBlock { IsVisible: true } t && t.Style == style ? [t] : Labels(o, style));
+
+    /// <summary>視窗裡文字被切掉的勾選方塊。</summary>
+    static List<string> Cut(DependencyObject root)
+    {
+        var found = new List<string>();
+        void Walk(DependencyObject o, CheckBox? box)
+        {
+            if (o is UIElement { IsVisible: false }) return;
+            box = o as CheckBox ?? box;
+            if (box != null && o is TextBlock t && t.Text == box.Content as string)
+            {
+                bool cut = false;
+                for (DependencyObject p = t; p != box; p = System.Windows.Media.VisualTreeHelper.GetParent(p)) cut |= p is FrameworkElement f && System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(f) != null;
+                if (cut || System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(box) != null || t.TranslatePoint(new Point(t.ActualWidth, 0), box).X > box.ActualWidth + 0.6) found.Add(t.Text);
+            }
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(o); i++) Walk(System.Windows.Media.VisualTreeHelper.GetChild(o, i), box);
+        }
+        Walk(root, null);
+        return found;
+    }
+
     static async Task<TcpClient> Connect(int port) { var c = new TcpClient(); await c.ConnectAsync(IPAddress.Loopback, port); return c; }
 
     static async Task<string> Line(Stream s)
@@ -118,6 +141,20 @@ static class ForwardTests
                 T.Ok(Math.Abs(dialog.ActualHeight - height) < 1, $"切換分區時視窗高度不變（{dialog.ActualHeight:0}）");
                 T.Shot(dialog, "server-section-" + i);
             }
+            // 介面字型較寬時，勾選方塊的文字要換行，不能切掉
+            var font = dialog.FontFamily;
+            dialog.FontFamily = new System.Windows.Media.FontFamily("Verdana, Microsoft JhengHei UI");
+            dialog.FontSize = 16;
+            foreach (int i in new[] { 0, 1 })
+            {
+                sections.SelectedIndex = i;
+                await Task.Delay(200);
+                T.Shot(dialog, "server-wide-font-" + i);
+                T.Eq(string.Join("、", Cut(dialog)), "", $"字型較寬時，第 {i + 1} 區的勾選文字沒有被切掉");
+                T.Eq(string.Join("、", Labels(dialog, (Style)dialog.FindResource("Label")).Where(t => System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(t) != null).Select(t => t.Text)), "", $"字型較寬時，第 {i + 1} 區左邊的標籤沒有被切掉");
+            }
+            dialog.FontFamily = font;
+            dialog.ClearValue(Control.FontSizeProperty);
             sections.SelectedIndex = 2;
             ((TextBox)T.Fld(dialog, "ForwardBox")!).Text = "D1080, R9000:localhost:3000";
             await Task.Delay(200);

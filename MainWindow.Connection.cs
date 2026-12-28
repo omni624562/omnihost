@@ -54,10 +54,7 @@ public partial class MainWindow
         {
             var dlg = new PasswordDialog((retry != null ? retry + "\n" : "") + L.F($"連線到「{profile.DisplayName}」（{profile.Address}）"),
                                          account != null ? retry == null : profile.RememberPassword, showRemember: !profile.Temporary) { Owner = this };
-            if (account != null) dlg.RememberBox.Content = new System.Windows.Controls.TextBlock
-            {
-                Text = L.F($"把這個密碼存到共用帳號「{account.DisplayName}」（{AccountStore.UsedBy(account).Count} 台使用）"), TextWrapping = TextWrapping.Wrap,
-            };
+            if (account != null) dlg.RememberBox.Content = L.F($"把這個密碼存到共用帳號「{account.DisplayName}」（{AccountStore.UsedBy(account).Count} 台使用）");
             if (dlg.ShowDialog() != true) { window?.Dismiss(); return; }
             pass = dlg.Password;
             if (account != null) updateAccount = dlg.Remember;
