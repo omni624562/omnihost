@@ -475,11 +475,10 @@ static class UiTests
         T.Inv(w, "ShowHostStatus_Click", null, null);
         T.Ok(await Shown(false), "關掉後狀態列收起");
         T.Has(await Page(), "|0px", "終端機回到整個高度");
-        await Task.Delay(700);
+        T.Ok(await T.Until(() => MiniSsh.Watching == 0, 5), "主機上的回報也停了");
         int count = MiniSsh.ExecCount;
         await Task.Delay(1200);
         T.Eq(MiniSsh.ExecCount, count, "關掉後不再向主機查詢");
-        T.Eq(MiniSsh.Watching, 0, "主機上的回報也停了");
         T.Eq(File.ReadAllLines(Path.Combine(T.Data, "settings.txt")).ElementAtOrDefault(13), "0", "開關有存進設定檔");
         item.IsChecked = true;
         T.Inv(w, "ShowHostStatus_Click", null, null);
@@ -513,7 +512,7 @@ static class UiTests
         IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
         ShowWindow(hwnd, 7); // 最小化，不切換使用中的視窗
         await T.Until(() => w.WindowState == WindowState.Minimized, 3);
-        await Task.Delay(700);
+        T.Ok(await T.Until(() => MiniSsh.Watching == 0, 5), "最小化後主機上的回報停了");
         count = MiniSsh.ExecCount;
         await Task.Delay(1200);
         T.Ok(w.WindowState == WindowState.Minimized && MiniSsh.ExecCount == count && MiniSsh.Watching == 0, "最小化時不向主機查詢");
