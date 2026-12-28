@@ -90,6 +90,18 @@ public partial class MainWindow
         _ = RunSplitAsync(split, pass, tab.SplitLog);
     }
 
+    /// <summary>下一個 ConnectToAsync 開的分頁，登入後右邊要開哪一台。</summary>
+    Guid? _nextRight;
+
+    /// <summary>重開的分頁登入了：把右邊也開起來。</summary>
+    void OpenRight(Tab tab)
+    {
+        if (tab.Right is not { } id || !_tabs.Contains(tab) || tab.View is not SshView { State: SessionState.Connected } main) return;
+        tab.Right = null;
+        if (id == main.Profile.Id) OpenSplit(tab);
+        else if (_servers.FirstOrDefault(s => s.Id == id && s.Kind == ServerKind.Ssh) is { } other) OpenSplit(tab, other);
+    }
+
     /// <summary>在分頁裡多連一台時用的跳板主機和密碼：先用開著的分頁或記住的密碼，沒有才問。null = 不連。</summary>
     (TunnelProfile? Tunnel, string? Pass)? SideLogin(ServerProfile p, bool ask, DependencyObject from, string? pass = null)
     {

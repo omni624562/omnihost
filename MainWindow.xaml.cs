@@ -41,6 +41,8 @@ public partial class MainWindow : Window
         public SshView? Split;
         /// <summary>右側窗格用的密碼（只放在記憶體），以及右側是別台時的連線記錄。</summary>
         public string? SplitPass;
+        /// <summary>重開的分頁：登入後右邊要開哪一台（開了就清掉）。</summary>
+        public Guid? Right;
         public ConnectionLog.Session? SplitLog;
         /// <summary>這個分頁連線用的密碼（分割窗格再連一條用，只放在記憶體）。</summary>
         public string? Pass;
@@ -214,7 +216,7 @@ public partial class MainWindow : Window
         }
         _tray?.Dispose();
         _tray = null;
-        // 記下開著的連線分頁（依分頁順序；檔案分頁加 f），下次啟動可重開
+        // 記下開著的連線分頁（依分頁順序；格式見 TabKey），下次啟動可重開
         _openTabsAtClose = string.Join("\t", _tabs.Where(t => t.View is { State: not SessionState.Ended } and not SshView { TailPath: not null })
                                                   .Select(TabKey));
         foreach (var t in _tabs) { t.View?.Close(); (t.Content as MultiRunView)?.Stop(); t.Log?.Ended(null); EndSplit(t); TakeWindow(t)?.Dismiss(); }
@@ -307,7 +309,9 @@ public partial class MainWindow : Window
         _tabsToRestore = null;
         foreach (var entry in list.Split('\t', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (FindTab(entry) is { } t) _ = ConnectToAsync(t.Server, t.Files, select: false); // 已刪除的伺服器略過
+            if (FindTab(entry) is not { } t) continue; // 已刪除的伺服器略過
+            _nextRight = t.Right?.Id;
+            _ = ConnectToAsync(t.Server, t.Files, select: false);
         }
     }
 

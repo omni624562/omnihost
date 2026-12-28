@@ -204,10 +204,12 @@ public partial class MainWindow
         }
         if (newSnippets.Count > 0) SnippetStore.Save([.. snippets, .. newSnippets]);
         int addedSets = 0;
+        // 右邊窗格的識別碼也要換；檔案裡沒有那一台就只開左邊
+        string Suffix(string s) => !s.StartsWith('s') ? ":" + s : Guid.TryParse(s[1..], out var right) && ids.TryGetValue(right, out var id) ? $":s{id:N}" : "";
         foreach (var set in file.Sets.Where(s => !_sets.Any(x => x.Name == s.Name)).DistinctBy(s => s.Name).ToList()) // 同名的保留這台電腦的
         {
             var tabs = set.Tabs.Where(t => t != null).Select(t => t.Split(':', 2)).Where(t => Guid.TryParse(t[0], out var id) && ids.ContainsKey(id))
-                               .Select(t => ids[Guid.Parse(t[0])].ToString("N") + (t.Length > 1 ? ":" + t[1] : "")).ToList();
+                               .Select(t => ids[Guid.Parse(t[0])].ToString("N") + (t.Length > 1 ? Suffix(t[1]) : "")).ToList();
             if (tabs.Count == 0) continue;
             _sets.Add(new ConnectionSet { Name = set.Name, Tabs = tabs });
             addedSets++;

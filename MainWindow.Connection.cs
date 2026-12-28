@@ -23,6 +23,8 @@ public partial class MainWindow
                               string? knownPass = null, int attempt = 0, int at = -1, bool select = true,
                               System.Runtime.CompilerServices.StrongBox<string?>? usedPass = null, DetachedWindow? window = null, int number = 0, string? openPath = null)
     {
+        var right = _nextRight;
+        _nextRight = null;
         profile.Booting = false; // 自己按了連線，就不用等開機後自動連線
         // 即時查看檔案的分頁另外算：不佔用終端機的編號，也不會被當成這台的終端機
         bool tail = !files && openPath != null;
@@ -133,6 +135,7 @@ public partial class MainWindow
         tab.Pass = pass;
         if (!profile.Temporary) tab.Log = new(profile, files);
         tab.Number = number;
+        tab.Right = right;
         view.Changed += () =>
         {
             tab.Dot!.Fill = StateBrush(view);
@@ -159,6 +162,7 @@ public partial class MainWindow
             sshView.ProfileChanged += () => ServerStore.Save(_servers); // 終端機裡調整了字型大小
             sshView.Typed += data => { foreach (var other in BroadcastTargets(sshView)) other.SendInput(data); };
             sshView.LoggedIn += () => { if (_broadcast) ShowBroadcastState(); };
+            sshView.LoggedIn += () => Dispatcher.BeginInvoke(() => OpenRight(tab));
             sshView.BuildMenu = selected => TerminalMenu(tab, sshView, selected);
             AlertWhenCommandEnds(tab, sshView);
             sshView.OtherTargets = () => BroadcastTargets(sshView).Count();
@@ -199,6 +203,7 @@ public partial class MainWindow
         {
             // 共用帳號的密碼不刪：可能只有這一台不同，刪掉會影響其他台
             if (!profile.Temporary && account == null) CredentialStore.Delete(keyHost, port);
+            _nextRight = tab.Right;
             await ConnectToAsync(profile, files, account != null ? L.F($"共用帳號「{account.DisplayName}」登入這一台失敗，請輸入這次要用的密碼。原本存的密碼沒有刪除。")
                                                                  : L.T("帳號或密碼錯誤，請重新輸入密碼（帳號不對請按取消，再編輯伺服器）。"));
         }

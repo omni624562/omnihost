@@ -133,12 +133,71 @@ static class PaneTests
             host.Children.OfType<Border>().SelectMany(b => ((DockPanel)b.Child).Children.OfType<Button>()).Single().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             T.Ok(Right() == null && host.Children.Count == 1 && host.RowDefinitions.Count == 0 && title.Text == plain && left.State == SessionState.Connected, "關閉右邊：恢復原本的樣子，左邊還連著");
             T.Ok(ConnectionLog.Load().Entries.Where(e => e.Server == test.Id).All(e => !ConnectionLog.IsActive(e)), "連線記錄也結束了");
+            await Reopen(w, server, test);
         }
         finally
         {
             CredentialStore.Delete(test.KeyHost, test.Port);
             servers.Remove(test);
             servers.Remove(lost);
+        }
+    }
+
+    /// <summary>重開分頁與連線組合：右邊的窗格一起回來。</summary>
+    static async Task Reopen(MainWindow w, ServerProfile server, ServerProfile test)
+    {
+        bool remember = server.RememberPassword;
+        server.RememberPassword = true;
+        CredentialStore.Save(server.KeyHost, server.Port, server.User, "x");
+        string plain = server.Id.ToString("N"), pair = $"{plain}:s{test.Id:N}", self = $"{plain}:s{plain}";
+        var before = T.Tabs(w).ToList();
+        var active = T.Fld(w, "_active");
+        List<object> New() => [.. T.Tabs(w).Except(before)];
+        SshView? Side(object t) => (SshView?)T.Fld(t, "Split");
+        string Key(object t) => (string)T.Inv(w, "TabKey", t)!;
+        var saved = typeof(MainWindow).GetField("_savedTabs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        object? old = saved.GetValue(w);
+        try
+        {
+            saved.SetValue(w, string.Join("\t", pair, self, $"{plain}:s{Guid.NewGuid():N}"));
+            T.Inv(w, "ReopenTabsOnce");
+            T.Inv(w, "RestoreLastTabs");
+            var tabs = New();
+            T.Eq(string.Join("|", tabs.Select(Key)), $"{pair}|{self}|{plain}", "還沒連上就關閉，也記得右邊是哪一台；右邊已刪除的只開左邊");
+            foreach (var t in tabs.Take(2))
+            {
+                T.Inv(w, "SelectTab", t);
+                T.Ok(await T.Until(() => Side(t) is { State: SessionState.Connected }, 30), "重開分頁：右邊也連上了 " + Side(t)?.Profile.DisplayName);
+            }
+            T.Ok(Side(tabs[0])!.Profile == test && Side(tabs[1])!.Profile == server, "右邊是原本那一台");
+            T.Eq(Key(tabs[0]) + "|" + Key(tabs[1]), $"{pair}|{self}", "連上後記的內容不變");
+            foreach (var t in New()) T.Inv(w, "CloseTab", t);
+
+            // 組合：原本開著的左邊補開右邊；都開著時不重複開
+            var set = new ConnectionSet { Name = "並排", Tabs = [pair] };
+            ((List<ConnectionSet>)T.Fld(w, "_sets")!).Add(set);
+            T.Inv(w, "RefreshSets", false);
+            T.Eq(((SetCard)((System.Collections.IList)T.Fld(w, "_setCards")!)[^1]!).Detail, $"{server.DisplayName} ｜ {test.DisplayName}", "組合的說明寫出兩台");
+            int count = T.Tabs(w).Count;
+            await (Task)T.Inv(w, "OpenSetAsync", set)!;
+            T.Ok(await T.Until(() => T.Tabs(w).Any(t => Side(t) is { State: SessionState.Connected } s && s.Profile == test), 20) && T.Tabs(w).Count == count, "左邊已經開著：補開右邊，不多開分頁");
+            await (Task)T.Inv(w, "OpenSetAsync", set)!;
+            T.Eq(T.Tabs(w).Count, count, "兩邊都開著：不重複開");
+            T.Inv(w, "CloseSplit", T.Tabs(w).Single(t => Side(t)?.Profile == test));
+            set.Tabs = [pair, plain];
+            await (Task)T.Inv(w, "OpenSetAsync", set)!;
+            T.Ok(await T.Until(() => T.Tabs(w).Any(t => Side(t) is { State: SessionState.Connected } s && s.Profile == test), 30) && T.Tabs(w).Count == count + 1, "同一台一個有並排、一個沒有：開著的算沒有並排的那個，另外開一個並排的");
+        }
+        finally
+        {
+            ((List<ConnectionSet>)T.Fld(w, "_sets")!).RemoveAll(s => s.Name == "並排");
+            T.Inv(w, "RefreshSets", false);
+            foreach (var t in New()) T.Inv(w, "CloseTab", t);
+            foreach (var t in T.Tabs(w).Where(t => Side(t) != null)) T.Inv(w, "CloseSplit", t);
+            T.Inv(w, "SelectTab", active);
+            saved.SetValue(w, old);
+            CredentialStore.Delete(server.KeyHost, server.Port);
+            server.RememberPassword = remember;
         }
     }
 
