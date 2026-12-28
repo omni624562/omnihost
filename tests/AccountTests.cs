@@ -125,9 +125,9 @@ static class AccountTests
 
             T.Section("匯出與匯入");
             string plain = Path.Combine(T.Out, "accounts-plain.json"), locked = Path.Combine(T.Out, "accounts-locked.json");
-            T.Inv(w, "ExportTo", plain, null, true);
+            T.Inv(w, "ExportTo", plain, null, true, false);
             T.Ok(File.ReadAllText(plain) is var o && o.Contains(account.Id.ToString()) && !o.Contains("test-shared"), "匯出含共用帳號，沒加密就沒有密碼");
-            T.Inv(w, "ExportTo", locked, "file-pass", true);
+            T.Inv(w, "ExportTo", locked, "file-pass", true, false);
             T.Has(ExportCrypto.Decrypt(File.ReadAllText(locked), "file-pass")!, "test-shared-2", "加密匯出可以包含共用密碼");
             // 別人給的檔案冒用這台電腦的共用帳號：先問，選「清除」就不會把密碼送過去
             string evil = Path.Combine(T.Out, "accounts-evil.json");

@@ -137,11 +137,11 @@ static class UiTests
             CredentialStore.Save(tun2.Host, 1, "h", "test-hop-2");
             CredentialStore.Save(direct.KeyHost, 1, "", "test-vnc-3");
             string open = Path.Combine(T.Out, "open.json"), locked = Path.Combine(T.Out, "locked.json"), noPass = Path.Combine(T.Out, "nopass.json");
-            T.Inv(w, "ExportTo", open, null, true);
+            T.Inv(w, "ExportTo", open, null, true, false);
             T.Ok(File.ReadAllText(open) is var o && o.Contains("imp-via") && !o.Contains("test-") && !o.Contains("Passwords"), "不加密時一定不含登入密碼");
-            T.Inv(w, "ExportTo", locked, "file-密碼-9", true);
+            T.Inv(w, "ExportTo", locked, "file-密碼-9", true, false);
             T.Ok(File.ReadAllText(locked) is var l && !l.Contains("imp-via") && !l.Contains("127.0.0.4") && !l.Contains("test-"), "加密後看不到主機與密碼");
-            T.Inv(w, "ExportTo", noPass, "file-密碼-9", false);
+            T.Inv(w, "ExportTo", noPass, "file-密碼-9", false, false);
             T.Lacks(ExportCrypto.Decrypt(File.ReadAllText(noPass), "file-密碼-9")!, "test-", "沒選就不含登入密碼");
 
             // 依序在密碼視窗輸入（null = 取消），記下提示文字
@@ -189,7 +189,7 @@ static class UiTests
             sets.Add(new ConnectionSet { Name = "imp-set", Tabs = [viaHop.Id.ToString("N") + ":f", direct.Id.ToString("N")] });
             sets.Add(new ConnectionSet { Name = "imp-kept", Tabs = [direct.Id.ToString("N")] });
             SnippetStore.Save([new() { Command = "uptime" }, new() { Name = "磁碟用量", Group = "系統", Command = "df -h {磁碟}" }]);
-            T.Inv(w, "ExportTo", more, null, false);
+            T.Inv(w, "ExportTo", more, null, false, false);
             Forget();
             sets.RemoveAt(0);
             SnippetStore.Save([new() { Name = "開機多久", Command = "uptime" }]);
@@ -219,7 +219,7 @@ static class UiTests
             var moved = new ServerProfile { Kind = ServerKind.Vnc, Name = "imp-moved", Host = "127.0.0.45", Port = 1 };
             servers.Add(moved);
             sets.Add(new ConnectionSet { Name = "imp-old", Tabs = [moved.Id.ToString("N")] });
-            T.Inv(w, "ExportTo", more, null, false);
+            T.Inv(w, "ExportTo", more, null, false, false);
             sets.Clear();
             moved.Host = "127.0.0.46";
             bot = new DialogBot(w, "json-same-id", T.IdOk);
@@ -239,6 +239,47 @@ static class UiTests
         }
         finally { Forget(); }
 
+        T.Section("匯出與匯入外觀和開關");
+        {
+            string file = Path.Combine(T.Out, "settings.json"), store = Path.Combine(T.Data, "settings.txt");
+            var menuOn = (Option)T.Fld(w, "TerminalMenuOn")!; var hello = (Option)T.Fld(w, "RequireHello")!;
+            var was = Appearance.Current;
+            Appearance.Set(new("dark", Palettes.All[0].Key, "#7A4FC4", "", "Consolas", 18));
+            menuOn.IsChecked = false;
+            var wanted = Appearance.Current;
+            T.Inv(w, "ExportTo", file, null, false, false);
+            T.Lacks(File.ReadAllText(file), "Appearance", "沒勾就不包含設定");
+            T.Inv(w, "ExportTo", file, null, false, true);
+            T.Lacks(File.ReadAllText(file), "RequireHello", "安全的設定不匯出");
+            bot = new DialogBot(w, "json-settings-same", T.IdOk);
+            T.Inv(w, "ImportJsonFile", file);
+            T.Eq((await bot.Done()).Count, 1, "和這台電腦相同就不問");
+            Appearance.Set(was);
+            menuOn.IsChecked = true;
+            bot = new DialogBot(w, "json-settings-cancel", T.IdCancel);
+            T.Inv(w, "ImportJsonFile", file);
+            await bot.Done(1);
+            bot = new DialogBot(w, "json-settings-no", T.IdNo, T.IdOk);
+            T.Inv(w, "ImportJsonFile", file);
+            await bot.Done(2);
+            T.Ok(Appearance.Current == was && menuOn.IsChecked, "取消或不套用：設定不變");
+            T.Inv(w, "Settings_Click", w, new RoutedEventArgs());
+            var open = (SettingsWindow)T.Fld(w, "_settings")!;
+            bot = new DialogBot(w, "json-settings-yes", T.IdYes, T.IdOk);
+            T.Inv(w, "ImportJsonFile", file);
+            texts = await bot.Done(2);
+            T.Ok(Appearance.Current == wanted && !menuOn.IsChecked && !SshView.RightClickMenu && File.ReadAllLines(store)[17] == "0", "套用：外觀和開關都換了，也存起來");
+            T.Eq((string)((ComboBoxItem)((ComboBox)T.Fld(open, "Themes")!).SelectedItem).Tag, "dark", "開著的設定視窗跟著更新");
+            T.Has(texts[^1], T.Tr("已套用外觀和開關的設定。"), "結果有說明");
+            open.Close();
+            File.WriteAllText(file, """{"Version":1,"Settings":{"Appearance":{"Theme":"x","Palette":"y","Accent":"ContextColor file://127.0.0.9/a.icc 1,1,1,1","UiFont":"file://127.0.0.9/s/#F","CodeFont":"\\\\127.0.0.9\\s\\#F","TerminalSize":999},"Switches":{"RequireHello":true,"TerminalMenuOn":true}}}""");
+            bot = new DialogBot(w, "json-settings-evil", T.IdYes, T.IdOk);
+            T.Inv(w, "ImportJsonFile", file);
+            await bot.Done(2);
+            T.Ok(Appearance.Current == new Appearance.Settings() && menuOn.IsChecked && !hello.IsChecked, "看不懂的值用預設；字型與顏色不收路徑；安全的開關不能從檔案改");
+            Appearance.Set(was);
+        }
+
         T.Section("匯出視窗");
         var export = new ExportDialog(3, 1, 4, 2) { Owner = w, ShowActivated = false };
         export.Show();
@@ -247,6 +288,7 @@ static class UiTests
         PasswordBox p1 = (PasswordBox)T.Fld(export, "PassBox")!, p2 = (PasswordBox)T.Fld(export, "AgainBox")!;
         ((CheckBox)T.Fld(export, "PasswordsBox")!).IsChecked = true;
         T.Ok(exportButton.IsEnabled && export.Password == null && !export.IncludePasswords, "預設不加密，也不能包含登入密碼");
+        T.Ok(export.IncludeSettings, "預設包含外觀和開關");
         await Task.Delay(300);
         T.Shot(export, "export-plain");
         encryptBox.IsChecked = true;

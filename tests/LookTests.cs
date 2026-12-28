@@ -303,7 +303,7 @@ static class LookTests
         d.Languages.SelectedItem = d.Languages.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == language);
         T.Eq(Saved()[12], language, "語言選回來");
 
-        T.Inv(w, "ExportTo", System.IO.Path.Combine(T.Data, "list.json"), null, false);
+        T.Inv(w, "ExportTo", System.IO.Path.Combine(T.Data, "list.json"), null, false, false);
         T.Has(d.StatusText.Text, "2", "匯出後在設定視窗說明結果");
         _ = w.Dispatcher.BeginInvoke(() => Click(d.Accounts));
         AccountsDialog? accounts = null;

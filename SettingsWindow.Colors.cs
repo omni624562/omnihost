@@ -107,7 +107,7 @@ public partial class SettingsWindow
         foreach (RadioButton r in panel.Children) r.IsChecked = (string?)r.Tag == color;
     }
 
-    void Refresh()
+    internal void Refresh()
     {
         var now = Appearance.Current;
         _showing = true;

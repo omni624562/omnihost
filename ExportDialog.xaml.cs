@@ -11,6 +11,8 @@ public partial class ExportDialog : Window
     public string? Password => EncryptBox.IsChecked == true ? PassBox.Password : null;
     public bool IncludePasswords => EncryptBox.IsChecked == true && PasswordsBox.IsChecked == true;
 
+    public bool IncludeSettings => SettingsBox.IsChecked == true;
+
     public ExportDialog(int servers, int tunnels, int snippets, int sets)
     {
         InitializeComponent();

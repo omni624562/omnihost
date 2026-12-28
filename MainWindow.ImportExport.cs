@@ -19,10 +19,25 @@ public partial class MainWindow
         public List<Snippet> Snippets { get; set; } = [];
         /// <summary>連線組合；裡面的分頁用 Servers 的識別碼。</summary>
         public List<ConnectionSet> Sets { get; set; } = [];
+        /// <summary>外觀和「連線」分區的開關；匯出時可以選擇不包含。</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public ExportSettings? Settings { get; set; }
         /// <summary>伺服器、tunnel 或共用帳號的識別碼 → 登入密碼。</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<Guid, string>? Passwords { get; set; }
     }
+
+    sealed class ExportSettings
+    {
+        public Appearance.Settings Appearance { get; set; } = new();
+        /// <summary>開關的名稱（見 Carried）→ 開或關。</summary>
+        public Dictionary<string, bool> Switches { get; set; } = [];
+    }
+
+    /// <summary>跟著匯出檔走的開關：設定的「連線」分區。安全、語言、AI 與關閉視窗的方式由每台電腦自己決定。</summary>
+    (string Name, Option Option, RoutedEventHandler Changed)[] Carried =>
+        [(nameof(FollowWindowSize), FollowWindowSize, FollowWindowSize_Click), (nameof(ClipboardSync), ClipboardSync, (_, _) => SaveSettings()), (nameof(ShowHostStatus), ShowHostStatus, ShowHostStatus_Click),
+         (nameof(TerminalMenuOn), TerminalMenuOn, TerminalMenuOn_Click), (nameof(TabAlerts), TabAlerts, TabAlerts_Click)];
 
     static readonly System.Text.Json.JsonSerializerOptions ExportOptions = new() { WriteIndented = true };
     /// <summary>匯入時不接受把文字欄位寫成 null 的檔案（當成格式錯誤）；程式裡這些欄位一律不是 null。</summary>
@@ -37,13 +52,14 @@ public partial class MainWindow
             Title = L.T("匯出伺服器清單"), Filter = L.T("OmniHost 伺服器清單 (*.json)|*.json"),
             FileName = L.F($"OmniHost 伺服器清單 {DateTime.Now:yyyyMMdd}.json"),
         };
-        if (dlg.ShowDialog(DialogOwner) == true) ExportTo(dlg.FileName, options.Password, options.IncludePasswords);
+        if (dlg.ShowDialog(DialogOwner) == true) ExportTo(dlg.FileName, options.Password, options.IncludePasswords, options.IncludeSettings);
     }
 
     /// <summary>寫出匯出檔。password = null 時不加密，也一定不含登入密碼。</summary>
-    void ExportTo(string path, string? password, bool includePasswords)
+    void ExportTo(string path, string? password, bool includePasswords, bool includeSettings)
     {
         var file = new ExportFile { Servers = _servers, Tunnels = _tunnels, Accounts = AccountStore.All.FindAll(a => AccountStore.UsedBy(a).Count > 0), Snippets = SnippetStore.Load(), Sets = _sets };
+        if (includeSettings) file.Settings = new() { Appearance = Appearance.Current, Switches = Carried.ToDictionary(c => c.Name, c => c.Option.IsChecked) };
         if (password != null && includePasswords)
         {
             file.Passwords = [];
@@ -118,7 +134,11 @@ public partial class MainWindow
         var snippets = SnippetStore.Load();
         var newSnippets = (file?.Snippets ?? []).Where(s => !string.IsNullOrWhiteSpace(s.Command) && !(s.Name + s.Group + s.Command).Any(x => char.IsControl(x) && x != '\t'))
                                                 .DistinctBy(s => s.Command).Where(s => !snippets.Any(x => x.Command == s.Command)).ToList();
-        if (file == null || (file.Servers.Count == 0 && file.Tunnels.Count == 0 && file.Snippets.Count == 0))
+        // 和這台電腦不同的才問要不要套用
+        var look = file?.Settings is { } fs ? Appearance.Checked(fs.Appearance) : Appearance.Current;
+        var switches = Carried.Where(c => file?.Settings?.Switches.TryGetValue(c.Name, out bool on) == true && on != c.Option.IsChecked).ToList();
+        bool settings = look != Appearance.Current || switches.Count > 0;
+        if (file == null || (file.Servers.Count == 0 && file.Tunnels.Count == 0 && file.Snippets.Count == 0 && !settings))
         {
             MessageBox.Show(DialogOwner, L.T("這個檔案裡沒有伺服器。"), L.T("匯入"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
@@ -143,6 +163,13 @@ public partial class MainWindow
                                            L.T("加入"), L.T("不加入指令片段"), L.T("不匯入"), mono: string.Join("\n", newSnippets.Select(Describe)), after: L.T("來源不明或看不懂上面的內容時，請不要加入。"));
             if (answer is not (MessageBoxResult.Yes or MessageBoxResult.No)) return;
             if (answer == MessageBoxResult.No) newSnippets.Clear();
+        }
+        if (settings)
+        {
+            var answer = ConfirmDialog.Ask(DialogOwner, L.T("匯入伺服器清單"), L.T("檔案裡有外觀和開關的設定，要套用到這台電腦嗎？\n\n會換掉這台電腦目前的外觀、字型和「連線」的開關。不套用也會匯入伺服器。"),
+                                           L.T("套用"), L.T("不套用"), L.T("不匯入"));
+            if (answer is not (MessageBoxResult.Yes or MessageBoxResult.No)) return;
+            settings = answer == MessageBoxResult.Yes;
         }
         int addedT = 0, addedS = 0, skipped = 0, restored = 0;
         // 只還原這次加入的項目；這台電腦已經存了同一台主機的密碼時，保留原本的
@@ -185,6 +212,12 @@ public partial class MainWindow
             _sets.Add(new ConnectionSet { Name = set.Name, Tabs = tabs });
             addedSets++;
         }
+        if (settings)
+        {
+            Appearance.Set(look);
+            foreach (var (_, option, changed) in switches) { option.IsChecked = !option.IsChecked; changed(this, new()); }
+            _settings?.Refresh();
+        }
         SetStore.Save(_sets);
         ServerStore.Save(_servers);
         TunnelStore.Save(_tunnels);
@@ -192,6 +225,7 @@ public partial class MainWindow
         _ = CheckOnlineAsync();
         MessageBox.Show(DialogOwner, L.F($"已加入 {addedS} 台伺服器、{addedT} 台跳板主機") + (skipped > 0 ? L.F($"，略過 {skipped} 項已存在的。") : L.T("。")) +
                               (newSnippets.Count + addedSets > 0 ? "\n" + L.F($"另外加入 {newSnippets.Count} 個指令片段、{addedSets} 個連線組合。") : "") +
+                              (settings ? "\n" + L.T("已套用外觀和開關的設定。") : "") +
                               (file.Passwords != null ? "\n\n" + L.F($"已還原 {restored} 組登入密碼。") : L.T("\n\n檔案裡沒有登入密碼，第一次連線時需要再輸入。")),
                         L.T("匯入伺服器清單"), MessageBoxButton.OK, MessageBoxImage.Information);
     }

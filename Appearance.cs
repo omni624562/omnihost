@@ -49,6 +49,15 @@ static class Appearance
         return new();
     }
 
+    /// <summary>匯入檔裡的外觀：看不懂的值用預設的。字型只收這台電腦有的（這裡沒有的字型用不到，來路不明的字型路徑也不能打開）。</summary>
+    public static Settings Checked(Settings s)
+    {
+        static string Font(string name) => Fonts.SystemFontFamilies.Any(f => f.Source == name) ? name : "";
+        return new(s.Theme is "light" or "dark" ? s.Theme : "", Palettes.All.Any(p => p.Key == s.Palette) ? s.Palette : "",
+                   s.Accent.Length == 7 && s.Accent[0] == '#' && s.Accent.Skip(1).All(char.IsAsciiHexDigit) ? s.Accent : "",
+                   Font(s.UiFont), Font(s.CodeFont), s.TerminalSize is >= MinSize and <= MaxSize ? s.TerminalSize : 0);
+    }
+
     public static void Set(Settings settings)
     {
         if (settings == Current) return;

@@ -6,6 +6,8 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <StackPanel Margin="20">
         <TextBlock x:Name="Summary" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <CheckBox x:Name="SettingsBox" Content="{local:T '也包含外觀和開關的設定'}" IsChecked="True" Margin="0,0,0,8"
+                  ToolTip="{local:T '外觀、字型和「連線」的開關；不含安全、語言與 AI 的設定'}"/>
         <CheckBox x:Name="EncryptBox" Content="{local:T '用密碼加密檔案'}" Click="Update"/>
         <StackPanel x:Name="EncryptPanel" Margin="28,8,0,0" Visibility="Collapsed">
             <TextBlock Text="{local:T '檔案密碼（至少 8 個字）'}" Margin="0,0,0,4"/>
