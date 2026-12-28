@@ -385,7 +385,7 @@ public partial class MainWindow
         _ = CheckOnlineAsync();
         foreach (var t in _tabs.Where(t => t.View?.Profile == p))
         {
-            t.Title.Text = TabTitle(t.View!, t.Number);
+            ShowTabName(t);
             UpdateTabColor(t);
         }
     }
@@ -402,7 +402,7 @@ public partial class MainWindow
         _ = CheckOnlineAsync();
         foreach (var t in _tabs.Where(t => t.View?.Profile == p))
         {
-            t.Title.Text = TabTitle(t.View!, t.Number); // 開著的分頁跟著改名
+            ShowTabName(t); // 開著的分頁跟著改名
             UpdateTabColor(t); // 顏色標籤可能改了
         }
         foreach (var ssh in _tabs.Select(t => t.View).OfType<SshView>().Where(v => v.Profile == p)) ssh.ApplyAppearance(); // 字型、配色可能改了

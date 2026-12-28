@@ -246,6 +246,13 @@ static class T
     public static void PickTab(MainWindow w, object tab, string zh) =>
         TabMenu(w, tab).Single(m => (string)m.Header == Tr(zh)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 
+    /// <summary>分頁選單的「分割窗格」：右邊開哪一台（null = 這一台）。</summary>
+    public static void PickSplit(MainWindow w, object tab, string? server = null)
+    {
+        var items = TabMenu(w, tab).Single(m => (string)m.Header == Tr("分割窗格")).Items.OfType<MenuItem>().ToList();
+        (server == null ? items[0] : items.Single(m => m.IsEnabled && (string)m.Header == server)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    }
+
     public static List<object> Tabs(MainWindow w) => ((IEnumerable)Fld(w, "_tabs")!).Cast<object>().ToList();
     public static List<ServerProfile> Servers(MainWindow w) => (List<ServerProfile>)Fld(w, "_servers")!;
 }

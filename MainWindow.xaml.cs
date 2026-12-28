@@ -39,6 +39,9 @@ public partial class MainWindow : Window
         public Border? ColorStrip;
         /// <summary>SSH 終端機分頁的右側分割窗格（null = 沒分割）。</summary>
         public SshView? Split;
+        /// <summary>右側窗格用的密碼（只放在記憶體），以及右側是別台時的連線記錄。</summary>
+        public string? SplitPass;
+        public ConnectionLog.Session? SplitLog;
         /// <summary>這個分頁連線用的密碼（分割窗格再連一條用，只放在記憶體）。</summary>
         public string? Pass;
         /// <summary>同一台伺服器的第幾個分頁（SSH 可開多個）。</summary>
@@ -214,7 +217,7 @@ public partial class MainWindow : Window
         // 記下開著的連線分頁（依分頁順序；檔案分頁加 f），下次啟動可重開
         _openTabsAtClose = string.Join("\t", _tabs.Where(t => t.View is { State: not SessionState.Ended } and not SshView { TailPath: not null })
                                                   .Select(TabKey));
-        foreach (var t in _tabs) { t.View?.Close(); (t.Content as MultiRunView)?.Stop(); t.Log?.Ended(null); t.Split?.Close(); TakeWindow(t)?.Dismiss(); }
+        foreach (var t in _tabs) { t.View?.Close(); (t.Content as MultiRunView)?.Stop(); t.Log?.Ended(null); EndSplit(t); TakeWindow(t)?.Dismiss(); }
         RemoteEdits.CleanUp();
         SaveSettings();
         if (_updating)

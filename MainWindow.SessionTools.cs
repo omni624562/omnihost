@@ -13,25 +13,61 @@ public partial class MainWindow
 {
     // ── SSH 分割窗格 ─────────────────────────────────────
 
-    /// <summary>右邊再開一個連到同一台的終端機；再選一次關閉右邊窗格。</summary>
-    void ToggleSplit()
+    /// <summary>「分割窗格」的子選單：右邊開同一台，或清單裡的另一台 SSH。</summary>
+    void FillSplit(MenuItem menu, Tab tab)
     {
-        if (_active.Split != null) CloseSplit(_active);
-        else OpenSplit(_active);
+        MenuItem Item(string text, ServerProfile? other)
+        {
+            var item = new MenuItem { Header = text.Replace("_", "__") };
+            item.Click += (_, _) => Dispatcher.BeginInvoke(() => { SelectTab(tab); if (_active == tab) OpenSplit(tab, other); }); // 等選單關好再動分頁
+            menu.Items.Add(item);
+            return item;
+        }
+        Item(L.F($"這一台（{tab.View!.Profile.DisplayName}）"), null);
+        foreach (var group in _servers.Where(s => s.Kind == ServerKind.Ssh && s != tab.View.Profile).GroupBy(s => s.Group).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+            menu.Items.Add(new Separator());
+            if (group.Key.Length > 0) menu.Items.Add(new MenuItem { Header = group.Key.Replace("_", "__"), IsEnabled = false, FontSize = 12 });
+            foreach (var s in group) Item(s.DisplayName, s);
+        }
     }
 
-    void OpenSplit(Tab tab)
+    /// <summary>右邊再開一個終端機。</summary>
+    /// <param name="other">連到另一台；null = 和左邊同一台（沿用密碼）。</param>
+    /// <param name="ask">密碼剛被拒絕：重新問，不用存著的。</param>
+    void OpenSplit(Tab tab, ServerProfile? other = null, string? pass = null, bool ask = false)
     {
         if (tab.View is not SshView main || tab.Content is not Grid host || tab.Split != null) return;
-        var split = new SshView(main.Profile, main.Tunnel)
+        var profile = other ?? main.Profile;
+        var tunnel = other == null ? main.Tunnel : _tunnels.FirstOrDefault(t => t.Id == other.TunnelId);
+        if (other == null) pass = tab.Pass;
+        else
+        {
+            if (other.TunnelId != null && tunnel == null)
+            {
+                SetStatus(L.F($"找不到「{other.DisplayName}」設定的跳板主機，請編輯伺服器重新選擇"), DotError);
+                return;
+            }
+            if (!other.UsesKeyFile && pass == null)
+            {
+                if (!ask) pass = (OpenTerminal(other) is { } open ? KnownPass(open) : null) ?? (other.RememberPassword || other.AccountId != null ? other.LoadPassword() : null);
+                if (pass == null)
+                {
+                    var dlg = new PasswordDialog((ask ? L.T("帳號或密碼錯誤，請重新輸入密碼。") + "\n" : "") + L.F($"連線到「{other.DisplayName}」（{other.Address}）"), false, showRemember: false) { Owner = Window.GetWindow(host) ?? this };
+                    if (dlg.ShowDialog() != true) return;
+                    pass = dlg.Password;
+                }
+            }
+        }
+        var split = new SshView(profile, tunnel)
         {
             VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
-            AskPassphrase = () => AskKeyPassphrase(main.Profile),
-            SessionName = SessionName(tab.Number, split: true) + (main.TailPath != null ? "-tail" : ""),
+            AskPassphrase = () => AskKeyPassphrase(profile),
+            SessionName = other != null ? SideSessionName(other) : SessionName(tab.Number, split: true) + (main.TailPath != null ? "-tail" : ""),
         };
         split.ProfileChanged += () => ServerStore.Save(_servers);
         split.CloseRequested += () => CloseSplit(tab);
-        split.ReconnectRequested += () => { CloseSplit(tab); OpenSplit(tab); };
+        split.ReconnectRequested += () => { CloseSplit(tab); OpenSplit(tab, other, split.LogonFailed ? null : pass, split.LogonFailed); };
         split.BuildMenu = selected => TerminalMenu(tab, split, selected);
         AlertWhenCommandEnds(tab, split);
         host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -45,19 +81,93 @@ public partial class MainWindow
         Grid.SetColumn(split, 2);
         host.Children.Add(splitter);
         host.Children.Add(split);
-        tab.Split = split;
+        (tab.Split, tab.SplitPass) = (split, pass);
+        if (other != null)
+        {
+            // 左右不同台：上面各自寫是哪一台，免得打錯台
+            host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            host.RowDefinitions.Add(new RowDefinition());
+            Grid.SetRow(main, 1);
+            Grid.SetRow(split, 1);
+            Grid.SetRowSpan(splitter, 2);
+            host.Children.Add(PaneName(tab, main, 0));
+            host.Children.Add(PaneName(tab, split, 2));
+            var log = tab.SplitLog = new(other, false);
+            split.LoggedIn += () =>
+            {
+                log.Connected();
+                other.LastConnected = DateTime.Now;
+                ServerStore.Save(_servers);
+                if (tunnel != null) TunnelStore.Save(_tunnels); // 可能更新了 tunnel 的「記住密碼」
+            };
+            ShowTabName(tab);
+        }
         UpdateToolbar();
-        _ = split.RunAsync(tab.Pass, _tunnelManager);
+        _ = RunSplitAsync(split, pass, tab.SplitLog);
+    }
+
+    async Task RunSplitAsync(SshView split, string? pass, ConnectionLog.Session? log)
+    {
+        await split.RunAsync(pass, _tunnelManager);
+        log?.Ended(split.EndError?.Split('\n')[0]);
+    }
+
+    /// <summary>右邊開別台時用的 tmux 工作：和那一台自己的分頁、其他分頁的右邊都不能同名，不然會接到同一個畫面。</summary>
+    string SideSessionName(ServerProfile p)
+    {
+        var used = _tabs.Where(t => t.Split?.Profile == p).Select(t => t.Split!.SessionName).ToHashSet();
+        return Enumerable.Range(1, used.Count + 1).Select(n => "omnihost-side" + (n > 1 ? $"-{n}" : "")).First(n => !used.Contains(n));
+    }
+
+    /// <summary>窗格上面的名稱列：連線狀態、哪一台，右邊的可以關閉。</summary>
+    Border PaneName(Tab tab, SshView view, int column)
+    {
+        var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = StateBrush(view), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        view.Changed += () => dot.Fill = StateBrush(view);
+        var row = new DockPanel { Children = { dot } };
+        if (view == tab.Split)
+        {
+            var close = new Button { Content = "\uE711", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 10, Padding = new Thickness(8, 5, 8, 5),
+                                     Background = Brushes.Transparent, BorderThickness = default, ToolTip = L.T("關閉右邊窗格") };
+            System.Windows.Automation.AutomationProperties.SetName(close, L.T("關閉右邊窗格"));
+            close.Click += (_, _) => CloseSplit(tab);
+            DockPanel.SetDock(close, Dock.Right);
+            row.Children.Add(close);
+        }
+        row.Children.Add(new TextBlock { Text = view.Profile.DisplayName, ToolTip = view.Profile.Address, FontWeight = FontWeights.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        var bar = new Border { Child = row, Height = 30, Padding = new Thickness(12, 0, 4, 0) };
+        bar.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush"); // 後面是黑的，不能用半透明的
+        Grid.SetColumn(bar, column);
+        return bar;
+    }
+
+    /// <summary>分頁的名稱；右邊開著別台時兩台都寫。</summary>
+    void ShowTabName(Tab tab)
+    {
+        tab.Title.Text = TabTitle(tab.View!, tab.Number) + (tab.Split is { } right && right.Profile != tab.View!.Profile ? " ｜ " + right.Profile.DisplayName : "");
+        tab.Window?.Refresh(tab.Title.Text, StateBrush(tab.View!));
+        if (_active == tab) Title = tab.Title.Text + " - OmniHost";
     }
 
     void CloseSplit(Tab tab)
     {
         if (tab.Split is not { } split || tab.Content is not Grid host) return;
+        EndSplit(tab);
         tab.Split = null;
-        split.Close();
         foreach (var child in host.Children.OfType<UIElement>().Where(c => c != tab.View).ToList()) host.Children.Remove(child);
         host.ColumnDefinitions.Clear();
+        host.RowDefinitions.Clear();
+        Grid.SetRow((UIElement)tab.View!, 0);
+        ShowTabName(tab);
         if (_active == tab) { UpdateToolbar(); tab.View?.FocusScreen(); }
+    }
+
+    /// <summary>中斷右邊的連線；分頁或程式要關閉時也用這個。</summary>
+    static void EndSplit(Tab tab)
+    {
+        tab.Split?.Close();
+        tab.SplitLog?.Ended(null);
+        (tab.SplitLog, tab.SplitPass) = (null, null);
     }
 
     /// <summary>標題列的記錄按鈕（記錄中才有）：打開和分頁選單「存下終端機內容」相同的選單。</summary>
@@ -146,7 +256,7 @@ public partial class MainWindow
             menu.Items.Add(new Separator());
             Item("\uE721", L.T("搜尋這段文字"), () => ssh.OpenSearch(text), oneLine);
             if (AiSettings.Current.Enabled) Item("\uE8BD", L.T("問 AI 助理"), () => ssh.AskAi(selected), live, "Ctrl+Shift+A");
-            if (RemotePathIn(text) is { } path) Item("\uE8B7", L.T("在檔案（SFTP）開啟"), () => OpenCounterpart(tab, path));
+            if (RemotePathIn(text) is { } path) Item("\uE8B7", L.T("在檔案（SFTP）開啟"), () => OpenCounterpart(tab, path, ssh));
             return menu;
         }
         Item("\uE77F", L.T("貼上"), ssh.PasteClipboard, live, "Ctrl+Shift+V");

@@ -252,7 +252,8 @@ public partial class MainWindow
                 FillSnippets(Item("\uE943", L.T("指令片段"), null), tab, ssh);
                 if (AiSettings.Current.Enabled) Item("\uE8BD", L.T("AI 助理"), Here(ssh.ToggleAi), keys: "Ctrl+Shift+A");
             }
-            if (live || tab.Split != null) Item("\uE8A0", tab.Split != null ? L.T("關閉右邊窗格") : L.T("分割窗格（右邊再開一個終端機）"), Here(ToggleSplit));
+            if (tab.Split != null) Item("\uE8A0", L.T("關閉右邊窗格"), Here(() => CloseSplit(tab)));
+            else if (live) FillSplit(Item("\uE8A0", L.T("分割窗格"), null), tab);
             if (live) Item("\uEC05", L.T("同步輸入"), Here(ToggleBroadcast), check: _broadcast);
             if (live || ssh.LogPath != null) FillLog(Item("\uE7C8", L.T("存下終端機內容"), null), tab, ssh);
         }
@@ -433,7 +434,7 @@ public partial class MainWindow
         tab.View?.Close();
         (tab.Content as MultiRunView)?.Stop();
         tab.Log?.Ended(null); // 使用者自己關的；已經中斷的在 ConnectToAsync 記過了
-        tab.Split?.Close();
+        EndSplit(tab);
         int index = _tabs.IndexOf(tab);
         _tabs.Remove(tab);
         TabStrip.Children.Remove(tab.Header);
@@ -475,16 +476,18 @@ public partial class MainWindow
     /// SSH 終端機 ↔ 檔案（SFTP）：開同一台的另一種分頁，放在這個分頁旁邊，沿用這個分頁的密碼（不必再輸入）；
     /// 那種分頁已經開著就切過去。
     /// </summary>
-    void OpenCounterpart(Tab tab, string? path = null)
+    /// <param name="from">從哪個終端機打開（右邊的窗格可能是別台）；省略 = 分頁本身。</param>
+    void OpenCounterpart(Tab tab, string? path = null, SshView? from = null)
     {
-        if (tab.View is not { Profile.IsSsh: true } view) return;
+        bool right = from != null && from == tab.Split;
+        if ((from ?? tab.View) is not { Profile.IsSsh: true } view) return;
         bool files = view is not SftpView;
         if (_tabs.FirstOrDefault(t => t.View?.Profile == view.Profile && (t.View is SftpView) == files && t.View is not SshView { TailPath: not null } && t.View.State != SessionState.Ended) is { } open)
         {
             SelectTab(open);
             if (path != null && open.View is SftpView sftp) _ = sftp.OpenPathAsync(path);
         }
-        else _ = ConnectToAsync(view.Profile, files, knownPass: KnownPass(tab), at: _tabs.IndexOf(tab) + 1, openPath: path);
+        else _ = ConnectToAsync(view.Profile, files, knownPass: right ? from!.State == SessionState.Connected ? tab.SplitPass : null : KnownPass(tab), at: _tabs.IndexOf(tab) + 1, openPath: path);
     }
 
     void SendCtrlAltDel() => SendCtrlAltDel(_active.View);
@@ -547,8 +550,7 @@ public partial class MainWindow
         ServerStore.Save(_servers);
         foreach (var t in _tabs.Where(t => t.View?.Profile == p))
         {
-            t.Title.Text = TabTitle(t.View!, t.Number);
-            t.Window?.Refresh(t.Title.Text, StateBrush(t.View!));
+            ShowTabName(t);
             (t.View as VncView)?.ApplyViewOnly();
         }
         if (_active.View?.Profile == p) SelectTab(_active); // 視窗標題與工具列

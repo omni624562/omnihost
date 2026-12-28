@@ -15,6 +15,7 @@ static class PaneTests
         var ssh = await ToolTests.Open(w, server);
         await trust.Done(1);
         await Split(w, server, ssh);
+        await SideBySide(w, server, ssh);
         await Fullscreen(w, ssh);
         await SetupKey(w, server);
         await ToolTests.RightClickMenu(w, server);
@@ -30,7 +31,7 @@ static class PaneTests
         SshView? Right() => (SshView?)T.Fld(tab, "Split");
         async Task<SshView> OpenRight()
         {
-            T.PickTab(w, tab, "分割窗格（右邊再開一個終端機）");
+            T.PickSplit(w, tab);
             await T.Until(() => Right() is { State: SessionState.Connected }, 20);
             await Task.Delay(500);
             return Right()!;
@@ -67,13 +68,78 @@ static class PaneTests
 
         var other = await ToolTests.Open(w, server);
         var second = T.Tabs(w).Single(t => T.Fld(t, "View") == other);
-        T.PickTab(w, second, "分割窗格（右邊再開一個終端機）");
+        T.PickSplit(w, second);
         await T.Until(() => T.Fld(second, "Split") is SshView { State: SessionState.Connected }, 20);
         var secondRight = (SshView)T.Fld(second, "Split")!;
         T.Inv(w, "CloseTab", second);
         T.Ok((bool)T.Fld(other, "_closing")! && (bool)T.Fld(secondRight, "_closing")!, "關閉分頁時，兩邊都中斷");
         T.Inv(w, "SelectTab", tab);
         T.Inv(w, "CloseSplit", tab);
+    }
+
+    /// <summary>右邊開另一台。</summary>
+    static async Task SideBySide(MainWindow w, ServerProfile server, SshView left)
+    {
+        T.Section("兩台主機並排");
+        var servers = T.Servers(w);
+        ServerProfile test = new() { Kind = ServerKind.Ssh, Name = "test_1", Group = "測試", Host = "localhost", Port = server.Port, User = "t" }, lost = new() { Kind = ServerKind.Ssh, Name = "lost", Host = "127.0.0.9", User = "t", TunnelId = Guid.NewGuid() };
+        servers.Add(test);
+        servers.Add(lost);
+        var tab = T.Tabs(w).Single(t => T.Fld(t, "View") == left);
+        var title = (TextBlock)T.Fld(tab, "Title")!;
+        string plain = title.Text;
+        SshView? Right() => (SshView?)T.Fld(tab, "Split");
+        try
+        {
+            var menu = T.TabMenu(w, tab).Single(m => (string)m.Header == T.Tr("分割窗格")).Items.OfType<MenuItem>().Select(m => (string)m.Header + (m.IsEnabled ? "" : "*")).ToList();
+            T.Eq(string.Join("|", menu), string.Join("|", T.Tr("這一台（{0}）").Replace("{0}", server.DisplayName.Replace("_", "__")), "lost", "測試*", "test__1"), "選單列出這一台和其他 SSH 伺服器");
+            T.PickSplit(w, tab, "lost");
+            await Task.Delay(300);
+            T.Ok(Right() == null, "跳板主機不在清單裡：不會改成直接連線");
+
+            CredentialStore.Save(test.KeyHost, test.Port, test.User, "x");
+            test.RememberPassword = true;
+            var trust = new DialogBot(w, "side-trust", T.IdYes);
+            T.PickSplit(w, tab, "test__1");
+            T.Ok(await T.Until(() => Right() is { State: SessionState.Connected }, 20), "右邊連上另一台");
+            await trust.Done(1);
+            await Task.Delay(500);
+            var right = Right()!;
+            T.Ok(right.Profile == test && left.Profile == server && right.SessionName == "omnihost-side", "左右是不同台，tmux 工作的名稱也不同");
+            T.Eq(title.Text, plain + " ｜ test_1", "分頁名稱寫出兩台");
+            var host = (Grid)T.Fld(tab, "Content")!;
+            var names = host.Children.OfType<Border>().Select(b => ((DockPanel)b.Child).Children.OfType<TextBlock>().Single().Text);
+            T.Eq(string.Join("|", names), server.DisplayName + "|test_1", "兩邊上面各自寫是哪一台");
+            right.SendInput("only-test\r");
+            await Task.Delay(500);
+            T.Ok((await Js(right, "allText()")).Contains("reply:only-test") && !(await Js(left, "allText()")).Contains("only-test"), "在右邊輸入，只有右邊收到");
+            T.Shot(w, "side-by-side");
+            var log = ConnectionLog.Load().Entries.Where(e => e.Server == test.Id).ToList();
+            T.Ok(log.Count == 1 && ConnectionLog.IsActive(log[0]), "右邊那一台也有連線記錄");
+
+            // 從右邊打開檔案：是右邊那一台
+            int before = T.Tabs(w).Count();
+            T.Inv(w, "OpenCounterpart", tab, "/etc", right);
+            await T.Until(() => T.Tabs(w).Count() > before, 10);
+            var files = T.Tabs(w).Select(t => T.Fld(t, "View")).OfType<SftpView>().Single();
+            T.Ok(files.Profile == test, "從右邊打開檔案，是右邊那一台的");
+            T.Inv(w, "CloseTab", T.Tabs(w).Single(t => T.Fld(t, "View") == files));
+            T.Inv(w, "SelectTab", tab);
+
+            right.SendInput("exit\r");
+            await T.Until(() => right.State == SessionState.Ended, 10);
+            T.Inv(right, "Reconnect_Click", null, null);
+            T.Ok(await T.Until(() => Right() is { State: SessionState.Connected } again && again != right && again.Profile == test, 20), "右邊重新連線，還是同一台");
+            host.Children.OfType<Border>().SelectMany(b => ((DockPanel)b.Child).Children.OfType<Button>()).Single().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            T.Ok(Right() == null && host.Children.Count == 1 && host.RowDefinitions.Count == 0 && title.Text == plain && left.State == SessionState.Connected, "關閉右邊：恢復原本的樣子，左邊還連著");
+            T.Ok(ConnectionLog.Load().Entries.Where(e => e.Server == test.Id).All(e => !ConnectionLog.IsActive(e)), "連線記錄也結束了");
+        }
+        finally
+        {
+            CredentialStore.Delete(test.KeyHost, test.Port);
+            servers.Remove(test);
+            servers.Remove(lost);
+        }
     }
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

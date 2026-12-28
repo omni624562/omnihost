@@ -193,7 +193,7 @@ static class LookTests
         string Names(object t) => string.Join("|", T.TabMenu(w, t).Select(m => (string)m.Header));
         string Want(params string[] zh) => string.Join("|", zh.Select(z => T.Tr(z)));
         string[] common = ["重新連線", "再開一個分頁", "移到獨立視窗", "關閉其他分頁", "關閉右邊的分頁", "中斷連線並關閉分頁"];
-        T.Eq(Names(tab), Want(["搜尋", "指令片段", "分割窗格（右邊再開一個終端機）", "同步輸入", "存下終端機內容", "開啟這台的檔案（SFTP）", "全螢幕", .. common]), "SSH 分頁的功能");
+        T.Eq(Names(tab), Want(["搜尋", "指令片段", "分割窗格", "同步輸入", "存下終端機內容", "開啟這台的檔案（SFTP）", "全螢幕", .. common]), "SSH 分頁的功能");
         T.Eq(Of(T.TabMenu(w, tab)[^1].Foreground), Of(Application.Current.FindResource("SystemFillColorCriticalBrush")), "中斷連線是紅字，在最後");
         foreach (string theme in new[] { "light", "dark" })
         {
@@ -218,7 +218,7 @@ static class LookTests
         await Task.Delay(300);
         T.Eq(await Js("marks.filter(m => m.color === '#6b5200').length"), "0", "關閉搜尋後底色拿掉");
 
-        T.PickTab(w, tab, "分割窗格（右邊再開一個終端機）");
+        T.PickSplit(w, tab);
         T.Ok(await T.Until(() => T.Fld(tab, "Split") is SshView, 5), "可以分割窗格");
         T.Ok(Names(tab).Contains(T.Tr("關閉右邊窗格")), "分割後變成「關閉右邊窗格」");
         T.PickTab(w, tab, "關閉右邊窗格");
@@ -228,7 +228,7 @@ static class LookTests
         var log = (Button)T.Fld(w, "LogButton")!;
         T.Eq(log.Visibility, Visibility.Collapsed, "沒有記錄時，標題列沒有記錄按鈕");
         T.Inv(w, "SelectTab", T.Tabs(w)[0]);
-        T.PickTab(w, tab, "分割窗格（右邊再開一個終端機）");
+        T.PickSplit(w, tab);
         T.Ok(await T.Until(() => T.Fld(w, "_active") == tab && T.Fld(tab, "Split") != null, 5), "在別的分頁上按右鍵選功能，會先切到那個分頁");
         T.Inv(w, "CloseSplit", tab);
 
