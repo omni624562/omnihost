@@ -166,11 +166,13 @@ public partial class MainWindow
         foreach (var s in file.Servers)
         {
             if (Same(s) is { } same) { ids[s.Id] = same.Id; skipped++; continue; }
-            ids[s.Id] = s.Id;
+            Guid inFile = s.Id;
+            if (_servers.Any(x => x.Id == inFile)) s.Id = Guid.NewGuid(); // 匯出後改過主機的同一台：當成另一台，識別碼不能重複
+            ids[inFile] = s.Id;
             if (AccountStore.Find(s.AccountId) is { } account) s.User = account.User; else s.AccountId = null; // 找不到共用帳號就各自輸入密碼
             if (s.TunnelId is { } tid && !_tunnels.Any(x => x.Id == tid)) s.TunnelId = null; // 找不到 tunnel 就改直接連線
             _servers.Add(s);
-            Restore(s.Id, s.KeyHost, s.Port, s.User, s.RememberPassword);
+            Restore(inFile, s.KeyHost, s.Port, s.User, s.RememberPassword);
             addedS++;
         }
         if (newSnippets.Count > 0) SnippetStore.Save([.. snippets, .. newSnippets]);

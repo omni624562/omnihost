@@ -213,6 +213,22 @@ static class UiTests
             texts = await bot.Done(2);
             T.Ok(!texts[0].Contains("rm x") && !texts[0].Contains("rm y") && SnippetStore.Load().Count == 2, "藏了換行的片段不收；選不加入就不加");
             sets.Clear();
+            Forget();
+
+            // 匯出之後改過主機的伺服器：再匯入是另一台，識別碼不能和原本的一樣
+            var moved = new ServerProfile { Kind = ServerKind.Vnc, Name = "imp-moved", Host = "127.0.0.45", Port = 1 };
+            servers.Add(moved);
+            sets.Add(new ConnectionSet { Name = "imp-old", Tabs = [moved.Id.ToString("N")] });
+            T.Inv(w, "ExportTo", more, null, false);
+            sets.Clear();
+            moved.Host = "127.0.0.46";
+            bot = new DialogBot(w, "json-same-id", T.IdOk);
+            T.Inv(w, "ImportJsonFile", more);
+            await bot.Done(1);
+            var old = servers.SingleOrDefault(s => s.Host == "127.0.0.45");
+            T.Ok(old != null && old.Id != moved.Id, "主機改過的伺服器再匯入：加成另一台，識別碼不重複");
+            T.Eq(sets.SingleOrDefault()?.Tabs.SingleOrDefault(), old?.Id.ToString("N"), "連線組合對到匯入的那一台");
+            sets.Clear();
             SetStore.Save(sets);
             SnippetStore.Save([]);
             Forget();
