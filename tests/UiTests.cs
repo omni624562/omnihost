@@ -370,6 +370,8 @@ static class UiTests
         T.Ok(MiniSsh.PtyRows == rows && MiniSsh.WindowChanges == 0, $"登入時就先留好狀態列的位置，之後沒有再改終端機大小（{MiniSsh.PtyRows} 列，目前 {rows} 列，改了 {MiniSsh.WindowChanges} 次）");
         T.Eq(MiniSsh.TypedText, "", "查詢不經過終端機（沒有打字進去）");
         T.Shot(w, "status");
+        await T.Until(() => MiniSsh.ExecCount > 6, 5);
+        T.Ok(MiniSsh.WatchStarts == 1 && MiniSsh.Watching == 1, $"只下一次指令，主機持續回報（下了 {MiniSsh.WatchStarts} 次）");
 
         T.Section("滑鼠停在狀態列上的細節");
         async Task<string> Js(string script) => System.Text.Json.JsonSerializer.Deserialize<string>((string)await web.CoreWebView2.ExecuteScriptAsync(script))!;
@@ -435,6 +437,7 @@ static class UiTests
         int count = MiniSsh.ExecCount;
         await Task.Delay(1200);
         T.Eq(MiniSsh.ExecCount, count, "關掉後不再向主機查詢");
+        T.Eq(MiniSsh.Watching, 0, "主機上的回報也停了");
         T.Eq(File.ReadAllLines(Path.Combine(T.Data, "settings.txt")).ElementAtOrDefault(13), "0", "開關有存進設定檔");
         item.IsChecked = true;
         T.Inv(w, "ShowHostStatus_Click", null, null);
@@ -454,7 +457,7 @@ static class UiTests
         await Task.Delay(700);
         count = MiniSsh.ExecCount;
         await Task.Delay(1200);
-        T.Ok(w.WindowState == WindowState.Minimized && MiniSsh.ExecCount == count, "最小化時不向主機查詢");
+        T.Ok(w.WindowState == WindowState.Minimized && MiniSsh.ExecCount == count && MiniSsh.Watching == 0, "最小化時不向主機查詢");
         ShowWindow(hwnd, 4); // 還原，不搶焦點
         await T.Until(() => MiniSsh.ExecCount > count, 5);
         T.Ok(MiniSsh.ExecCount > count, "還原後繼續查");

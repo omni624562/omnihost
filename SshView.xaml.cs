@@ -293,7 +293,7 @@ public partial class SshView : UserControl, ISessionView
         core.WebMessageReceived += OnWebMessage;
         core.NewWindowRequested += (_, e) => e.Handled = true; // 頁面不開新視窗，網址一律由 OpenUrl 處理
         await core.AddScriptToExecuteOnDocumentCreatedAsync("window.L10N = " + L.Json); // 終端機網頁的文字也跟著介面語言
-        _statusReserved = HostStatusEnabled;
+        _statusReserved = ShowsStatus;
         if (_statusReserved) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.HOST_STATUS = true"); // 頁面先留狀態列的位置
         if (FollowsApp) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.COLORS = " + JsonSerializer.Serialize(Appearance.TerminalColors)); // 一開始就是這個顏色，不會先閃一下黑底
         core.Navigate("https://omnihost.terminal/terminal.html");
@@ -534,7 +534,8 @@ public partial class SshView : UserControl, ISessionView
     /// 預設關閉：開啟後每台 SSH 主機都會被定時另外執行查詢指令，有登入通知、稽核或兩步驟驗證的主機不適合。
     /// </summary>
     public static bool HostStatusEnabled { get; set; }
-    /// <summary>多久查一次主機狀態。</summary>
+    static bool ShowsStatus => HostStatusEnabled;
+    /// <summary>每次重新執行指令時，多久查一次主機狀態（持續回報的間隔寫在 HostStatus.Watch）。</summary>
     internal static TimeSpan HostStatusInterval = TimeSpan.FromSeconds(5);
     /// <summary>原本查得到的主機連續查不到時，隔多久再試一次。</summary>
     internal static TimeSpan HostStatusRetryInterval = TimeSpan.FromSeconds(30);
@@ -545,7 +546,8 @@ public partial class SshView : UserControl, ISessionView
 
     /// <summary>
     /// 連線期間定時查主機狀態（見 HostStatus），送給頁面顯示在底部。
-    /// 分頁沒顯示、視窗最小化或開關關掉時不查。
+    /// 能持續回報的連線只執行一次指令（HostStatus.Watch）；經由跳板主機 ssh 的本來就共用一個登入，照舊每次問。
+    /// 分頁沒顯示、視窗最小化或開關關掉時不查，也關掉回報。
     /// 連續兩次查不到（指令失敗、逾時、回應看不懂）就收起狀態列：從來沒查到過的主機當成不支援，不再查；
     /// 原本查得到的隔久一點再試。開關關掉再打開會重新開始。
     /// </summary>
@@ -555,10 +557,13 @@ public partial class SshView : UserControl, ISessionView
         bool shown = _statusReserved, worked = false, gaveUp = false;
         int failures = 0;
         var second = TimeSpan.FromSeconds(1);
+        RemoteFeed? feed = null;
+        void Stop() { feed?.Dispose(); feed = null; }
         while (!_closing && _remote == remote && remote.IsConnected)
         {
-            if (!HostStatusEnabled)
+            if (!ShowsStatus)
             {
+                Stop();
                 if (shown) { PostStatus(null); shown = false; }
                 (previous, gaveUp, failures) = (null, false, 0);
                 await Task.Delay(500);
@@ -566,18 +571,20 @@ public partial class SshView : UserControl, ISessionView
             }
             if (gaveUp || !IsVisible || Window.GetWindow(this)?.WindowState == WindowState.Minimized)
             {
+                Stop();
                 await Task.Delay(500);
                 continue;
             }
             HostStatus? now = null;
             try
             {
-                now = HostStatus.Parse(await Task.Run(() => remote.Run(HostStatus.Command, 8).Output));
+                now = HostStatus.Parse(await Task.Run(() => (feed ??= remote.Feed(HostStatus.Watch)) is { } f ? f.Next(HostStatus.End, 13) : remote.Run(HostStatus.Command, 8).Output));
             }
             catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException) { }
-            if (_closing) return;
+            if (_closing) break;
             if (now == null)
             {
+                Stop();
                 if (++failures >= 2)
                 {
                     if (shown) { PostStatus(null); shown = false; } // 不留著過期的數字
@@ -588,11 +595,12 @@ public partial class SshView : UserControl, ISessionView
                 continue;
             }
             (failures, worked) = (0, true);
-            if (previous != null) { PostStatus(now.Items(previous)); shown = true; }
+            if (previous != null && ShowsStatus) { PostStatus(now.Items(previous)); shown = true; }
             // 第一次只隔一秒就再查，CPU 用量要兩次取樣才算得出來
-            await Task.Delay(previous == null && HostStatusInterval > second ? second : HostStatusInterval);
+            if (feed == null) await Task.Delay(previous == null && HostStatusInterval > second ? second : HostStatusInterval);
             previous = now;
         }
+        Stop();
         if (shown && !_closing) PostStatus(null);
     }
 
@@ -624,7 +632,7 @@ public partial class SshView : UserControl, ISessionView
         _detailBusy = true;
         try
         {
-            while (_detailWanted is { } want && !_closing && HostStatusEnabled && _remote is { IsConnected: true } remote)
+            while (_detailWanted is { } want && !_closing && ShowsStatus && _remote is { IsConnected: true } remote)
             {
                 _detailWanted = null;
                 List<HostStatus.Row>? rows = null;

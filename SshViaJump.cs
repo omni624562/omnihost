@@ -25,13 +25,49 @@ abstract class RemoteCommands : IDisposable
         catch (OperationCanceledException) { throw new TimeoutException(); }
     }
 
+    /// <summary>開始執行會持續輸出的指令（不要在 UI 執行緒呼叫）；不支援時傳回 null，改成每次重新執行。</summary>
+    public virtual RemoteFeed? Feed(string command) => null;
+
     public virtual void Dispose() { }
+}
+
+/// <summary>執行中、持續輸出的指令；Dispose 就關掉通道。</summary>
+sealed class RemoteFeed : IDisposable
+{
+    readonly SshCommand _command;
+    readonly Task _run;
+    readonly StreamReader _reader;
+
+    public RemoteFeed(SshClient ssh, string text)
+    {
+        _command = ssh.CreateCommand(text);
+        _run = _command.ExecuteAsync();
+        _ = _run.ContinueWith(t => _ = t.Exception, TaskScheduler.Default); // 斷線時的錯誤由讀的那一端發現
+        _reader = new(_command.OutputStream, Encoding.UTF8);
+    }
+
+    /// <summary>等到下一個 end 那一行，傳回它前面的內容；指令結束或太久沒有等到就丟出例外，之後不能再用。</summary>
+    public string Next(string end, int seconds)
+    {
+        if (_run.IsFaulted) _run.GetAwaiter().GetResult();
+        using var limit = new Timer(_ => Dispose(), null, seconds * 1000, Timeout.Infinite);
+        var text = new StringBuilder();
+        while (text.Length < 100_000 && _reader.ReadLine() is { } line)
+        {
+            if (line == end) return text.ToString();
+            text.Append(line).Append('\n');
+        }
+        throw new IOException();
+    }
+
+    public void Dispose() => _ = Task.Run(() => { try { _command.Dispose(); } catch (Exception) { } }); // 會等伺服器回應，不要卡住畫面
 }
 
 /// <summary>直接用 SSH 連線的指令通道（連線由呼叫端關閉）。</summary>
 sealed class DirectCommands(SshClient ssh) : RemoteCommands
 {
     public override bool IsConnected => ssh.IsConnected;
+    public override RemoteFeed? Feed(string command) => new(ssh, command);
 
     public override async Task<Result> RunAsync(string text, CancellationToken ct)
     {

@@ -1,4 +1,4 @@
-using System.Buffers.Binary; using System.IO; using System.Net; using System.Net.Sockets; using System.Security.Cryptography; using System.Text;
+using System.Buffers.Binary; using System.IO; using System.Net; using System.Net.Sockets; using System.Security.Cryptography; using System.Text; using OmniHost;
 // 測試用：只聽 127.0.0.1、任何帳密都接受的最小 SSH 伺服器；shell 只會回應，不執行任何指令。
 // 收到的輸入記在 Typed，讓測試確認終端機實際送出了什麼。
 // 另外執行的指令（exec，例如查主機狀態）不會真的執行：回應由測試用 Exec 指定，沒指定就當作找不到指令。
@@ -7,6 +7,23 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
     readonly NetworkStream _s = tcp.GetStream(); Ctr? _in, _out; byte[] _macIn = [], _macOut = []; uint _seqIn, _seqOut; uint _peer, _next; readonly Dictionary<uint, uint> _channels = []; string _line = "";
     public static Func<string, string?>? Exec; public static int ExecCount, ShellCount, PtyRows, WindowChanges;
     // Port 轉送：本機轉送與 SOCKS 開的通道稍後（像真的服務，不和「通道已開」同時到）回「主機:Port」，再照樣回傳收到的資料；遠端轉送由測試呼叫 OpenRemote 假裝有人連進來
+    /// <summary>持續回報的指令（HostStatus.Watch）：每隔 WatchPace 問一次 Exec，看得懂才接著回報，像真的 sh 迴圈；通道關閉就停。WatchStarts 是開始了幾次，Watching 是還在跑幾個。</summary>
+    public static int WatchStarts, Watching; public static TimeSpan WatchPace = TimeSpan.FromMilliseconds(300); readonly HashSet<uint> _closed = [];
+    void Watch(uint own, uint chan, string command) => _ = Task.Run(async () =>
+    {
+        Interlocked.Increment(ref WatchStarts); Interlocked.Increment(ref Watching);
+        try
+        {
+            while (true)
+            {
+                lock (_closed) if (_closed.Contains(own)) return;
+                Interlocked.Increment(ref ExecCount); var result = Exec?.Invoke(command);
+                if (result?.Contains("cpu ") != true) { if (result != null) Put(chan, result); End(chan, 127); return; }
+                Put(chan, result + HostStatus.End + "\n"); await Task.Delay(WatchPace);
+            }
+        }
+        catch (IOException) { } catch (ObjectDisposedException) { } finally { Interlocked.Decrement(ref Watching); }
+    });
     public static uint RefusePort; public static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, (MiniSsh Server, string Address)> RemoteForwards = []; public static volatile string RemoteGot = "";
     readonly HashSet<uint> _echo = [], _remote = []; readonly Dictionary<uint, MiniSftp> _sftp = [];
     /// <summary>當跳板主機用：對要連的「主機:Port」回應拒絕的代碼與說明（代碼 0 = 完全不回應）；Relay 指定時真的轉接到 127.0.0.1 的那個 Port。</summary>
@@ -120,13 +137,14 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
                     if (direct) { _echo.Add(local); var target = $"{to}:{toPort}\n"; _ = Task.Delay(100).ContinueWith(_ => Send(new W().B(94).U(chan).S(target).A)); } break; }
                 case 91: { uint local = r.U(), chan = r.U(); _channels[local] = chan; Send(new W().B(94).U(chan).S("PING\n").A); break; }
                 case 92: r.U(); RemoteGot = "拒絕"; break;
-                case 96: case 97: { uint local = r.U(); if (m[0] == 97 && _relay.Remove(local, out var end)) { end.Close(); break; } bool mine; lock (_remote) mine = _echo.Contains(local) || _remote.Contains(local); if (mine && m[0] == 97) Send(new W().B(97).U(_channels[local]).A); break; }
+                case 96: case 97: { uint local = r.U(); if (m[0] == 97) lock (_closed) _closed.Add(local); if (m[0] == 97 && _relay.Remove(local, out var end)) { end.Close(); break; } bool mine; lock (_remote) mine = _echo.Contains(local) || _remote.Contains(local); if (mine && m[0] == 97) Send(new W().B(97).U(_channels[local]).A); break; }
                 case 98: { uint own = r.U(), chan = _channels[own]; var kind = r.T(); if (r.B() != 0) Send(new W().B(99).U(chan).A);
                     if (kind == "shell") { Interlocked.Increment(ref ShellCount); _peer = chan; Data("Welcome-MOTD\r\n\x1b[32mt@mini\x1b[0m:~$ "); }
                     else if (kind == "pty-req") { r.S(); r.U(); PtyRows = (int)r.U(); WindowChanges = 0; } // 終端機一開始的列數；之後改大小的次數從這裡算起
                     else if (kind == "window-change") Interlocked.Increment(ref WindowChanges);
                     else if (kind == "subsystem") _sftp[own] = new MiniSftp(d => { foreach (var part in d.Chunk(32000)) Send(new W().B(94).U(chan).S(part).A); });
                     else if (kind == "exec" && new R(m[1..]) is var peek && Peek(peek) is var run && run.StartsWith("exec ssh ")) StartSsh(own, chan, run);
+                    else if (kind == "exec" && Peek(new R(m[1..])) == HostStatus.Watch) Watch(own, chan, HostStatus.Watch);
                     else if (kind == "exec") { Interlocked.Increment(ref ExecCount); string? result = Exec?.Invoke(r.T()); if (result != null) Send(new W().B(94).U(chan).S(result).A);
                         Send(new W().B(98).U(chan).S("exit-status").B(0).U(result != null ? 0u : 127u).A); Send(new W().B(96).U(chan).A); Send(new W().B(97).U(chan).A); }
                     break; }

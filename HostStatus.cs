@@ -12,6 +12,17 @@ sealed record HostStatus(long CpuBusy, long CpuTotal, long MemTotalKb, long MemA
     public const string Command = "cat /proc/loadavg; cat /proc/uptime; grep -E '^(MemTotal|MemAvailable|Buffers|Cached|SReclaimable|SwapTotal|SwapFree):' /proc/meminfo; " +
                                   "head -n 1 /proc/stat; grep -c '^cpu[0-9]' /proc/stat; df -Pk /";
 
+    /// <summary>Watch 每一輪的最後一行。</summary>
+    public const string End = "omnihost-end";
+
+    /// <summary>
+    /// 執行一次就持續回報的版本：先隔 1 秒，之後每 5 秒一輪，內容和 Command 相同。
+    /// 數字由 sh 自己讀，每輪只啟動 sleep，df 每 12 輪（約 1 分鐘）一次。通道關閉後寫不出去，會自己結束。
+    /// 整段在單引號裡，不管登入的 shell 是哪一種都交給 sh；所以裡面不能有單引號、反斜線和驚嘆號。
+    /// </summary>
+    public const string Watch = "sh -c 'd=0; s=1; while :; do read -r l </proc/loadavg && echo \"$l\"; read -r l </proc/uptime && echo \"$l\"; while read -r l; do case $l in MemTotal:*|MemAvailable:*|Buffers:*|Cached:*|SReclaimable:*|SwapTotal:*|SwapFree:*) echo \"$l\";; esac; done </proc/meminfo; " +
+                                "n=0; while read -r l; do case $l in \"cpu \"*) echo \"$l\";; cpu*) n=$((n+1));; *) break;; esac; done </proc/stat; echo $n; if [ $d -le 0 ]; then f=$(df -Pk /); d=12; fi; d=$((d-1)); echo \"$f\"; echo " + End + "; sleep $s; s=5; done'";
+
     // 以下只給細節用，讀不到就是 -1（那一列不顯示）
     public long CpuUser { get; init; } = -1;
     public long CpuSystem { get; init; } = -1;

@@ -508,6 +508,9 @@ static class UnitTests
              "不是 Linux 的主機不顯示");
         T.Lacks((string)T.Type("HostStatus").GetField("Command")!.GetRawConstantValue()!, "$", "查詢指令是固定的，不含變數");
 
+        string script = HostStatus.Watch;
+        T.Ok(script.StartsWith("sh -c '") && script.IndexOf('\'', 7) == script.Length - 1 && script.IndexOfAny(['\\', '!', '\n']) < 0, "持續回報的指令：任何登入 shell 都會原樣交給 sh");
+
         T.Section("主機狀態（滑鼠停留的細節）");
         string B(string value, string percent) => string.Format(T.Tr("{0}（{1}）"), value, percent);
         // 某一項的細節：每列「名稱=數值」，後面接說明
