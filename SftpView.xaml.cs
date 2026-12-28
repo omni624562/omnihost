@@ -1033,6 +1033,8 @@ public partial class SftpView : UserControl, ISessionView
             _transferCts.Dispose();
             _transferCts = null;
             UploadButton.IsEnabled = DownloadButton.IsEnabled = true;
+            if (_route.Length > 0) SideButton.IsEnabled = true; // 兩台之間傳檔時才停用；馬上按「接續」要能連回左邊那一台
+            _route = "";
             TransferProgress.Visibility = CancelTransferButton.Visibility = Visibility.Collapsed;
         }
         SetTransferText(result, kind);
@@ -1047,6 +1049,7 @@ public partial class SftpView : UserControl, ISessionView
 
     void ReportProgress(string name, long done)
     {
+        if (_transferCts == null) return; // 傳輸結束後才輪到的回報，不能蓋掉結果
         long now = _transferClock.ElapsedMilliseconds;
         if (now - _lastUiTick < 120) return;
         _lastUiTick = now;

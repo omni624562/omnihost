@@ -205,7 +205,6 @@ static class SftpTests
         await BetweenHosts(w, server);
     }
 
-    /// <summary>兩台主機之間傳檔。測試伺服器的檔案是共用的，所以左右看到的是同一份：剛好也能測「其實是同一台」。</summary>
     static async Task BetweenHosts(MainWindow w, ServerProfile server)
     {
         T.Section("兩台主機之間傳檔");
@@ -282,18 +281,87 @@ static class SftpTests
             T.Ok(MiniSftp.Files["/dst/app/big.bin"].Data.AsSpan().SequenceEqual(big), "左右是同一個檔案時，內容還在");
 
             // 取消
+            MiniSftp.Files.Remove("/home/big.bin"); // 前面的測試留下的：同名會先問，傳輸就不會開始
             await Go("ShowRemoteAsync", "/home");
             MiniSftp.Hold = true;
             _ = Send("UploadButton", left, "big.bin");
-            await T.Until(() => Text().Contains("big.bin") && view.Transferring, 20);
-            await Task.Delay(800);
+            await T.Until(() => MiniSftp.Files.TryGetValue("/home/big.bin", out var f) && f.Data.Length > 6 * MB, 20);
             T.Inv(view, "CancelTransfer_Click", null, null);
             await Task.Delay(300);
             MiniSftp.Hold = false;
-            T.Ok(await T.Until(() => !view.Transferring && side.IsEnabled, 20) && T.Fld(view, "_side") != null, "可以取消，兩邊都還連著：" + Text());
+            T.Ok(await T.Until(() => !view.Transferring && side.IsEnabled, 20) && T.Fld(view, "_side") != null && Text().StartsWith(T.Tr("已取消{0}").Replace("{0}", T.Tr("傳輸"))), "可以取消，兩邊都還連著：" + Text());
+            string cancelled = Text();
+            T.Inv(view, "ReportProgress", "big.bin", 1L);
+            T.Eq(Text(), cancelled, "晚到的進度不會蓋掉結果");
+
+            // 接續：只傳剩下的
+            var resume = (Button)T.Fld(view, "ResumeButton")!;
+            bool Same(string path) => MiniSftp.Files[path].Data.AsSpan().SequenceEqual(big);
+            async Task Resume()
+            {
+                MiniSftp.Written = 0;
+                resume.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                await Task.Delay(200);
+                await T.Until(() => !view.Transferring && side.IsEnabled && !resume.IsVisible, 40);
+                await Task.Delay(300);
+            }
+            T.Ok(resume.IsVisible && !Same("/home/big.bin"), "取消後可以接續");
+            await Resume();
+            T.Ok(Same("/home/big.bin") && MiniSftp.Written is > 0 and < 8 * MB && !resume.IsVisible, $"接續後內容完全相同，只傳了 {MiniSftp.Written / MB} MB：" + Text());
+
+            // 傳到左邊，左邊那台中途斷線：按「接續」會先連回去；資料夾裡做完的檔案不重傳
+            foreach (string f in MiniSftp.Files.Keys.Where(k => k.StartsWith("/dst/")).ToList()) MiniSftp.Files.Remove(f);
+            MiniSftp.Files["/src/app/a-first.bin"] = new() { Data = big[..(3 * MB)] };
+            MiniSftp.Files.Remove("/src/app/sub/big.bin");
+            await Go("ShowLocalAsync", "/dst");
+            await Go("ShowRemoteAsync", "/src");
+            MiniSftp.Hold = true;
+            _ = Send("DownloadButton", right, "app");
+            await T.Until(() => MiniSftp.Files.TryGetValue("/dst/app/big.bin", out var f) && f.Data.Length > 6 * MB, 20);
+            MiniSftp.DropAfter = 0;
+            MiniSftp.Hold = false;
+            T.Ok(await T.Until(() => !view.Transferring && T.Fld(view, "_side") == null && resume.IsVisible, 20) && view.State == SessionState.Connected, "左邊斷線後可以接續：" + Text());
+            bool firstDone = MiniSftp.Files.TryGetValue("/dst/app/a-first.bin", out var first) && first.Data.Length == 3 * MB;
+            await Resume();
+            T.Ok(T.Fld(view, "_side") != null && Path() == "/dst", "先連回左邊那一台，回到原本的資料夾：" + Path());
+            T.Ok(Same("/dst/app/big.bin") && MiniSftp.Files["/dst/app/sub/run.sh"].Data.AsSpan().SequenceEqual(script) && MiniSftp.Files["/dst/app/a-first.bin"].Data.Length == 3 * MB, "接續後全部傳完，內容完全相同：" + Text());
+            T.Ok(MiniSftp.Written < (firstDone ? 10 : 13) * MB, $"做完的不重傳，只傳了 {MiniSftp.Written / MB} MB");
+
+            // 接續前目的地的檔案被換掉：從頭傳，不會接出壞掉的檔案
+            await Go("ShowLocalAsync", "/src/app");
+            await Go("ShowRemoteAsync", "/home");
+            MiniSftp.Files.Remove("/home/big.bin");
+            MiniSftp.Hold = true;
+            _ = Send("UploadButton", left, "big.bin");
+            await T.Until(() => MiniSftp.Files.TryGetValue("/home/big.bin", out var f) && f.Data.Length > 6 * MB, 20);
+            T.Inv(view, "CancelTransfer_Click", null, null);
+            await Task.Delay(300);
+            MiniSftp.Hold = false;
+            await T.Until(() => !view.Transferring && side.IsEnabled, 20);
+            MiniSftp.Files["/home/big.bin"].Data = new byte[7 * MB];
+            await Resume();
+            T.Ok(Same("/home/big.bin"), "目的地的檔案被換掉時從頭傳：" + Text());
+
+            // 傳到右邊，右邊斷線：重新連線後的新分頁接手
+            MiniSftp.Files.Remove("/home/big.bin");
+            MiniSftp.Hold = true;
+            _ = Send("UploadButton", left, "big.bin");
+            await T.Until(() => MiniSftp.Files.TryGetValue("/home/big.bin", out var f) && f.Data.Length > 6 * MB, 20);
+            MiniSftp.DropAfter = 0;
+            MiniSftp.Hold = false;
+            T.Ok(await T.Until(() => view.State == SessionState.Ended, 20), "右邊斷線，分頁結束");
+            T.Inv(w, "CloseTab", T.Tabs(w).Single(t => T.Fld(t, "View") == view));
+            view = await Open(w, server);
+            (left, right, side, resume) = ((ListView)T.Fld(view, "LocalList")!, (ListView)T.Fld(view, "RemoteList")!, (Button)T.Fld(view, "SideButton")!, (Button)T.Fld(view, "ResumeButton")!);
+            T.Eq(Text(), T.Tr("上次從 {0} 傳到 {1} 沒有完成").Replace("{0}", "web_1").Replace("{1}", server.DisplayName), "重新連線後說明上次沒傳完");
+            T.Shot(w, "sftp-two-hosts-resume");
+            await Resume();
+            T.Ok(Same("/home/big.bin") && MiniSftp.Written < 8 * MB && T.Fld(view, "_side") != null, "新分頁接續完成：" + Text());
+            MiniSftp.Files.Remove("/src/app/a-first.bin");
+            await Go("ShowLocalAsync", "/src/app");
 
             await Task.Delay(300);
-            var log = ConnectionLog.Load().Entries.Single(e => e.Server == other.Id);
+            var log = ConnectionLog.Load().Entries.Last(e => e.Server == other.Id);
             T.Ok(ConnectionLog.IsActive(log), "左邊那一台也有連線記錄");
             await (Task)T.Inv(view, "OpenSideAsync", (object?)null)!;
             T.Ok(T.Fld(view, "_side") == null && Path().Contains('\\') && Content("UploadButton") == T.Tr("上傳 →") && view.State == SessionState.Connected && !ConnectionLog.IsActive(log), "換回這台電腦");

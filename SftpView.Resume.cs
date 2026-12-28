@@ -5,7 +5,7 @@ using Renci.SshNet.Sftp;
 
 namespace OmniHost;
 
-/// <summary>沒有完成的上傳或下載：按「接續」時，做完的檔案略過，做到一半的檔案從中斷的地方繼續。</summary>
+/// <summary>沒有完成的上傳、下載或兩台之間的傳輸：按「接續」時，做完的檔案略過，做到一半的檔案從中斷的地方繼續。</summary>
 public partial class SftpView
 {
     sealed class Batch
@@ -13,7 +13,9 @@ public partial class SftpView
         public required bool Upload;
         public required string Target;
         public List<string> Paths = [];     // 上傳：本機路徑
-        public List<FileItem> Items = [];   // 下載：遠端項目
+        public List<FileItem> Items = [];   // 下載：遠端項目；兩台之間：來源的項目
+        /// <summary>兩台之間傳檔時左邊那一台（Upload = 從左邊傳到右邊）；null = 和這台電腦之間。</summary>
+        public ServerProfile? Side;
         /// <summary>已經完成的檔案（路徑、大小與修改時間；檔案後來改過就重傳）。</summary>
         public readonly HashSet<string> Done = [];
         /// <summary>做到一半的檔案。</summary>
@@ -67,6 +69,7 @@ public partial class SftpView
     Task RunBatchAsync(Batch batch)
     {
         SetBatch(batch);
+        if (batch.Side != null) return RunRelayAsync(batch);
         return batch.Upload
             ? RunTransferAsync("上傳", async ct =>
             {
@@ -88,7 +91,7 @@ public partial class SftpView
 
     void Resume_Click(object sender, RoutedEventArgs e)
     {
-        if (_batch != null && _sftp != null && _transferCts == null) _ = RunBatchAsync(_batch);
+        if (_batch != null && _sftp != null && _transferCts == null) _ = _batch.Side != null ? ResumeRelayAsync(_batch) : RunBatchAsync(_batch);
     }
 
     /// <summary>重新連線後，接手上一個分頁沒做完的。</summary>
@@ -96,7 +99,8 @@ public partial class SftpView
     {
         if (!Unfinished.Remove(ServerKey, out var batch)) return;
         SetBatch(batch);
-        SetTransferText(batch.Upload ? L.F($"上次上傳到 {batch.Target} 沒有完成") : L.F($"上次下載到 {batch.Target} 沒有完成"), StatusKind.Info);
+        SetTransferText(batch.Side is { } side ? batch.Upload ? L.F($"上次從 {side.DisplayName} 傳到 {Profile.DisplayName} 沒有完成") : L.F($"上次從 {Profile.DisplayName} 傳到 {side.DisplayName} 沒有完成")
+            : batch.Upload ? L.F($"上次上傳到 {batch.Target} 沒有完成") : L.F($"上次下載到 {batch.Target} 沒有完成"), StatusKind.Info);
         ResumeButton.Visibility = Visibility.Visible;
     }
 
@@ -122,19 +126,23 @@ public partial class SftpView
         }
         _resumedBytes += start;
         await WriteFromAsync(sftp, input, remote, start, progress, ct);
-        long size = (await sftp.GetAttributesAsync(remote, ct)).Size;
-        if (size != input.Length) throw new IOException(L.T("接續後的檔案大小不對，請重新上傳"));
+        await CheckSizeAsync(sftp, remote, input.Length, ct);
+    }
+
+    static async Task CheckSizeAsync(SftpClient sftp, string remote, long expected, CancellationToken ct)
+    {
+        if ((await sftp.GetAttributesAsync(remote, ct)).Size != expected) throw new IOException(L.T("接續後的檔案大小不對，請重新上傳"));
     }
 
     /// <summary>可以從哪裡接續；0 = 從頭傳。</summary>
-    static async Task<long> ResumePointAsync(SftpClient sftp, FileStream input, string remote, CancellationToken ct)
+    static async Task<long> ResumePointAsync(SftpClient sftp, Stream input, string remote, CancellationToken ct)
     {
         if (!await sftp.ExistsAsync(remote, ct)) return 0;
         long size = (await sftp.GetAttributesAsync(remote, ct)).Size;
         long start = size - UploadOverlap;
         const int check = 32 * 1024;
         if (start < check || size > input.Length) return 0;
-        // 接續點之前的一段要和本機相同，才確定是同一個檔案
+        // 接續點之前的一段要和來源相同，才確定是同一個檔案
         byte[] mine = new byte[check], theirs = new byte[check];
         input.Position = start - check;
         await input.ReadExactlyAsync(mine, ct);
@@ -149,7 +157,7 @@ public partial class SftpView
     }
 
     /// <summary>從中間開始寫。一次只等一段回應會很慢，所以開好幾個寫入點輪流寫。</summary>
-    static async Task WriteFromAsync(SftpClient sftp, FileStream input, string remote, long start, IProgress<long> progress, CancellationToken ct)
+    static async Task WriteFromAsync(SftpClient sftp, Stream input, string remote, long start, IProgress<long> progress, CancellationToken ct)
     {
         const int chunk = 128 * 1024, writers = 16;
         var streams = new SftpFileStream?[writers];
@@ -158,12 +166,12 @@ public partial class SftpView
         try
         {
             input.Position = start;
-            long at = start;
-            for (int i = 0; at < input.Length; i = (i + 1) % writers)
+            long at = start, length = input.Length;
+            for (int i = 0; at < length; i = (i + 1) % writers)
             {
                 await tasks[i];
                 ct.ThrowIfCancellationRequested();
-                var data = new byte[(int)Math.Min(chunk, input.Length - at)];
+                var data = new byte[(int)Math.Min(chunk, length - at)];
                 await input.ReadExactlyAsync(data, ct);
                 var stream = streams[i] ??= await sftp.OpenAsync(remote, FileMode.Open, FileAccess.Write, ct);
                 tasks[i] = WriteAsync(stream, at, data, ct);

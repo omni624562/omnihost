@@ -189,6 +189,7 @@
   "上傳（{0} 台）": "Upload ({0} host)||Upload ({0} hosts)",
   "上次上傳到 {0} 沒有完成": "The last upload to {0} did not finish",
   "上次下載到 {0} 沒有完成": "The last download to {0} did not finish",
+  "上次從 {0} 傳到 {1} 沒有完成": "The last transfer from {0} to {1} did not finish",
   "上次意外結束": "Unexpected exit",
   "上次檢查：{0:yyyy/MM/dd HH:mm}": "Last checked: {0:yyyy/MM/dd HH:mm}",
   "上次記錄：{0}\n這次收到：{1}": "Recorded: {0}\nReceived: {1}",

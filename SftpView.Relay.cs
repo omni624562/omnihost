@@ -177,8 +177,7 @@ public partial class SftpView
     async Task RelayAsync(bool toRight, List<FileItem> items)
     {
         if (_side is not { } side || _sftp is not { } right || items.Count == 0 || _transferCts != null) return;
-        var (from, to) = toRight ? (side.Sftp, right) : (right, side.Sftp);
-        var (fromName, toName) = toRight ? (side.Profile.DisplayName, Profile.DisplayName) : (Profile.DisplayName, side.Profile.DisplayName);
+        var (to, toName) = toRight ? (right, Profile.DisplayName) : (side.Sftp, side.Profile.DisplayName);
         string target = toRight ? _remotePath : _localPath;
         var existing = new List<string>();
         try
@@ -189,43 +188,57 @@ public partial class SftpView
         catch (Exception ex) { SetEditText(L.F($"無法開啟遠端資料夾：{ex.Message}"), StatusKind.Error); return; }
         if (_transferCts != null || AskOverwrite(existing, toName) is not { } overwrite || _side != side) return;
         if (!overwrite) items = items.Where(i => !existing.Contains(i.Name)).ToList();
-        if (items.Count == 0) return;
+        if (items.Count > 0) await RunBatchAsync(new() { Upload = toRight, Target = target, Items = items, Side = side.Profile });
+    }
 
+    /// <summary>接續兩台之間的傳輸：左邊已經不是那一台時先連回去。</summary>
+    async Task ResumeRelayAsync(Batch batch)
+    {
+        if (_side?.Profile != batch.Side)
+        {
+            await OpenSideAsync(batch.Side);
+            if (_side?.Profile != batch.Side || _batch != batch) return;
+            await ShowLocalAsync(batch.Upload ? RemoteParent(batch.Items[0].FullPath) : batch.Target);
+        }
+        if (_transferCts == null && _side?.Profile == batch.Side) await RunBatchAsync(batch);
+    }
+
+    async Task RunRelayAsync(Batch batch)
+    {
+        if (_side is not { } side || _sftp is not { } right) return;
+        var (from, to) = batch.Upload ? (side.Sftp, right) : (right, side.Sftp);
+        var (fromName, toName) = batch.Upload ? (side.Profile.DisplayName, Profile.DisplayName) : (Profile.DisplayName, side.Profile.DisplayName);
         int skipped = 0;
         _route = L.F($"正在從 {fromName} 傳到 {toName}");
         SideButton.IsEnabled = false;
-        try
+        await RunTransferAsync("傳輸", async ct =>
         {
-            await RunTransferAsync("傳輸", async ct =>
+            var steps = new List<Step>();
+            foreach (var i in batch.Items) skipped += await PlanAsync(from, i.FullPath, RemoteJoin(batch.Target, i.Name), steps, ct);
+            _totalBytes = steps.Sum(s => s.Size);
+            _totalFiles = steps.Count(s => !s.Dir);
+            foreach (var s in steps)
             {
-                var steps = new List<Step>();
-                foreach (var i in items) skipped += await PlanAsync(from, i.FullPath, RemoteJoin(target, i.Name), steps, ct);
-                _totalBytes = steps.Sum(s => s.Size);
-                _totalFiles = steps.Count(s => !s.Dir);
-                foreach (var s in steps)
+                ct.ThrowIfCancellationRequested();
+                if (s.Dir)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (s.Dir)
-                    {
-                        if (!await to.ExistsAsync(s.To, ct)) await to.CreateDirectoryAsync(s.To, ct);
-                        continue;
-                    }
-                    string name = _current = s.From[(s.From.LastIndexOf('/') + 1)..];
-                    long before = _doneBytes;
-                    _fileNo++;
-                    _lastUiTick = -1000;
-                    ReportProgress(name, before);
-                    await RelayFileAsync(from, to, s, new Progress<long>(n => ReportProgress(name, before + n)), ct);
-                    _doneBytes = before + s.Size;
-                    _current = "";
+                    if (!await to.ExistsAsync(s.To, ct)) await to.CreateDirectoryAsync(s.To, ct);
+                    continue;
                 }
-            });
-        }
-        finally
-        {
-            _route = "";
-            SideButton.IsEnabled = true;
-        }
+                string key = FileKey(s.From, s.Size, s.Time);
+                if (AlreadyDone(key, s.Size)) continue;
+                string name = _current = s.From[(s.From.LastIndexOf('/') + 1)..];
+                long before = _doneBytes;
+                _fileNo++;
+                _lastUiTick = -1000;
+                ReportProgress(name, before);
+                await RelayFileAsync(from, to, s, key, new Progress<long>(n => ReportProgress(name, before + n)), ct);
+                MarkDone(key);
+                _doneBytes = before + s.Size;
+                _current = "";
+            }
+            SetBatch(null);
+        });
         if (skipped > 0) TransferText.Text += L.F($"（{skipped} 個連結或特殊檔案沒有傳）");
     }
 
@@ -257,11 +270,23 @@ public partial class SftpView
         return skipped;
     }
 
-    /// <summary>從一台讀、同時寫到另一台；中間最多暫存 4 MB，寫得慢時讀的那邊會等。</summary>
-    static async Task RelayFileAsync(SftpClient from, SftpClient to, Step s, IProgress<long> progress, CancellationToken ct)
+    /// <summary>從一台讀、同時寫到另一台；中間最多暫存 4 MB，寫得慢時讀的那邊會等。上次傳到一半的，確認內容接得起來才從中間繼續。</summary>
+    async Task RelayFileAsync(SftpClient from, SftpClient to, Step s, string key, IProgress<long> progress, CancellationToken ct)
     {
         // 清單裡的兩台可能其實是同一台：路徑、大小和時間都一樣就是同一個檔案，寫下去會先把來源清空
         if (s.From == s.To && await to.ExistsAsync(s.To, ct) && await to.GetAttributesAsync(s.To, ct) is var there && there.Size == s.Size && there.LastWriteTimeUtc == s.Time) return;
+        if (_batch!.Partial == key)
+        {
+            await using var input = await from.OpenAsync(s.From, FileMode.Open, FileAccess.Read, ct);
+            if (await ResumePointAsync(to, input, s.To, ct) is > 0 and var start)
+            {
+                _resumedBytes += start;
+                await WriteFromAsync(to, input, s.To, start, progress, ct);
+                await CheckSizeAsync(to, s.To, s.Size, ct);
+                return;
+            }
+        }
+        _batch.Partial = key;
         var pipe = new Pipe(new PipeOptions(pauseWriterThreshold: 4 << 20, resumeWriterThreshold: 2 << 20, useSynchronizationContext: false));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var read = Task.Run(async () =>
