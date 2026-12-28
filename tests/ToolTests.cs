@@ -391,6 +391,24 @@ static class ToolTests
             T.Inv(w, "UserCloseTab", tab);
             await bot.Done(1);
             T.Ok(!T.Tabs(w).Contains(tab), "確認後關閉分頁");
+            // 用過的指令：關掉分頁再打開也還在
+            T.Inv(w, "OpenMultiRun", (string?)null);
+            var again = (MultiRunView)T.Fld(T.Fld(w, "_active")!, "Content")!;
+            var box = (TextBox)T.Fld(again, "CommandBox")!;
+            await T.Until(() => PresentationSource.FromVisual(box) != null);
+            string Press(System.Windows.Input.Key key)
+            {
+                box.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(box), 0, key) { RoutedEvent = UIElement.PreviewKeyDownEvent });
+                return box.Text;
+            }
+            var used = (List<string>)typeof(MultiRunView).GetField("_used", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+            T.Eq(used.Count(c => c == "df -h"), 1, "同一個指令只記一次");
+            used.Clear();
+            used.AddRange(["uptime", "df -h"]);
+            box.Text = "打到一半";
+            T.Eq(string.Join("|", new[] { System.Windows.Input.Key.Up, System.Windows.Input.Key.Up, System.Windows.Input.Key.Up, System.Windows.Input.Key.Down, System.Windows.Input.Key.Down, System.Windows.Input.Key.Down }.Select(Press)),
+                 "df -h|uptime|uptime|df -h|打到一半|打到一半", "↑↓ 找回用過的指令，↓ 到底回到原本打的字");
+            T.Inv(w, "UserCloseTab", T.Fld(w, "_active"));
             T.Ok(await T.Until(() => !view.Running, 8), "主機上的指令也停止等待");
         }
         finally

@@ -713,7 +713,7 @@
   "正在編輯「{0}」，存檔後會自動存回伺服器": "Editing “{0}”. It is saved to the server each time you save.",
   "正在設定「{0}」的免密碼登入…": "Setting up passwordless sign-in for “{0}”…",
   "每 {0} 分鐘更新": "Refresh every {0} minute||Refresh every {0} minutes",
-  "每台另開一條背景連線執行，最多等 60 秒；不能執行需要輸入的指令（例如 sudo 要密碼時）。結果只顯示在這裡，不會儲存。": "Runs over a separate background connection to each host and waits up to 60 seconds. Commands that need input (such as sudo asking for a password) won’t work. Results are shown only here and are not saved.",
+  "每台另開一條背景連線執行，最多等 60 秒；不能執行需要輸入的指令（例如 sudo 要密碼時）。結果只顯示在這裡，不會儲存。按 ↑ 找回用過的指令，關閉 OmniHost 後就清掉。": "Runs over a separate background connection to each host and waits up to 60 seconds. Commands that need input (such as sudo asking for a password) won’t work. Results are shown only here and are not saved. Press ↑ to recall commands you have used; they are cleared when OmniHost closes.",
   "每台的結果都不同": "Every result is different",
   "每台都要有這個資料夾。已經有同名的項目時會先問你，不會直接覆寫。": "Every host needs to have this folder. If an item with the same name is already there, you are asked first; nothing is overwritten without asking.",
   "每天": "Daily",

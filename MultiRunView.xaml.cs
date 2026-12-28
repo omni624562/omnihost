@@ -23,6 +23,9 @@ public partial class MultiRunView : UserControl
     Card? _zoomed; // 單獨放大的那一台
     readonly IReadOnlyList<string>? _files; // 要上傳的檔案；null = 執行指令
     static bool _side; // 結果並排（false = 上下），程式結束前記住
+    static readonly List<string> _used = []; // 用過的指令，新的在後面；可能含密碼，只留在記憶體
+    int _recall = -1;     // 正在看第幾個用過的指令（-1 = 自己打的）
+    string _typed = "";   // 按 ↑ 之前打到一半的字
 
     /// <param name="group">只先勾選這個群組（null = 都不勾）。</param>
     /// <param name="files">改成上傳這些檔案；target 是先填好的遠端資料夾。</param>
@@ -127,6 +130,20 @@ public partial class MultiRunView : UserControl
 
     void Command_Changed(object sender, TextChangedEventArgs e) => Refresh();
 
+    /// <summary>↑↓ 找回用過的指令，和終端機一樣；↓ 到底回到原本打的字。</summary>
+    void Command_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (_files != null || e.Key is not (System.Windows.Input.Key.Up or System.Windows.Input.Key.Down)) return;
+        e.Handled = true;
+        int at = _recall < 0 ? _used.Count : _recall;
+        int next = e.Key == System.Windows.Input.Key.Up ? at - 1 : at + 1;
+        if (next < 0 || at == _used.Count && next > at) return;
+        if (_recall < 0) _typed = CommandBox.Text;
+        _recall = next == _used.Count ? -1 : next;
+        CommandBox.Text = _recall < 0 ? _typed : _used[_recall];
+        CommandBox.CaretIndex = CommandBox.Text.Length;
+    }
+
     void Snippets_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = SnippetsButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
@@ -151,6 +168,12 @@ public partial class MultiRunView : UserControl
             if (ConfirmDialog.Ask(Host, L.T("確認要執行的主機"),
                     L.F($"這個指令不是單純的查詢，可能會更改主機，而且會同時在這 {servers.Count} 台執行：\n\n{list}"),
                     L.F($"在 {servers.Count} 台執行"), mono: command) != MessageBoxResult.Yes) return;
+        }
+        if (_files == null)
+        {
+            _used.Remove(command);
+            _used.Add(command);
+            _recall = -1;
         }
         _ = RunAsync(command, servers);
     }

@@ -70,7 +70,7 @@
                         </StackPanel>
                     </Button>
                     <TextBox x:Name="CommandBox" Style="{StaticResource PlainText}" Padding="8,8" VerticalAlignment="Center"
-                             AutomationProperties.Name="{local:T '要執行的指令'}" TextChanged="Command_Changed"/>
+                             AutomationProperties.Name="{local:T '要執行的指令'}" TextChanged="Command_Changed" PreviewKeyDown="Command_KeyDown"/>
                 </DockPanel>
             </Border>
         </DockPanel>
@@ -102,7 +102,7 @@
                 <!-- 還沒執行時的說明 -->
                 <TextBlock x:Name="Hint" TextWrapping="Wrap" MaxWidth="440" TextAlignment="Center" LineHeight="22" HorizontalAlignment="Center" VerticalAlignment="Center"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                           Text="{local:T '每台另開一條背景連線執行，最多等 60 秒；不能執行需要輸入的指令（例如 sudo 要密碼時）。結果只顯示在這裡，不會儲存。'}"/>
+                           Text="{local:T '每台另開一條背景連線執行，最多等 60 秒；不能執行需要輸入的指令（例如 sudo 要密碼時）。結果只顯示在這裡，不會儲存。按 ↑ 找回用過的指令，關閉 OmniHost 後就清掉。'}"/>
                 <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" SizeChanged="Scroll_SizeChanged">
                     <!-- 高度填滿視窗，太多台時才捲動（見 Arrange） -->
                     <Grid>
