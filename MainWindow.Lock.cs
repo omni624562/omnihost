@@ -62,6 +62,13 @@ public partial class MainWindow
         LockScreen.Visibility = Visibility.Visible;
         HomePage.IsEnabled = SettingsButton.IsEnabled = TabStrip.IsEnabled = false; // 鎖定時不能操作首頁、切換分頁，也不能從設定關掉解鎖
         foreach (var t in _tabs) t.Window?.Hide(); // 獨立視窗的遠端畫面也不能露出
+        CloseViewers();
+    }
+
+    /// <summary>關掉顯示檔案內容的視窗，鎖定時不能露出。</summary>
+    static void CloseViewers()
+    {
+        foreach (var d in Application.Current.Windows.OfType<FileDiffDialog>().ToList()) d.Close();
     }
 
     void Unlock_Click(object sender, RoutedEventArgs e) => _ = UnlockAsync();

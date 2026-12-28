@@ -20,6 +20,9 @@ static class EditTests
         string local = Directory.CreateDirectory(Path.Combine(T.Out, "local")).FullName;
         await (Task)T.Inv(view, "ShowLocalAsync", local)!; // 截圖不拍使用者的資料夾
         await Compare(w, view, local);
+        await DiffTests.Run(w, view, local);
+        await (Task)T.Inv(view, "ShowLocalAsync", local)!;
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/home")!;
         await Tail(w, server, view);
         T.Section("傳到多台主機的選單");
         File.WriteAllText(Path.Combine(local, "one.txt"), "1");

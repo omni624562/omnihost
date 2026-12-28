@@ -113,7 +113,7 @@ static class T
         {
             switch (group)
             {
-                case "unit": Start(null); UnitTests.Run(); break;
+                case "unit": Start(null); UnitTests.Run(); DiffTests.Unit(); break;
                 case "import": Start(null); RunUi(UiTests.Import); break;
                 case "titlebar": Start(null); RunUi(async w => { await UiTests.TitleBar(w); await ColorTests.Run(w); }); break;
                 case "paste": Start(MiniSsh.Start(Log)); RunUi(UiTests.Paste); break;

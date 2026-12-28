@@ -388,6 +388,7 @@ public partial class SftpView : UserControl, ISessionView
         int n = LocalList.SelectedItems.Count;
         bool inDrives = _localPath.Length == 0, host = _side != null;
         LocalMenuOpen.Visibility = Show(n == 1 && (!host || LocalList.SelectedItem is FileItem { IsDir: true }));
+        LocalMenuDiff.Visibility = Show(Pair(true) != null);
         LocalMenuUpload.Visibility = Show(n > 0 && !inDrives);
         LocalMenuUploadMany.Visibility = Show(n > 0 && !inDrives && !host);
         LocalMenuRename.Visibility = Show(n == 1 && !inDrives && !host);
@@ -533,6 +534,7 @@ public partial class SftpView : UserControl, ISessionView
         RemoteMenuEndEdit.Visibility = Show(file != null && RemoteEdits.Find(ServerKey, file.FullPath) != null);
         RemoteMenuEditor.Visibility = Show(file != null && EditorStore.Load() != null); // 還沒選過時，按「編輯」就會問
         RemoteMenuTail.Visibility = Show(file != null && !file.Name.Any(char.IsControl)); // 檔名會打進終端機，不能有控制字元
+        RemoteMenuDiff.Visibility = Show(Pair(false) != null);
         RemoteMenuDownload.Visibility = Show(n > 0);
         RemoteMenuMode.Visibility = Show(n > 0);
         RemoteMenuRename.Visibility = Show(n == 1);

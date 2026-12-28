@@ -229,6 +229,7 @@
                         <ListView.ContextMenu>
                             <ContextMenu Opened="LocalMenu_Opened">
                                 <MenuItem x:Name="LocalMenuOpen" Header="{local:T '開啟'}" Icon="{local:MenuIcon &#xE8E5;}" Click="LocalOpen_Click"/>
+                                <MenuItem x:Name="LocalMenuDiff" Header="{local:T '比較內容'}" ToolTip="{local:T '和另一邊的同名檔案比較；左右各選一個檔案時，就比那兩個'}" Icon="{local:MenuIcon &#xE89A;}" Click="LocalDiff_Click"/>
                                 <MenuItem x:Name="LocalMenuUpload" Header="{local:T '上傳到右邊'}" Icon="{local:MenuIcon &#xE898;}" Click="Upload_Click"/>
                                 <MenuItem x:Name="LocalMenuUploadMany" Header="{local:T '傳到多台主機…'}" Icon="{local:MenuIcon &#xE968;}" Click="LocalUploadMany_Click"/>
                                 <MenuItem x:Name="LocalMenuRename" Header="{local:T '重新命名…'}" Icon="{local:MenuIcon &#xE8AC;}" Click="LocalRename_Click"/>
@@ -320,6 +321,7 @@
                                 <MenuItem x:Name="RemoteMenuEdit" Header="{local:T '編輯'}" FontWeight="SemiBold" Icon="{local:MenuIcon &#xE70F;}" Click="RemoteEdit_Click"/>
                                 <MenuItem x:Name="RemoteMenuEndEdit" Header="{local:T '結束編輯'}" Icon="{local:MenuIcon &#xE711;}" Click="RemoteEndEdit_Click"/>
                                 <MenuItem x:Name="RemoteMenuTail" Header="{local:T '即時查看'}" ToolTip="{local:T '開一個終端機分頁，持續顯示新增的內容（tail -F），適合看記錄檔'}" Icon="{local:MenuIcon &#xE890;}" Click="RemoteTail_Click"/>
+                                <MenuItem x:Name="RemoteMenuDiff" Header="{local:T '比較內容'}" ToolTip="{local:T '和另一邊的同名檔案比較；左右各選一個檔案時，就比那兩個'}" Icon="{local:MenuIcon &#xE89A;}" Click="RemoteDiff_Click"/>
                                 <MenuItem x:Name="RemoteMenuDownload" Header="{local:T '下載到左邊'}" Icon="{local:MenuIcon &#xE896;}" Click="Download_Click"/>
                                 <MenuItem x:Name="RemoteMenuMode" Header="{local:T '權限…'}" Icon="{local:MenuIcon &#xE8D7;}" Click="RemoteMode_Click"/>
                                 <MenuItem x:Name="RemoteMenuRename" Header="{local:T '重新命名…'}" Icon="{local:MenuIcon &#xE8AC;}" Click="RemoteRename_Click"/>
