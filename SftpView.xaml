@@ -162,8 +162,14 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
-                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <!-- 左邊顯示這台電腦，或另一台主機 -->
+                        <Button x:Name="SideButton" Padding="8,4" Margin="-4,0,6,0" VerticalAlignment="Center" Click="Side_Click" ToolTip="{local:T '左邊顯示哪一台：這台電腦，或另一台主機（兩台之間直接傳檔）'}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="SideIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock x:Name="SideName" MaxWidth="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" VerticalAlignment="Center" Margin="6,1,0,0"/>
+                            </StackPanel>
+                        </Button>
                         <Grid Grid.Column="1" Margin="0,0,8,0">
                             <Border Background="Transparent" Cursor="IBeam" ToolTip="{local:T '點空白處可直接輸入路徑'}"
                                     MouseLeftButtonDown="LocalCrumbArea_MouseDown">
@@ -182,7 +188,7 @@
                     </Grid>
                     <!-- 工具列：刪除與其他按鈕分開 -->
                     <DockPanel DockPanel.Dock="Top" Margin="8,0,8,4">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource PaneIcon}" Margin="0" Content="&#xE74D;"
+                        <Button x:Name="LocalDeleteButton" DockPanel.Dock="Right" Style="{StaticResource PaneIcon}" Margin="0" Content="&#xE74D;"
                                 ToolTip="{local:T '刪除（移到資源回收筒）'}" AutomationProperties.Name="{local:T '本機刪除'}" Click="LocalDelete_Click"/>
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource PaneIcon}" Content="&#xE74A;" ToolTip="{local:T '上一層（Backspace）'}"

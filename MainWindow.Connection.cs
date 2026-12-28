@@ -89,8 +89,12 @@ public partial class MainWindow
         }
         else if (files)
         {
-            var sftp = new SftpView(profile, tunnel)
+            SftpView sftp = null!;
+            sftp = new SftpView(profile, tunnel)
             {
+                OtherHosts = () => [.. _servers.Where(s => s.HasFiles && s != profile)],
+                SideLogin = (p, ask) => SideLogin(p, ask, sftp),
+                SidePassphrase = AskKeyPassphrase,
                 VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
                 AskPassphrase = () => AskKeyPassphrase(profile),
             };

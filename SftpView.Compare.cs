@@ -84,8 +84,8 @@ public partial class SftpView
             b.Content = text(n);
             b.IsEnabled = n > 0;
         }
-        Set(PickUpload, local, n => L.F($"選取要上傳的（{n}）"));
-        Set(PickDownload, remote, n => L.F($"選取要下載的（{n}）"));
+        Set(PickUpload, local, n => _side != null ? L.F($"選取要傳到右邊的（{n}）") : L.F($"選取要上傳的（{n}）"));
+        Set(PickDownload, remote, n => _side != null ? L.F($"選取要傳到左邊的（{n}）") : L.F($"選取要下載的（{n}）"));
     }
 
     void PickUpload_Click(object sender, RoutedEventArgs e) => Pick(LocalList, RemoteList);

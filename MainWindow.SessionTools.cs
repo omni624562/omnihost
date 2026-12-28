@@ -39,26 +39,10 @@ public partial class MainWindow
     {
         if (tab.View is not SshView main || tab.Content is not Grid host || tab.Split != null) return;
         var profile = other ?? main.Profile;
-        var tunnel = other == null ? main.Tunnel : _tunnels.FirstOrDefault(t => t.Id == other.TunnelId);
+        var tunnel = main.Tunnel;
         if (other == null) pass = tab.Pass;
-        else
-        {
-            if (other.TunnelId != null && tunnel == null)
-            {
-                SetStatus(L.F($"找不到「{other.DisplayName}」設定的跳板主機，請編輯伺服器重新選擇"), DotError);
-                return;
-            }
-            if (!other.UsesKeyFile && pass == null)
-            {
-                if (!ask) pass = (OpenTerminal(other) is { } open ? KnownPass(open) : null) ?? (other.RememberPassword || other.AccountId != null ? other.LoadPassword() : null);
-                if (pass == null)
-                {
-                    var dlg = new PasswordDialog((ask ? L.T("帳號或密碼錯誤，請重新輸入密碼。") + "\n" : "") + L.F($"連線到「{other.DisplayName}」（{other.Address}）"), false, showRemember: false) { Owner = Window.GetWindow(host) ?? this };
-                    if (dlg.ShowDialog() != true) return;
-                    pass = dlg.Password;
-                }
-            }
-        }
+        else if (SideLogin(other, ask, host, pass) is { } login) (tunnel, pass) = login;
+        else return;
         var split = new SshView(profile, tunnel)
         {
             VerifyHostKey = (key, label, fp) => CheckFingerprint(key, fp, L.T("SSH 主機金鑰"), label),
@@ -104,6 +88,22 @@ public partial class MainWindow
         }
         UpdateToolbar();
         _ = RunSplitAsync(split, pass, tab.SplitLog);
+    }
+
+    /// <summary>在分頁裡多連一台時用的跳板主機和密碼：先用開著的分頁或記住的密碼，沒有才問。null = 不連。</summary>
+    (TunnelProfile? Tunnel, string? Pass)? SideLogin(ServerProfile p, bool ask, DependencyObject from, string? pass = null)
+    {
+        var tunnel = _tunnels.FirstOrDefault(t => t.Id == p.TunnelId);
+        if (p.TunnelId != null && tunnel == null)
+        {
+            SetStatus(L.F($"找不到「{p.DisplayName}」設定的跳板主機，請編輯伺服器重新選擇"), DotError);
+            return null;
+        }
+        if (p.UsesKeyFile || pass != null) return (tunnel, pass);
+        if (!ask) pass = (OpenTerminal(p) is { } open ? KnownPass(open) : null) ?? (p.RememberPassword || p.AccountId != null ? p.LoadPassword() : null);
+        if (pass != null) return (tunnel, pass);
+        var dlg = new PasswordDialog((ask ? L.T("帳號或密碼錯誤，請重新輸入密碼。") + "\n" : "") + L.F($"連線到「{p.DisplayName}」（{p.Address}）"), false, showRemember: false) { Owner = Window.GetWindow(from) ?? this };
+        return dlg.ShowDialog() == true ? (tunnel, dlg.Password) : null;
     }
 
     async Task RunSplitAsync(SshView split, string? pass, ConnectionLog.Session? log)

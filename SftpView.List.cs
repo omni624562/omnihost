@@ -34,7 +34,7 @@ public partial class SftpView
     void ApplyLocalFilter() { if (CompareToggle.IsChecked == true) ApplyFilters(); else FillLocal(); }
     void ApplyRemoteFilter() { if (CompareToggle.IsChecked == true) ApplyFilters(); else FillRemote(); }
 
-    void FillLocal() => Fill(LocalList, _localItems.Where(Wanted), _localSort, LocalFilter, LocalFilterHint, LocalNoMatch, LocalHeader);
+    void FillLocal() => Fill(LocalList, _localItems.Where(i => (_side == null || ShowHiddenToggle.IsChecked == true || !i.Name.StartsWith('.')) && Wanted(i)), _localSort, LocalFilter, LocalFilterHint, LocalNoMatch, LocalHeader);
 
     /// <summary>預設不顯示「.」開頭的隱藏檔；按「顯示隱藏檔」才列出。</summary>
     void FillRemote() =>
