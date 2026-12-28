@@ -189,16 +189,14 @@ static partial class AiQuery
     internal static string Command(string folder, AiQueryCommand query) => AiFiles.Command(RunScript, [folder, .. query.Args]);
 
     /// <summary>在背景執行（不經過終端機），回傳輸出；最多等 15 秒，太長只留頭尾。</summary>
-    public static async Task<string> RunAsync(SshClient ssh, Func<SshClient, string> folderOf, AiQueryCommand query, CancellationToken ct)
+    public static async Task<string> RunAsync(RemoteCommands host, Func<RemoteCommands, string> folderOf, AiQueryCommand query, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromSeconds(15));
         try
         {
-            string folder = await Task.Run(() => folderOf(ssh), limit.Token);
-            using var command = ssh.CreateCommand(Command(folder, query));
-            await command.ExecuteAsync(limit.Token);
-            string output = Clean(command.Result);
+            string folder = await Task.Run(() => folderOf(host), limit.Token);
+            string output = Clean((await host.RunAsync(Command(folder, query), limit.Token)).Output);
             return output.Length > 0 ? output : L.T("（沒有輸出）");
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return L.T("（超過 15 秒沒有完成，已停止等待）"); }

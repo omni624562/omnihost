@@ -828,7 +828,7 @@ static class ToolTests
         await T.Until(() => MiniSsh.TypedText.Length > 0, 5);
         T.Eq(MiniSsh.TypedText, SshView.TmuxEnter("omnihost", false, "cd /srv") + "\r", "第一次：新建工作並執行登入後的指令");
         T.Ok(view.SessionKept, "知道終端機在 tmux 裡");
-        T.Eq((string)T.Inv(view, "CurrentDirectory", T.Fld(view, "_ssh"))!, "/srv/app", "目前的資料夾問 tmux");
+        T.Eq((string)T.Inv(view, "CurrentDirectory", T.Fld(view, "_remote"))!, "/srv/app", "目前的資料夾問 tmux");
 
         async Task<SshView> Another(string expected)
         {

@@ -52,7 +52,7 @@ public partial class MainWindow
         var f = key.Split(':');
         if (!Guid.TryParse(f[0], out var id) || _servers.FirstOrDefault(s => s.Id == id) is not { } p) return null;
         bool files = f.Length > 1 && f[1] == "f";
-        return files && !p.IsSsh ? null : (p, files);
+        return files && !p.HasFiles ? null : (p, files);
     }
 
     /// <summary>可以存進組合的分頁：開著的、在伺服器清單裡的；即時查看檔案的不算。</summary>

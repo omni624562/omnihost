@@ -60,6 +60,7 @@ public partial class ServerDialog : Window
         ColorBox.ItemsSource = colors;
         ColorBox.SelectedItem = colors.FirstOrDefault(c => c.Key == Profile.ColorTag) ?? colors[0];
         ForwardBox.Text = Profile.Forwards;
+        JumpShellBox.IsChecked = Profile.SshOnJump;
         StartupBox.Text = Profile.StartupCommand;
         KeepSessionBox.IsChecked = Profile.KeepSession;
         AutoLogBox.IsChecked = Profile.AutoLog;
@@ -134,8 +135,12 @@ public partial class ServerDialog : Window
         if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError(L.T("網路卡位址格式：AA-BB-CC-DD-EE-FF"), Network, MacBox); return; }
         if (ServerProfile.ParseForwards(forwards) is null) { ShowError(L.T("Port 轉送格式：本機 8080:localhost:80、遠端 R9000:localhost:3000、SOCKS 代理 D1080，多組用逗號分開"), Network, ForwardBox); return; }
 
-        // 主機、Port、經由的 tunnel 改了，取消記住密碼，或改用共用帳號，舊位址存的密碼就刪掉
         var tunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id;
+        bool jumpShell = SelectedKind == ServerKind.Ssh && tunnelId != null && JumpShellBox.IsChecked == true;
+        if (jumpShell && useKey) { ShowError(L.T("從跳板主機執行 ssh 登入時只能用密碼，跳板主機讀不到這台電腦的金鑰檔"), Basic, SshPasswordRadio); return; }
+        if (jumpShell && forwards.Length > 0) { ShowError(L.T("從跳板主機執行 ssh 登入時不能用 Port 轉送，請清空"), Network, ForwardBox); return; }
+
+        // 主機、Port、經由的 tunnel 改了，取消記住密碼，或改用共用帳號，舊位址存的密碼就刪掉
         if (Profile.Host.Length > 0 && (Profile.Host != host || Profile.Port != port || Profile.TunnelId != tunnelId ||
                                         RememberBox.IsChecked != true || account != null))
             CredentialStore.Delete(Profile.KeyHost, Profile.Port);
@@ -156,6 +161,7 @@ public partial class ServerDialog : Window
         Profile.SshKeyFile = useKey ? SshKeyBox.Text.Trim() : "";
         Profile.RememberPassword = RememberBox.IsChecked == true && account == null;
         Profile.TunnelId = tunnelId;
+        Profile.SshOnJump = jumpShell;
         Profile.VmName = VmBox.Text.Trim();
         Profile.Group = GroupBox.Text.Trim();
         Profile.ColorTag = (ColorBox.SelectedItem as ColorChoice)?.Key ?? "";
@@ -198,6 +204,7 @@ public partial class ServerDialog : Window
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         ScrollbackLabel.Visibility = ScrollbackBox.Visibility = HighlightBox.Visibility = FontLabel.Visibility = FontBox.Visibility = ThemeLabel.Visibility = ThemeBox.Visibility = AutoLogBox.Visibility = KeepSessionBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
+        JumpShellPanel.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? L.T("Windows 帳號，網域帳號可填「網域\\帳號」") : null;
         ApplySshAuth();
     }

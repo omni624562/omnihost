@@ -52,6 +52,10 @@ static class SshLogin
         foreach (var e in all.Where(e => !first.Contains(e.Key))) info.Encryptions.Add(e.Key, e.Value);
     }
 
+    /// <summary>確認主機金鑰時顯示的名稱。</summary>
+    public static string Label(ServerProfile p, TunnelProfile? tunnel) =>
+        tunnel == null ? (p.Name.Length > 0 ? L.F($"「{p.Name}」（{p.Host}:{p.Port}）") : $"{p.Host}:{p.Port}") : L.F($"{p.DisplayName}（{p.Host}:{p.Port}，經由 {tunnel.DisplayName}）");
+
     /// <summary>
     /// 連線並確認主機金鑰（先確認才送帳密）。經由 tunnel 時以邏輯位址當 known_hosts 的鍵。
     /// verifyHostKey：(known_hosts 鍵, 顯示名稱, SHA-256 指紋) → 是否信任。
@@ -59,8 +63,7 @@ static class SshLogin
     public static async Task ConnectAsync(BaseClient client, ServerProfile p, TunnelProfile? tunnel,
                                           Func<string, string, string, bool>? verifyHostKey)
     {
-        string key = $"ssh:{p.KeyHost}:{p.Port}";
-        string label = tunnel == null ? (p.Name.Length > 0 ? L.F($"「{p.Name}」（{p.Host}:{p.Port}）") : $"{p.Host}:{p.Port}") : L.F($"{p.DisplayName}（{p.Host}:{p.Port}，經由 {tunnel.DisplayName}）");
+        string key = p.HostKeyName, label = Label(p, tunnel);
         bool rejected = false;
         client.HostKeyReceived += (_, e) =>
         {

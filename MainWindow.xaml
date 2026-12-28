@@ -102,7 +102,7 @@
                       Visibility="{Binding HasTerminal, Converter={StaticResource BoolToVis}}"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '再開一個分頁 {0}'}}"/>
             <MenuItem Header="{local:T '檔案（SFTP）'}" Click="ServerFiles_Click" Icon="{local:MenuIcon &#xE8B7;}"
-                      Visibility="{Binding IsSsh, Converter={StaticResource BoolToVis}}"
+                      Visibility="{Binding HasFiles, Converter={StaticResource BoolToVis}}"
                       AutomationProperties.Name="{Binding DisplayName, StringFormat={local:T '檔案 {0}'}}"/>
             <MenuItem Header="{local:T '設定免密碼登入…'}" Click="ServerSetupKey_Click" Icon="{local:MenuIcon &#xE8D7;}"
                       Visibility="{Binding CanSetupKey, Converter={StaticResource BoolToVis}}"

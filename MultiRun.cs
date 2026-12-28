@@ -19,11 +19,11 @@ static class MultiRun
 
     /// <summary>不能選的原因；可以執行就是空字串。</summary>
     /// <param name="known">已信任的主機金鑰（鍵 → 指紋）。</param>
-    public static string Blocked(ServerProfile p, IReadOnlyDictionary<string, string> known) =>
-        !known.ContainsKey(HostKey(p)) ? L.T("還沒信任主機金鑰，請先連線一次")
+    /// <param name="files">要上傳檔案，不是執行指令。</param>
+    public static string Blocked(ServerProfile p, IReadOnlyDictionary<string, string> known, bool files = false) =>
+        files && p.UsesJumpShell ? SshView.NoFiles
+        : !p.UsesJumpShell && !known.ContainsKey(p.HostKeyName) ? L.T("還沒信任主機金鑰，請先連線一次") // 從跳板主機執行 ssh 時，金鑰由跳板主機確認
         : !p.UsesKeyFile && p.LoadPassword() == null ? L.T("沒有記住密碼") : "";
-
-    static string HostKey(ServerProfile p) => $"ssh:{p.KeyHost}:{p.Port}";
 
     /// <summary>
     /// 看起來不會更改主機的指令：在 AI 查詢的清單上，而且沒有 shell 的特殊符號
@@ -32,13 +32,46 @@ static class MultiRun
     public static bool IsQuery(string command) => command.IndexOfAny([';', '|', '&', '$', '`', '<', '>', '(', ')', '{', '}', '\\', '\n', '\r']) < 0 && AiQuery.Parse(command) != null;
 
     public static Task<Result> RunAsync(ServerProfile p, TunnelProfile? tunnel, TunnelManager tunnels, IReadOnlyDictionary<string, string> known, string command, CancellationToken ct) =>
-        WithAsync(p, tunnel, tunnels, known, info => new SshClient(info), async (ssh, stop) =>
+        p.UsesJumpShell ? OnJumpAsync(p, tunnel, tunnels, known, command, ct)
+        : WithAsync(p, tunnel, tunnels, known, info => new SshClient(info), async (ssh, stop) => Read(await new DirectCommands(ssh).RunAsync(command, stop)),
+                    loginOnly: false, () => L.T("已停止，主機上的指令可能還在執行"), ct);
+
+    static (string Output, int ExitCode) Read(RemoteCommands.Result r)
+    {
+        string output = AiQuery.Clean(r.Output), error = AiQuery.Clean(r.Error);
+        return (output + (output.Length > 0 && error.Length > 0 ? "\n" : "") + error, r.Exit ?? -1);
+    }
+
+    /// <summary>登入跳板主機後用 ssh 登入目標，執行指令。沒有確定登入目標就不會執行，不會變成在跳板主機上執行。</summary>
+    static async Task<Result> OnJumpAsync(ServerProfile p, TunnelProfile? tunnel, TunnelManager tunnels, IReadOnlyDictionary<string, string> known, string command, CancellationToken ct)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(Seconds));
+        bool unknown = false, changed = false;
+        try
         {
-            using var run = ssh.CreateCommand(command);
-            await run.ExecuteAsync(stop);
-            string output = AiQuery.Clean(run.Result), error = AiQuery.Clean(run.Error);
-            return (output + (output.Length > 0 && error.Length > 0 ? "\n" : "") + error, run.ExitStatus ?? -1);
-        }, loginOnly: false, () => L.T("已停止，主機上的指令可能還在執行"), ct);
+            if (tunnel == null) throw new IOException(L.T("找不到設定的跳板主機，請編輯伺服器重新選擇"));
+            using var lease = await tunnels.ShellAsync(tunnel, limit.Token);
+            using var remote = new JumpCommands(lease.Ssh, (start, stop) => JumpSsh.OpenAsync(lease, tunnel, p, p.LoadPassword(), (key, _, fp) =>
+            {
+                bool same = known.TryGetValue(key, out var was) && was == fp;
+                (unknown, changed) = (was == null, was != null && !same);
+                return same;
+            }, start, 80, 24, stop));
+            var (output, code) = Read(await remote.RunAsync(command, limit.Token));
+            return new(output, code, "", clock.Elapsed.TotalSeconds);
+        }
+        catch (Exception ex)
+        {
+            return new("", null, ct.IsCancellationRequested ? L.T("已停止，主機上的指令可能還在執行")
+                : limit.IsCancellationRequested ? L.F($"超過 {Seconds} 秒沒有完成，已停止等待")
+                : unknown ? L.T("還沒信任主機金鑰，請先連線一次")
+                : changed ? L.T("主機金鑰和上次記錄的不同，沒有登入")
+                : OverlayLook.Friendly(ex), clock.Elapsed.TotalSeconds)
+                { Refused = !limit.IsCancellationRequested && ex is LoginFailedException or HostKeyRejectedException or TunnelRefusedException };
+        }
+    }
 
     /// <summary>上傳前看目標資料夾在不在、哪些名稱已經有了（加進 existing）。</summary>
     public static Task<Result> CheckAsync(ServerProfile p, TunnelProfile? tunnel, TunnelManager tunnels, IReadOnlyDictionary<string, string> known,

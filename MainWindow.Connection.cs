@@ -44,6 +44,13 @@ public partial class MainWindow
             return;
         }
 
+        if (files && profile.UsesJumpShell)
+        {
+            SetStatus(L.F($"「{profile.DisplayName}」：") + SshView.NoFiles, DotError);
+            window?.Dismiss();
+            return;
+        }
+
         string keyHost = profile.KeyHost;
         int port = profile.Port;
         var account = AccountStore.Find(profile.AccountId);

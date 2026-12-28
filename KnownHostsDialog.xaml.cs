@@ -46,7 +46,7 @@ public partial class KnownHostsDialog : Window
     {
         bool ssh = key.StartsWith("ssh:");
         string rest = ssh ? key[4..] : key;
-        var names = _servers.Where(s => rest == $"{s.KeyHost}:{s.Port}" && (ssh ? s.Kind == ServerKind.Ssh : s.Kind == ServerKind.Vnc))
+        var names = _servers.Where(s => ssh ? s.Kind == ServerKind.Ssh && key == s.HostKeyName : s.Kind == ServerKind.Vnc && rest == $"{s.KeyHost}:{s.Port}")
                             .Select(s => s.DisplayName)
                             .Concat(ssh ? _tunnels.Where(t => rest == $"{t.Host}:{t.Port}").Select(t => t.DisplayName + L.T("（跳板主機）")) : [])
                             .ToList();

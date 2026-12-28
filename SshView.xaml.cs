@@ -33,7 +33,9 @@ public partial class SshView : UserControl, ISessionView
     public Func<string?>? AskPassphrase { get; init; }
 
     SshClient? _ssh;
-    ShellStream? _shell;
+    RemoteCommands? _remote; // 另外執行指令用：主機狀態、AI、tmux
+    Stream? _shell;
+    readonly CancellationTokenSource _stop = new();
     TunnelLease? _lease;
     bool _closing;
     TaskCompletionSource<string?>? _ended;              // 結果：null = 正常結束，否則為錯誤說明
@@ -100,45 +102,28 @@ public partial class SshView : UserControl, ISessionView
             (_cols, _rows) = await InitTerminalAsync();
             if (_closing) return;
 
-            string host = Profile.Host;
-            int port = Profile.Port;
-            if (Tunnel != null)
-            {
-                _lease = await tunnels.ForwardAsync(Tunnel, host, port, CancellationToken.None);
-                (host, port) = ("127.0.0.1", _lease.LocalPort);
-            }
-            if (_closing) return;
+            if (Profile.UsesJumpShell) await OpenOnJumpAsync(password, tunnels);
+            else await OpenDirectAsync(password, tunnels);
+            if (_closing || _shell == null) return;
 
-            (_host, _port, _password) = (host, port, password); // 拖曳上傳檔案時另開 SFTP 連線用
-            var ssh = new SshClient(SshLogin.Info(Profile, host, port, password, AskPassphrase))
-            {
-                KeepAliveInterval = TimeSpan.FromSeconds(30),
-            };
-            _ssh = ssh;
-            await SshLogin.ConnectAsync(ssh, Profile, Tunnel, VerifyHostKey);
-            if (_closing) return;
-
-            if (Profile.AutoLog) StartLog(); // 開 shell 之前就開始，登入訊息也記得到
-            _shell = ssh.CreateShellStream("xterm-256color", (uint)_cols, (uint)_rows, 0, 0, 65536);
-            _shell.ErrorOccurred += (_, e) => _ended.TrySetResult(e.Exception.Message);
             // 直接讀取輸出，不用 DataReceived 事件：事件要等 shell 開好才能掛上，伺服器太快時會漏掉最前面的登入訊息
-            var (shell, ended) = (_shell, _ended);
+            var (shell, ended, remote) = (_shell, _ended, _remote!);
             _ = Task.Factory.StartNew(() =>
             {
                 var buffer = new byte[65536];
                 while (shell.Read(buffer, 0, buffer.Length) is > 0 and int n) OnOutput(buffer[..n]);
                 // 使用者 exit 時 shell 關閉但 SSH 連線還在；連線本身斷了才算意外中斷（會自動重連）
-                ended.TrySetResult(ssh.IsConnected ? null : L.T("與伺服器的連線中斷了"));
+                ended.TrySetResult(remote.IsConnected && shell is not JumpSsh { ExitCode: null or 255 } ? null : L.T("與伺服器的連線中斷了"));
             }, TaskCreationOptions.LongRunning);
 
             State = SessionState.Connected;
             _lastInput = DateTime.Now;
             LoggedIn?.Invoke();
             if (Profile.AutoLog) Toast(LogPath != null ? L.T("開始記錄終端機輸出：") + LogPath : L.T("無法建立記錄檔（文件資料夾無法寫入）"));
-            _ = StartForwardsAsync(ssh);
-            _ = HostStatusLoopAsync(ssh);
+            if (_ssh != null) _ = StartForwardsAsync(_ssh);
+            _ = HostStatusLoopAsync(remote);
             if (TailPath != null) Send(TailCommand(TailPath) + "\r");
-            else if (Profile.KeepSession) await EnterSessionAsync(ssh);
+            else if (Profile.KeepSession) await EnterSessionAsync(remote);
             else if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r"); // 登入後自動執行
             UpdateDetail();
             FocusScreen();
@@ -148,7 +133,11 @@ public partial class SshView : UserControl, ISessionView
         {
             error = ex is OperationCanceledException ? null : OverlayLook.Friendly(ex);
             LogonFailed = ex is LoginFailedException;
-            if (error != null && State == SessionState.Connecting && ex is not (LoginFailedException or HostKeyRejectedException) && _lease is { } lease) error = await lease.ExplainAsync(error);
+            if (error != null && State == SessionState.Connecting && ex is not (LoginFailedException or HostKeyRejectedException) && _lease is { } lease)
+            {
+                error = await lease.ExplainAsync(error);
+                if (lease.Prohibited && !Profile.UsesKeyFile) error += "\n\n" + L.T("也可以不用轉接：編輯這台伺服器，在「網路」勾選「從跳板主機執行 ssh 登入」。");
+            }
         }
         finally
         {
@@ -167,6 +156,51 @@ public partial class SshView : UserControl, ISessionView
         }
     }
 
+    /// <summary>登入跳板主機後，在上面執行 ssh 登入這一台（跳板主機不允許轉接時用）。</summary>
+    async Task OpenOnJumpAsync(string? password, TunnelManager tunnels)
+    {
+        var tunnel = Tunnel ?? throw new IOException(L.T("找不到設定的跳板主機，請編輯伺服器重新選擇"));
+        var lease = _lease = await tunnels.ShellAsync(tunnel, _stop.Token);
+        if (_closing) return;
+        Task<JumpSsh> Open(string? command, CancellationToken ct) => JumpSsh.OpenAsync(lease, tunnel, Profile, password, VerifyHostKey, command, _cols, _rows, ct);
+        var shell = await Open(null, _stop.Token);
+        if (_closing) { shell.Dispose(); return; }
+        if (Profile.AutoLog) StartLog();
+        _shell = shell;
+        shell.Resize(_cols, _rows); // 登入時可能改過視窗大小
+        _remote = new JumpCommands(lease.Ssh, async (command, ct) =>
+        {
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, _stop.Token);
+            return await Open(command, either.Token);
+        });
+    }
+
+    async Task OpenDirectAsync(string? password, TunnelManager tunnels)
+    {
+        string host = Profile.Host;
+        int port = Profile.Port;
+        if (Tunnel != null)
+        {
+            _lease = await tunnels.ForwardAsync(Tunnel, host, port, CancellationToken.None);
+            (host, port) = ("127.0.0.1", _lease.LocalPort);
+        }
+        if (_closing) return;
+
+        (_host, _port, _password) = (host, port, password); // 拖曳上傳檔案時另開 SFTP 連線用
+        var ssh = new SshClient(SshLogin.Info(Profile, host, port, password, AskPassphrase))
+        {
+            KeepAliveInterval = TimeSpan.FromSeconds(30),
+        };
+        _ssh = ssh;
+        await SshLogin.ConnectAsync(ssh, Profile, Tunnel, VerifyHostKey);
+        if (_closing) return;
+
+        if (Profile.AutoLog) StartLog(); // 開 shell 之前就開始，登入訊息也記得到
+        var shell = ssh.CreateShellStream("xterm-256color", (uint)_cols, (uint)_rows, 0, 0, 65536);
+        shell.ErrorOccurred += (_, e) => _ended?.TrySetResult(e.Exception.Message);
+        (_shell, _remote) = (shell, new DirectCommands(ssh));
+    }
+
     /// <summary>這個分頁用來即時查看的檔案（從檔案分頁打開）：登入後直接顯示它，不執行登入後的指令，也不進 tmux。</summary>
     public string? TailPath { get; init; }
 
@@ -181,20 +215,15 @@ public partial class SshView : UserControl, ISessionView
     public bool SessionKept { get; private set; }
 
     /// <summary>另開通道看主機有沒有 tmux、工作是不是還在，再進入。沒有 tmux 就照一般的方式用。</summary>
-    async Task EnterSessionAsync(SshClient ssh)
+    async Task EnterSessionAsync(RemoteCommands remote)
     {
         string state = "";
         try
         {
-            state = await Task.Run(() =>
-            {
-                using var command = ssh.CreateCommand(TmuxCheck(SessionName));
-                command.CommandTimeout = TimeSpan.FromSeconds(8);
-                return command.Execute().Trim();
-            });
+            state = await Task.Run(() => remote.Run(TmuxCheck(SessionName), 8).Output.Trim());
         }
         catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException) { }
-        if (_closing || _ssh != ssh) return;
+        if (_closing || _remote != remote) return;
         SessionKept = state is "old" or "new";
         if (SessionKept) Send(TmuxEnter(SessionName, state == "old", Profile.StartupCommand) + "\r");
         else if (Profile.StartupCommand.Length > 0) Send(Profile.StartupCommand + "\r");
@@ -219,19 +248,17 @@ public partial class SshView : UserControl, ISessionView
         $"sh -c 'PATH=\"$PATH:/usr/local/bin:/opt/homebrew/bin\"; tmux display-message -p -t \"={name}:\" \"#{{pane_current_path}}\"'";
 
     /// <summary>終端機目前的資料夾；在 tmux 裡要問 tmux，外層 shell 的資料夾不會跟著變。</summary>
-    string CurrentDirectory(SshClient ssh)
+    string CurrentDirectory(RemoteCommands remote)
     {
         if (SessionKept)
         {
             try
             {
-                using var command = ssh.CreateCommand(TmuxPath(SessionName));
-                command.CommandTimeout = TimeSpan.FromSeconds(8);
-                if (command.Execute().Trim() is ['/', ..] path) return path;
+                if (remote.Run(TmuxPath(SessionName), 8).Output.Trim() is ['/', ..] path) return path;
             }
-            catch (Exception ex) when (ex is SshException or InvalidOperationException or IOException) { }
+            catch (Exception ex) when (ex is SshException or InvalidOperationException or IOException or TimeoutException) { }
         }
-        return ShellDirectory(ssh);
+        return ShellDirectory(remote);
     }
 
     /// <summary>
@@ -292,7 +319,7 @@ public partial class SshView : UserControl, ISessionView
             case "resize":
                 _cols = m.GetProperty("cols").GetInt32();
                 _rows = m.GetProperty("rows").GetInt32();
-                try { _shell?.ChangeWindowSize((uint)_cols, (uint)_rows, 0, 0); } catch (Exception) { }
+                try { if (_shell is JumpSsh jump) jump.Resize(_cols, _rows); else (_shell as ShellStream)?.ChangeWindowSize((uint)_cols, (uint)_rows, 0, 0); } catch (Exception) { }
                 UpdateDetail();
                 break;
             case "cursor":
@@ -418,9 +445,9 @@ public partial class SshView : UserControl, ISessionView
             _ai.Fit(ActualWidth);
             SizeChanged += (_, _) => _ai.Fit(ActualWidth);
             _ai.CloseRequested += HideAi;
-            _ai.FindFiles = text => _ssh is { IsConnected: true } ssh ? AiFiles.FindAsync(ssh, CurrentDirectory, text) : Task.FromResult(new List<RemoteFile>());
-            _ai.ReadFile = file => _ssh is { IsConnected: true } ssh ? AiFiles.ReadAsync(ssh, file) : throw new AiException(L.T("連線已經中斷"));
-            _ai.RunQuery = (query, ct) => _ssh is { IsConnected: true } ssh ? AiQuery.RunAsync(ssh, CurrentDirectory, query, ct) : throw new AiException(L.T("連線已經中斷"));
+            _ai.FindFiles = text => _remote is { IsConnected: true } remote ? AiFiles.FindAsync(remote, CurrentDirectory, text) : Task.FromResult(new List<RemoteFile>());
+            _ai.ReadFile = file => _remote is { IsConnected: true } remote ? AiFiles.ReadAsync(remote, file) : throw new AiException(L.T("連線已經中斷"));
+            _ai.RunQuery = (query, ct) => _remote is { IsConnected: true } remote ? AiQuery.RunAsync(remote, CurrentDirectory, query, ct) : throw new AiException(L.T("連線已經中斷"));
             _ai.InsertRequested += command =>
             {
                 if (State != SessionState.Connected || command.Length == 0) return;
@@ -437,17 +464,12 @@ public partial class SshView : UserControl, ISessionView
     /// <summary>用另一個通道查遠端的作業系統版本（不會出現在終端機裡）；查不到回傳空字串。</summary>
     async Task<string> RemoteSystemAsync()
     {
-        if (_ssh is not { IsConnected: true } ssh) return "";
+        if (_remote is not { IsConnected: true } remote) return "";
         foreach (string text in new[] { AiClient.SystemCommand, AiClient.WindowsCommand })
         {
             try
             {
-                string found = AiClient.ParseSystem(await Task.Run(() =>
-                {
-                    using var command = ssh.CreateCommand(text);
-                    command.CommandTimeout = TimeSpan.FromSeconds(8);
-                    return command.Execute();
-                }));
+                string found = AiClient.ParseSystem(await Task.Run(() => remote.Run(text, 8).Output));
                 if (found.Length > 0) return found;
             }
             catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException) { }
@@ -527,13 +549,13 @@ public partial class SshView : UserControl, ISessionView
     /// 連續兩次查不到（指令失敗、逾時、回應看不懂）就收起狀態列：從來沒查到過的主機當成不支援，不再查；
     /// 原本查得到的隔久一點再試。開關關掉再打開會重新開始。
     /// </summary>
-    async Task HostStatusLoopAsync(SshClient ssh)
+    async Task HostStatusLoopAsync(RemoteCommands remote)
     {
         HostStatus? previous = null;
         bool shown = _statusReserved, worked = false, gaveUp = false;
         int failures = 0;
         var second = TimeSpan.FromSeconds(1);
-        while (!_closing && _ssh == ssh && ssh.IsConnected)
+        while (!_closing && _remote == remote && remote.IsConnected)
         {
             if (!HostStatusEnabled)
             {
@@ -550,12 +572,7 @@ public partial class SshView : UserControl, ISessionView
             HostStatus? now = null;
             try
             {
-                now = HostStatus.Parse(await Task.Run(() =>
-                {
-                    using var command = ssh.CreateCommand(HostStatus.Command);
-                    command.CommandTimeout = TimeSpan.FromSeconds(8);
-                    return command.Execute();
-                }));
+                now = HostStatus.Parse(await Task.Run(() => remote.Run(HostStatus.Command, 8).Output));
             }
             catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException) { }
             if (_closing) return;
@@ -607,18 +624,13 @@ public partial class SshView : UserControl, ISessionView
         _detailBusy = true;
         try
         {
-            while (_detailWanted is { } want && !_closing && HostStatusEnabled && _ssh is { IsConnected: true } ssh)
+            while (_detailWanted is { } want && !_closing && HostStatusEnabled && _remote is { IsConnected: true } remote)
             {
                 _detailWanted = null;
                 List<HostStatus.Row>? rows = null;
                 try
                 {
-                    string Run(string text)
-                    {
-                        using var command = ssh.CreateCommand(text);
-                        command.CommandTimeout = TimeSpan.FromSeconds(6);
-                        return command.Execute();
-                    }
+                    string Run(string text) => remote.Run(text, 6).Output;
                     rows = await Task.Run(async () =>
                     {
                         if (want == "mem") return HostStatus.TopMem(Run(HostStatus.TopMemCommand));
@@ -753,7 +765,8 @@ public partial class SshView : UserControl, ISessionView
     /// </summary>
     async Task UploadAsync(List<string> paths)
     {
-        if (State != SessionState.Connected || _ssh == null || _uploading) return;
+        if (State == SessionState.Connected && Profile.UsesJumpShell) { Toast(NoFiles); return; }
+        if (State != SessionState.Connected || _remote == null || _uploading) return;
         var files = paths.Where(File.Exists).ToList();
         if (files.Count == 0)
         {
@@ -763,7 +776,7 @@ public partial class SshView : UserControl, ISessionView
         _uploading = true;
         try
         {
-            string dir = await Task.Run(() => CurrentDirectory(_ssh));
+            string dir = await Task.Run(() => CurrentDirectory(_remote));
             using var sftp = new SftpClient(SshLogin.Info(Profile, _host, _port, _password, AskPassphrase));
             await SshLogin.ConnectAsync(sftp, Profile, Tunnel, VerifyHostKey);
             int done = 0;
@@ -795,23 +808,25 @@ public partial class SshView : UserControl, ISessionView
         finally { _uploading = false; FocusScreen(); }
     }
 
+    internal static string NoFiles => L.T("從跳板主機執行 ssh 登入的伺服器不能用檔案（SFTP）");
+
     /// <summary>
     /// shell 目前的資料夾：在同一條 SSH 連線開個指令，找同一個 sshd 底下的另一個子程序（就是這個分頁的 shell），
     /// 讀它的 /proc/&lt;pid&gt;/cwd。查不到（不是 Linux 等）就用家目錄。
     /// </summary>
-    static string ShellDirectory(SshClient ssh)
+    static string ShellDirectory(RemoteCommands remote)
     {
         try
         {
-            var cmd = ssh.RunCommand("for c in $(pgrep -P $PPID 2>/dev/null); do [ \"$c\" != \"$$\" ] && readlink /proc/$c/cwd 2>/dev/null; done; echo; pwd");
-            var lines = cmd.Result.Split('\n', StringSplitOptions.TrimEntries);
+            string found = remote.Run("for c in $(pgrep -P $PPID 2>/dev/null); do [ \"$c\" != \"$$\" ] && readlink /proc/$c/cwd 2>/dev/null; done; echo; pwd", 8).Output;
+            var lines = found.Split('\n', StringSplitOptions.TrimEntries);
             // 第一段是 shell 的資料夾（可能沒有），空行之後是家目錄
             int blank = Array.IndexOf(lines, "");
             string? cwd = blank > 0 ? lines[0] : null;
             string home = lines.Skip(blank + 1).FirstOrDefault(l => l.StartsWith('/')) ?? ".";
             return cwd is { Length: > 0 } && cwd.StartsWith('/') ? cwd : home;
         }
-        catch (Exception ex) when (ex is SshException or InvalidOperationException) { return "."; }
+        catch (Exception ex) when (ex is SshException or InvalidOperationException or IOException or TimeoutException) { return "."; }
     }
 
     /// <summary>送出一行指令並執行（指令片段）。</summary>
@@ -847,7 +862,7 @@ public partial class SshView : UserControl, ISessionView
         if (string.IsNullOrEmpty(text) || _shell == null) return;
         _lastInput = DateTime.Now;
         if (text.Contains('\r')) _runningSince ??= DateTime.Now;
-        try { _shell.Write(text); _shell.Flush(); }
+        try { _shell.Write(Encoding.UTF8.GetBytes(text)); _shell.Flush(); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or SshException) { _ended?.TrySetResult(OverlayLook.Friendly(ex)); }
     }
 
@@ -1015,6 +1030,9 @@ public partial class SshView : UserControl, ISessionView
     void Cleanup()
     {
         StopLog();
+        _stop.Cancel();
+        _remote?.Dispose();
+        _remote = null;
         try { _shell?.Dispose(); } catch (Exception) { }
         _shell = null;
         try { _ssh?.Dispose(); } catch (Exception) { }

@@ -11,6 +11,47 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
     readonly HashSet<uint> _echo = [], _remote = []; readonly Dictionary<uint, MiniSftp> _sftp = [];
     /// <summary>當跳板主機用：對要連的「主機:Port」回應拒絕的代碼與說明（代碼 0 = 完全不回應）；Relay 指定時真的轉接到 127.0.0.1 的那個 Port。</summary>
     public static Func<string, (uint Code, string Text)?>? Refuse; public static bool Relay; readonly Dictionary<uint, NetworkStream> _relay = [];
+    /// <summary>當跳板主機用：在上面執行 ssh 時連到的假目標（主機 → 目標）。像真的 ssh 一樣詢問主機金鑰與密碼，登入後在目標執行指令。</summary>
+    public sealed class Target
+    {
+        public string Password = "x", Fingerprint = "SHA256:TargetKeyAAAA"; public bool Known; public string? Fail; public int Logins, Prompts;
+        public Func<string, string?>? Exec; public readonly System.Collections.Concurrent.ConcurrentQueue<string> Commands = [];
+    }
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Target> Targets = [];
+    sealed class Nested { public required Target To; public required string Host, Mark; public bool Shell; public int Step; public string Got = ""; }
+    readonly Dictionary<uint, Nested> _nested = []; bool _nestedShell;
+    void End(uint chan, uint code) { Send(new W().B(98).U(chan).S("exit-status").B(0).U(code).A); Send(new W().B(96).U(chan).A); Send(new W().B(97).U(chan).A); }
+    void Put(uint chan, string text) { foreach (var part in Encoding.UTF8.GetBytes(text).Chunk(7)) Send(new W().B(94).U(chan).S(part).A); } // 切碎：收的那一端不能假設一次收完
+    void StartSsh(uint own, uint chan, string text)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(text, "^exec ssh (-tt|-T) .*echo (OMNIHOST-[0-9A-F]+)' -- '([^']+)'"); var host = m.Groups[3].Value;
+        var n = _nested[own] = new Nested { To = Targets[host], Host = host, Mark = m.Groups[2].Value, Shell = m.Groups[1].Value == "-tt" };
+        if (n.To.Fail is { } why) { Put(chan, why + "\r\n"); End(chan, 255); return; }
+        if (n.To.Known) { n.Step = 1; AskPassword(n, chan); }
+        else Put(chan, $"The authenticity of host '{host} ({host})' can't be established.\r\nED25519 key fingerprint is {n.To.Fingerprint}.\r\nThis key is not known by any other names.\r\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ");
+    }
+    void AskPassword(Nested n, uint chan) { Interlocked.Increment(ref n.To.Prompts); Put(chan, $"Authorized use only. password: see admin\r\nu@{n.Host}'s password: "); }
+    /// <summary>收到給假目標的輸入；true = 已經處理。</summary>
+    bool FeedSsh(uint own, uint chan, string text)
+    {
+        if (!_nested.TryGetValue(own, out var n) || n.Step == 3) return false;
+        n.Got += text;
+        if (n.Step < 2)
+        {
+            if (n.Got.IndexOf('\n') is < 0 and var _) return true;
+            var line = n.Got[..n.Got.IndexOf('\n')]; n.Got = "";
+            if (n.Step == 0) { if (line == "yes") { n.To.Known = true; n.Step = 1; AskPassword(n, chan); } else { Put(chan, "Host key verification failed.\r\n"); End(chan, 255); } return true; }
+            if (line != n.To.Password) { Put(chan, $"\r\nu@{n.Host}: Permission denied (publickey,password).\r\n"); End(chan, 255); return true; }
+            Interlocked.Increment(ref n.To.Logins); Put(chan, "\r\n" + n.Mark + "\r\n"); n.Step = n.Shell ? 3 : 2;
+            if (n.Shell) { Interlocked.Increment(ref ShellCount); _peer = chan; _nestedShell = true; Data("Target-MOTD\r\nu@target:~$ "); }
+            return true;
+        }
+        var m = System.Text.RegularExpressions.Regex.Match(n.Got, @"'out-([^']+)'\n.* -c '(.*)' </dev/null .*'end-\1' ""\$r""\n$", System.Text.RegularExpressions.RegexOptions.Singleline);
+        if (!m.Success) return true;
+        n.Got = ""; var (id, command) = (m.Groups[1].Value, m.Groups[2].Value.Replace("'\\''", "'")); n.To.Commands.Enqueue(command);
+        _ = Task.Run(() => { try { var result = n.To.Exec?.Invoke(command); Put(chan, $"omniout-{id}\n{result}\nomnierr-{id}\n{(result == null ? "not found" : "")}\nomniend-{id} {(result == null ? 127 : 0)}\n"); } catch (IOException) { } catch (ObjectDisposedException) { } });
+        return true;
+    }
     public static void OpenRemote(uint port) { var (s, address) = RemoteForwards[port]; uint local = s._next++; lock (s._remote) s._remote.Add(local); s.Send(new W().B(90).S("forwarded-tcpip").U(local).U(1 << 20).U(32768).S(address).U(port).S("127.0.0.1").U(1).A); }
     /// <summary>（帳號, 密碼）→ 能不能登入；沒指定就全部接受。</summary>
     public static Func<string, string, bool>? Accept;
@@ -85,14 +126,16 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
                     else if (kind == "pty-req") { r.S(); r.U(); PtyRows = (int)r.U(); WindowChanges = 0; } // 終端機一開始的列數；之後改大小的次數從這裡算起
                     else if (kind == "window-change") Interlocked.Increment(ref WindowChanges);
                     else if (kind == "subsystem") _sftp[own] = new MiniSftp(d => { foreach (var part in d.Chunk(32000)) Send(new W().B(94).U(chan).S(part).A); });
+                    else if (kind == "exec" && new R(m[1..]) is var peek && Peek(peek) is var run && run.StartsWith("exec ssh ")) StartSsh(own, chan, run);
                     else if (kind == "exec") { Interlocked.Increment(ref ExecCount); string? result = Exec?.Invoke(r.T()); if (result != null) Send(new W().B(94).U(chan).S(result).A);
                         Send(new W().B(98).U(chan).S("exit-status").B(0).U(result != null ? 0u : 127u).A); Send(new W().B(96).U(chan).A); Send(new W().B(97).U(chan).A); }
                     break; }
                 case 94: uint on = r.U(); if (_relay.TryGetValue(on, out var relay)) { var d = r.S(); relay.Write(d); Send(new W().B(93).U(_channels[on]).U((uint)d.Length).A); break; } if (_sftp.TryGetValue(on, out var sftp)) { var d = r.S(); Send(new W().B(93).U(_channels[on]).U((uint)d.Length).A); sftp.Feed(d); break; } if (_echo.Contains(on)) { Send(new W().B(94).U(_channels[on]).S(r.S()).A); break; } bool back; lock (_remote) back = _remote.Contains(on); if (back) { RemoteGot += r.T(); break; }
-                    var typed = r.T(); lock (Typed) Typed.Append(typed); foreach (char c in typed) { if (c != '\r') { _line += c; Data(c.ToString()); continue; } var line = _line; _line = "";
-                        if (line == "exit") { Data("\r\nlogout\r\n"); Send(new W().B(96).U(_peer).A); Send(new W().B(97).U(_peer).A); } else Data($"\r\n\x1b[1mreply:{line}\x1b[0m\r\nt@mini:~$ "); } break;
+                    var typed = r.T(); if (FeedSsh(on, _channels[on], typed)) break; lock (Typed) Typed.Append(typed); foreach (char c in typed) { if (c != '\r') { _line += c; Data(c.ToString()); continue; } var line = _line; _line = "";
+                        if (line == "exit") { Data("\r\nlogout\r\n"); if (_nestedShell) { End(_peer, 0); continue; } Send(new W().B(96).U(_peer).A); Send(new W().B(97).U(_peer).A); } else Data($"\r\n\x1b[1mreply:{line}\x1b[0m\r\nt@mini:~$ "); } break;
             }
         }
     }
+    static string Peek(R r) { r.U(); r.S(); r.B(); return r.T(); }
     void Data(string s) => Send(new W().B(94).U(_peer).S(s).A);
 }

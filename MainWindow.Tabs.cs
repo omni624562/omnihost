@@ -254,7 +254,7 @@ public partial class MainWindow
             }
             if (view is VncView) Item("", L.T("唯讀（只看畫面，不操作）"), () => ToggleViewOnly(view.Profile), check: view.Profile.ViewOnly);
         }
-        if (view.Profile.IsSsh)
+        if (view.Profile.HasFiles || view is SftpView)
             Item(view is SftpView ? "\uE756" : "\uE8B7", view is SftpView ? L.T("開啟這台的終端機") : L.T("開啟這台的檔案（SFTP）"), () => OpenCounterpart(tab));
         if (IsScreen(view))
             Item(_fullscreen ? "\uE73F" : "\uE740", _fullscreen ? L.T("離開全螢幕") : L.T("全螢幕"), _fullscreen ? ExitFullscreen : Here(EnterFullscreen), keys: "Ctrl+Alt+Enter");

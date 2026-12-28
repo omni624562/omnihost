@@ -51,7 +51,7 @@ public sealed partial class ServerProfile : CardItem
     /// <summary>SSH 用金鑰檔登入時不需要密碼。</summary>
     [JsonIgnore] public bool UsesKeyFile => Kind == ServerKind.Ssh && SshKeyFile.Length > 0;
     /// <summary>用密碼登入的 SSH 伺服器可以設定免密碼登入（金鑰）。</summary>
-    [JsonIgnore] public bool CanSetupKey => Kind == ServerKind.Ssh && SshKeyFile.Length == 0;
+    [JsonIgnore] public bool CanSetupKey => Kind == ServerKind.Ssh && SshKeyFile.Length == 0 && !UsesJumpShell;
     public bool RememberPassword { get; set; }
     /// <summary>用哪個共用登入帳號（null = 帳號密碼只用在這一台）。有值時 User 和那個帳號相同，RememberPassword 是 false。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? AccountId { get; set; }
@@ -60,6 +60,11 @@ public sealed partial class ServerProfile : CardItem
     public DateTime? LastConnected { get; set; }
     /// <summary>經由哪條 SSH tunnel（null = 直接連線）；主機與 Port 從跳板的角度看。</summary>
     public Guid? TunnelId { get; set; }
+    /// <summary>跳板主機不允許轉接時：登入跳板主機後執行 ssh 登入這一台，和自己輸入 ssh 一樣。</summary>
+    public bool SshOnJump { get; set; }
+    [JsonIgnore] public bool UsesJumpShell => SshOnJump && Kind == ServerKind.Ssh && TunnelId != null;
+    /// <summary>有檔案（SFTP）分頁；從跳板主機執行 ssh 時沒有。</summary>
+    [JsonIgnore] public bool HasFiles => IsSsh && !UsesJumpShell;
     /// <summary>這台電腦上的 Hyper-V 虛擬機名稱（選填）；有值時磚的選單可以啟動虛擬機。</summary>
     public string VmName { get; set; } = "";
 
@@ -268,6 +273,9 @@ public sealed partial class ServerProfile : CardItem
     /// 加上 tunnel 識別碼，避免不同跳板後面的伺服器互相衝突。
     /// </summary>
     [JsonIgnore] public string KeyHost => TunnelId is { } t ? $"{Host}~{t:N}" : Host;
+
+    /// <summary>SSH 主機金鑰在 known_hosts 的鍵。從跳板主機執行 ssh 時，對方可能出示另一種金鑰，所以分開記。</summary>
+    [JsonIgnore] public string HostKeyName => $"ssh:{KeyHost}{(UsesJumpShell ? "~ssh" : "")}:{Port}";
 
     [JsonIgnore] public string DisplayName => Name.Length > 0 ? Name : Host;
     [JsonIgnore] public string Address => (User.Length > 0 ? User + "@" : "") + Host + (Port == DefaultPort(Kind) ? "" : ":" + Port);

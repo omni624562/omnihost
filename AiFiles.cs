@@ -71,17 +71,10 @@ static partial class AiFiles
     internal static string FindCommand(string folder, IEnumerable<string> names) => Command(FindScript, names.Prepend(folder));
     internal static string ReadCommand(RemoteFile file) => Command(ReadScript, file.Folder, file.Name);
 
-    static (string Output, int? Exit) Run(SshClient ssh, string text)
-    {
-        using var command = ssh.CreateCommand(text);
-        command.CommandTimeout = TimeSpan.FromSeconds(10);
-        return (command.Execute(), command.ExitStatus);
-    }
-
     static bool IsSshError(Exception ex) => ex is SshException or IOException or ObjectDisposedException or InvalidOperationException or TimeoutException;
 
     /// <summary>選取的文字裡有哪些是遠端真的有的檔案；查不到（例如遠端是 Windows）回傳空清單。</summary>
-    public static async Task<List<RemoteFile>> FindAsync(SshClient ssh, Func<SshClient, string> folderOf, string text)
+    public static async Task<List<RemoteFile>> FindAsync(RemoteCommands host, Func<RemoteCommands, string> folderOf, string text)
     {
         var names = Candidates(text);
         if (names.Count == 0) return [];
@@ -89,9 +82,9 @@ static partial class AiFiles
         {
             return await Task.Run(() =>
             {
-                string folder = folderOf(ssh);
+                string folder = folderOf(host);
                 if (folder.Any(c => c == '\\' || char.IsControl(c))) return [];
-                return Run(ssh, FindCommand(folder, names)).Output.Split('\n')
+                return host.Run(FindCommand(folder, names), 10).Output.Split('\n')
                     .Select(l => int.TryParse(l.Trim(), out int i) && i >= 0 && i < names.Count ? names[i] : null).OfType<string>()
                     .Take(MaxShown).Select(n => new RemoteFile(folder, n)).ToList();
             });
@@ -100,11 +93,11 @@ static partial class AiFiles
     }
 
     /// <summary>讀檔案內容（太長只取前面）。讀不到或不是文字檔時丟出 AiException。</summary>
-    public static async Task<(string Text, bool Cut)> ReadAsync(SshClient ssh, RemoteFile file)
+    public static async Task<(string Text, bool Cut)> ReadAsync(RemoteCommands host, RemoteFile file)
     {
         string text;
         int? exit;
-        try { (text, exit) = await Task.Run(() => Run(ssh, ReadCommand(file))); }
+        try { (text, _, exit) = await Task.Run(() => host.Run(ReadCommand(file), 10)); }
         catch (Exception ex) when (IsSshError(ex)) { throw new AiException(L.F($"讀不到「{file.Name}」：{ex.Message}")); }
         if (exit is not (0 or null)) throw new AiException(L.F($"讀不到「{file.Name}」：沒有權限，或檔案已經不在"));
         bool cut = System.Text.Encoding.UTF8.GetByteCount(text) >= MaxBytes - 4;

@@ -147,9 +147,16 @@
                     <ComboBox x:Name="TunnelBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" DisplayMemberPath="Label"
                       AutomationProperties.Name="{local:T '跳板主機'}" SelectionChanged="TunnelBox_SelectionChanged"/>
                     <!-- 只在選了 tunnel 時顯示 -->
-                    <TextBlock x:Name="TunnelHint" Grid.Row="2" Grid.Column="1" Text="{local:T '主機與 Port 要從跳板主機的角度填，例如跳板主機本身就填 localhost'}"
-                       TextWrapping="Wrap" FontSize="12" Margin="0,-2,0,10" Visibility="Collapsed"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <StackPanel x:Name="TunnelHint" Grid.Row="2" Grid.Column="1" Margin="0,-2,0,10" Visibility="Collapsed">
+                        <TextBlock Text="{local:T '主機與 Port 要從跳板主機的角度填，例如跳板主機本身就填 localhost'}" TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <!-- 只有 SSH 有 -->
+                        <StackPanel x:Name="JumpShellPanel" Margin="0,8,0,0">
+                            <CheckBox x:Name="JumpShellBox" ContentTemplate="{StaticResource WrapText}" Content="{local:T '從跳板主機執行 ssh 登入'}"/>
+                            <TextBlock Text="{local:T '跳板主機不允許轉接時使用，等於登入跳板主機後再輸入 ssh。只能用密碼登入，不能用檔案（SFTP）與 Port 轉送。'}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,0"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
                     <!-- SSH：Port 轉送（同 ssh -L、-R、-D），終端機分頁連線期間有效 -->
                     <TextBlock x:Name="ForwardLabel" Grid.Row="3" Text="{local:T 'Port 轉送'}" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,7,12,8" Visibility="Collapsed"/>
                     <StackPanel Grid.Row="3" Grid.Column="1">

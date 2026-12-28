@@ -50,7 +50,7 @@ public partial class MultiRunDialog : Window
             if (s.Group != last && ssh.Any(x => x.Group.Length > 0))
                 Hosts.Children.Add(new TextBlock { Text = s.Group.Length > 0 ? s.Group : L.T("未分組"), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 10, 0, 4) });
             last = s.Group;
-            string blocked = MultiRun.Blocked(s, _known);
+            string blocked = MultiRun.Blocked(s, _known, files != null);
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = s.DisplayName, TextTrimming = TextTrimming.CharacterEllipsis });
             if (blocked.Length > 0) text.Children.Add(new TextBlock { Text = blocked, FontSize = 12, TextWrapping = TextWrapping.Wrap });
