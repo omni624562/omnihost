@@ -574,6 +574,27 @@ static class UnitTests
     /// <summary>程式裡每一句 L.T／L.F／{local:T} 的文字，英文語言檔都要有；少了那一句在英文介面會顯示中文。</summary>
     static void LanguageFile()
     {
+        T.Section("清掉舊版解開的檔案");
+        string root = Path.Combine(T.Out, ".net", "OmniHost");
+        string Version(string name, int days, string file = "OmniHost.dll")
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(root, name, "Assets")).Parent!.FullName;
+            File.WriteAllText(Path.Combine(dir, file), "x");
+            File.WriteAllText(Path.Combine(dir, "Assets", "a.txt"), "x");
+            Directory.SetCreationTime(dir, DateTime.Now.AddDays(-days));
+            return dir;
+        }
+        string now = Version("now", 9), past = Version("past", 9), fresh = Version("fresh", 0), strange = Version("strange", 9, "other.dll"), half = Version("half.old", 9), running = Version("running", 9);
+        using (File.Open(Path.Combine(running, "OmniHost.dll"), FileMode.Open, FileAccess.Read, FileShare.Read)) Updater.CleanExtracted(now + "\\", DateTime.Now);
+        T.Ok(Directory.Exists(now) && Directory.Exists(fresh) && Directory.Exists(strange), "留下正在用的、一天內的，還有不認得的");
+        T.Ok(!Directory.Exists(past) && !Directory.Exists(half), "刪掉舊版，和上次沒刪完的");
+        T.Eq(Directory.GetFiles(running, "*", SearchOption.AllDirectories).Length, 2, "還在執行的版本一個檔案都不少");
+        string elsewhere = Directory.CreateDirectory(Path.Combine(T.Out, "elsewhere", "OmniHost", "now")).FullName, beside = Directory.CreateDirectory(Path.Combine(elsewhere, "..", "past")).FullName;
+        File.WriteAllText(Path.Combine(beside, "OmniHost.dll"), "x");
+        Directory.SetCreationTime(beside, DateTime.Now.AddDays(-9));
+        Updater.CleanExtracted(elsewhere, DateTime.Now);
+        T.Ok(Directory.Exists(beside), "不是解開的位置就不動");
+
         T.Section("語言檔 Lang\\en.json");
         string json = File.ReadAllText(Path.Combine(T.Repo, "Lang", "en.json"));
         var map = JsonSerializer.Deserialize<Dictionary<string, string>>(json)!;

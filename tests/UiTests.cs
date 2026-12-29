@@ -631,6 +631,8 @@ static class UiTests
         }
         await Task.Delay(300);
         T.Eq(MiniSsh.TypedText, sent, "伺服器沒有收到未經確認的內容");
+
+        await FloodTests.Run(w, (SshView)view);
     }
 
     // ── 關於 OmniHost ────────────────────────────────────

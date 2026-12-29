@@ -357,6 +357,34 @@ static class Updater
         if (!CanSelfUpdate) return;
         foreach (string path in new[] { OldPath, NewPath })
             try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        _ = Task.Run(() => CleanExtracted(AppContext.BaseDirectory, DateTime.Now));
+    }
+
+    /// <summary>
+    /// 單一執行檔會把內容解開到「%TEMP%\.net\OmniHost\版本代碼」，每一版約 150 MB，.NET 不會自己清。
+    /// 刪掉其他版本的，一天內的先留著（可能正在解開）。先改名再刪：還在執行的版本改不了名，就整個不動。
+    /// </summary>
+    internal static void CleanExtracted(string current, DateTime now)
+    {
+        var mine = new DirectoryInfo(Path.TrimEndingDirectorySeparator(current));
+        if (mine.Parent is not { Name: "OmniHost", Parent.Name: ".net" } root) return;
+        const string Leaving = ".old";
+        try
+        {
+            foreach (var dir in root.GetDirectories())
+                try
+                {
+                    if (dir.Name.Equals(mine.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!dir.Name.EndsWith(Leaving, StringComparison.Ordinal))
+                    {
+                        if (now - dir.CreationTime < TimeSpan.FromDays(1) || !File.Exists(Path.Combine(dir.FullName, "OmniHost.dll"))) continue;
+                        dir.MoveTo(dir.FullName + Leaving);
+                    }
+                    dir.Delete(recursive: true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     public static void OpenPage(string url)

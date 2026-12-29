@@ -432,9 +432,14 @@
   document.getElementById('down').onclick = () => step(1);
   document.getElementById('close').onclick = closeSearch;
 
+  // 畫好多少字要告訴主程式，它才知道能不能再送；累積到一定的量才說，平常打字不會多傳訊息
+  let drawn = 0;
   window.chrome.webview.addEventListener('message', e => {
     const m = e.data;
-    if (m.type === 'output') term.write(m.data);
+    if (m.type === 'output') term.write(m.data, () => {
+      drawn += m.data.length;
+      if (drawn >= 65536) { post({ type: 'drawn', size: drawn }); drawn = 0; }
+    });
     else if (m.type === 'focus') term.focus();
     else if (m.type === 'cursor') term.write('', () => post({ type: 'cursor', line: cursorLine() })); // 等前面的輸出都畫完
     else if (m.type === 'search') openSearch(m.text);

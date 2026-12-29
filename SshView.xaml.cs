@@ -48,6 +48,10 @@ public partial class SshView : UserControl, ISessionView
     readonly StringBuilder _pending = new();
     readonly Decoder _utf8 = new UTF8Encoding(false).GetDecoder();
     bool _flushScheduled;
+    volatile bool _pageGone; // WebView2 停掉了
+    int _drawing; // 已經送進頁面、還沒畫完的字數
+    // 輸出比畫面快時（例如 cat 到很大的檔案）一段一段送，不然全部堆在頁面裡，記憶體會漲到好幾 GB
+    const int MaxPiece = 256 * 1024, MaxDrawing = 1024 * 1024, MaxPending = 1024 * 1024, MaxUnread = 32 * 1024 * 1024;
 
     // 所有 SSH 分頁共用一個 WebView2 環境，資料放在設定資料夾
     static Task<CoreWebView2Environment>? _environment;
@@ -111,7 +115,7 @@ public partial class SshView : UserControl, ISessionView
             _ = Task.Factory.StartNew(() =>
             {
                 var buffer = new byte[65536];
-                while (shell.Read(buffer, 0, buffer.Length) is > 0 and int n) OnOutput(buffer[..n]);
+                while (shell.Read(buffer, 0, buffer.Length) is > 0 and int n) { OnOutput(buffer[..n]); WaitForRoom(); }
                 // 使用者 exit 時 shell 關閉但 SSH 連線還在；連線本身斷了才算意外中斷（會自動重連）
                 ended.TrySetResult(remote.IsConnected && shell is not JumpSsh { ExitCode: null or 255 } ? null : L.T("與伺服器的連線中斷了"));
             }, TaskCreationOptions.LongRunning);
@@ -198,6 +202,8 @@ public partial class SshView : UserControl, ISessionView
         if (Profile.AutoLog) StartLog(); // 開 shell 之前就開始，登入訊息也記得到
         var shell = ssh.CreateShellStream("xterm-256color", (uint)_cols, (uint)_rows, 0, 0, 65536);
         shell.ErrorOccurred += (_, e) => _ended?.TrySetResult(e.Exception.Message);
+        // 來不及讀的太多時先不收，讓主機那邊的程式等一下（和一般的 ssh 相同），記憶體才不會一直漲
+        shell.DataReceived += (_, _) => { while (shell.Length > MaxUnread && !_stop.Token.WaitHandle.WaitOne(20)) { } };
         (_shell, _remote) = (shell, new DirectCommands(ssh));
     }
 
@@ -263,16 +269,18 @@ public partial class SshView : UserControl, ISessionView
 
     /// <summary>
     /// 關掉 WebView2 的「打字時隱藏滑鼠游標」：新版藏起來後可能不再顯示，整個程式（包括設定視窗）都看不到游標
-    /// （WebView2Feedback #5708）。同一個資料夾不能同時用不同的參數，舊版 OmniHost 可能還開著，所以換一個資料夾。
+    /// （WebView2Feedback #5708）。也關掉「頁面藏起來後放慢計時器」（每秒一次，5 分鐘後每分鐘一次）：背景分頁的輸出會來不及畫，主機上的程式也跟著等。
+    /// 同一個資料夾不能同時用不同的參數，舊版 OmniHost 可能還開著，所以換一個資料夾。
     /// </summary>
     static Task<CoreWebView2Environment> CreateEnvironmentAsync()
     {
         _ = Task.Run(() => // 舊版用的資料夾只有快取；還在使用中刪不掉就下次再刪
         {
-            try { if (Directory.Exists(AppPaths.File("WebView2"))) Directory.Delete(AppPaths.File("WebView2"), true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            foreach (string old in new[] { "WebView2", "Terminal" })
+                try { if (Directory.Exists(AppPaths.File(old))) Directory.Delete(AppPaths.File(old), true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         });
-        return CoreWebView2Environment.CreateAsync(null, AppPaths.File("Terminal"), new() { AdditionalBrowserArguments = "--disable-features=HideCursorWhileTyping" });
+        return CoreWebView2Environment.CreateAsync(null, AppPaths.File("Terminal2"), new() { AdditionalBrowserArguments = "--disable-background-timer-throttling --disable-features=HideCursorWhileTyping,IntensiveWakeUpThrottling" });
     }
 
     /// <summary>建立 WebView2、載入終端機頁面，等頁面回報欄列數。</summary>
@@ -291,6 +299,7 @@ public partial class SshView : UserControl, ISessionView
         core.SetVirtualHostNameToFolderMapping("omnihost.terminal",
             Path.Combine(AppContext.BaseDirectory, "Assets", "terminal"), CoreWebView2HostResourceAccessKind.Deny);
         core.WebMessageReceived += OnWebMessage;
+        core.ProcessFailed += OnProcessFailed;
         core.NewWindowRequested += (_, e) => e.Handled = true; // 頁面不開新視窗，網址一律由 OpenUrl 處理
         await core.AddScriptToExecuteOnDocumentCreatedAsync("window.L10N = " + L.Json); // 終端機網頁的文字也跟著介面語言
         _statusReserved = ShowsStatus;
@@ -298,6 +307,17 @@ public partial class SshView : UserControl, ISessionView
         if (FollowsApp) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.COLORS = " + JsonSerializer.Serialize(Appearance.TerminalColors)); // 一開始就是這個顏色，不會先閃一下黑底
         core.Navigate("https://omnihost.terminal/terminal.html");
         return await _ready.Task;
+    }
+
+    /// <summary>畫終端機的 WebView2 自己停掉了：結束這個連線並說明，登入過的會自動重新連線，不留下空白又不能打字的分頁。</summary>
+    void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited)) return;
+        if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) _environment = null; // 下一個終端機重新啟動 WebView2
+        _pageGone = true;
+        string why = L.T("顯示終端機的 WebView2 意外停止了");
+        _ready?.TrySetException(new IOException(why));
+        _ended?.TrySetResult(why);
     }
 
     void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -321,6 +341,10 @@ public partial class SshView : UserControl, ISessionView
                 _rows = m.GetProperty("rows").GetInt32();
                 try { if (_shell is JumpSsh jump) jump.Resize(_cols, _rows); else (_shell as ShellStream)?.ChangeWindowSize((uint)_cols, (uint)_rows, 0, 0); } catch (Exception) { }
                 UpdateDetail();
+                break;
+            case "drawn":
+                _drawing -= m.GetProperty("size").GetInt32();
+                FlushOutput();
                 break;
             case "cursor":
                 CheckFinished(m.GetProperty("line").GetString() ?? "");
@@ -933,16 +957,29 @@ public partial class SshView : UserControl, ISessionView
         Dispatcher.BeginInvoke(FlushOutput);
     }
 
+    /// <summary>還沒送進頁面的太多時先不讀；在讀取輸出的執行緒呼叫。</summary>
+    void WaitForRoom()
+    {
+        lock (_pending)
+            while (_pending.Length > MaxPending && !_closing && !_pageGone) Monitor.Wait(_pending, 500);
+    }
+
     void FlushOutput()
     {
-        if (_closing) return; // 排隊時分頁已經關閉，終端機也釋放了
+        if (_closing || _pageGone) return; // 排隊時分頁已經關閉，終端機也釋放了
         string text;
+        bool more;
         lock (_pending)
         {
-            text = _pending.ToString();
-            _pending.Clear();
-            _flushScheduled = false;
+            int n = _drawing >= MaxDrawing ? 0 : Math.Min(_pending.Length, MaxPiece); // 頁面還在忙：等它回報畫好了再送
+            if (n > 0 && n < _pending.Length && char.IsHighSurrogate(_pending[n - 1])) n--; // 不要把一個字切成兩半
+            text = _pending.ToString(0, n);
+            _pending.Remove(0, n);
+            _drawing += n;
+            _flushScheduled = more = n > 0 && _pending.Length > 0;
+            Monitor.PulseAll(_pending);
         }
+        if (more) Dispatcher.BeginInvoke(FlushOutput);
         if (text.Length > 0 && Web.CoreWebView2 != null)
             Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "output", data = text }));
         if (text.Length > 0) WatchCommand();
@@ -1041,11 +1078,14 @@ public partial class SshView : UserControl, ISessionView
         _ready?.TrySetCanceled();
         _ended?.TrySetResult(null);
         Cleanup();
+        ((System.Windows.Interop.IKeyboardInputSink)Web).KeyboardInputSite?.Unregister(); // WebView2 自己不會取消登記，視窗會一直留著關掉的分頁
         Web.Dispose(); // 關閉分頁時釋放瀏覽器程序
     }
 
     void Cleanup()
     {
+        lock (_pending) // 還沒畫出來的也要留在記錄檔
+            if (_log != null && _pending.Length > 0) try { _log.Write(LogText(_pending.ToString())); } catch (IOException) { }
         StopLog();
         _stop.Cancel();
         _remote?.Dispose();

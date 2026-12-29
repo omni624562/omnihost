@@ -11,6 +11,16 @@ public partial class MainWindow
 
     readonly System.Windows.Threading.DispatcherTimer _onlineTimer = new() { Interval = TimeSpan.FromSeconds(20) };
     bool _checkingOnline;
+    DateTime _checkedOnline;
+
+    /// <summary>看得到首頁的磚才檢查；看不到時不必一直 ping，也不必啟動 PowerShell 查虛擬機。</summary>
+    bool TilesShown => _active == _home && IsVisible && WindowState != WindowState.Minimized;
+
+    /// <summary>回到首頁：太久沒檢查就馬上查一次，不等下一輪。</summary>
+    void CheckOnlineOnReturn()
+    {
+        if (TilesShown && DateTime.UtcNow - _checkedOnline >= _onlineTimer.Interval) _ = CheckOnlineAsync();
+    }
 
     /// <summary>
     /// 檢查直接連線的伺服器是否在線上：先 ping，沒回應（例如 Windows 預設擋 ping）再試連接埠。
@@ -21,6 +31,7 @@ public partial class MainWindow
     {
         if (_checkingOnline) return;
         _checkingOnline = true;
+        _checkedOnline = DateTime.UtcNow;
         try
         {
             var targets = _servers.Where(s => s.TunnelId == null && s.Host.Length > 0).ToList();

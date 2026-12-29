@@ -372,6 +372,7 @@ public partial class MainWindow
         UpdateToolbar();
         tab.View?.FocusScreen();
         (tab.Content as MultiRunView)?.Reopen();
+        CheckOnlineOnReturn();
     }
 
     /// <summary>「顏色」的設定或 Windows 的深淺改了：跟隨程式的終端機一起換。</summary>

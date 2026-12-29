@@ -169,7 +169,9 @@ public partial class MainWindow : Window
         _idleTimer.Tick += (_, _) => CheckIdle();
         _idleTimer.Start();
 
-        _onlineTimer.Tick += (_, _) => _ = CheckOnlineAsync();
+        _onlineTimer.Tick += (_, _) => { if (TilesShown) _ = CheckOnlineAsync(); };
+        StateChanged += (_, _) => CheckOnlineOnReturn();
+        IsVisibleChanged += (_, _) => CheckOnlineOnReturn();
         _onlineTimer.Start();
         _ = CheckOnlineAsync();
 

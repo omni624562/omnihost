@@ -180,7 +180,7 @@ static class MoreTests
 
         T.Section("打字時不隱藏滑鼠游標");
         using (var ask = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell", $"-NoProfile -Command \"(Get-CimInstance Win32_Process -Filter 'ProcessId={web.CoreWebView2.BrowserProcessId}').CommandLine\"") { RedirectStandardOutput = true, CreateNoWindow = true })!)
-            T.Has(await ask.StandardOutput.ReadToEndAsync(), "HideCursorWhileTyping", "WebView2 收到關閉的參數");
+            T.Has(await ask.StandardOutput.ReadToEndAsync(), "--disable-background-timer-throttling --disable-features=HideCursorWhileTyping,IntensiveWakeUpThrottling", "WebView2 收到關閉的參數（打字時藏游標、放慢背景頁面）");
 
         T.Section("看不到視窗時少用記憶體");
         string Level() => web.CoreWebView2.MemoryUsageTargetLevel.ToString();

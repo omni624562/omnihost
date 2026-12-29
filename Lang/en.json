@@ -1378,6 +1378,7 @@
   "顯示": "Show",
   "顯示名稱以「.」開頭的隱藏檔與資料夾": "Show hidden files and folders (names starting with “.”)",
   "顯示標題列": "Show title bar",
+  "顯示終端機的 WebView2 意外停止了": "WebView2, which displays the terminal, stopped unexpectedly",
   "顯示詳細資訊": "Show details",
   "顯示隱藏檔": "Show hidden",
   "首頁": "Home",

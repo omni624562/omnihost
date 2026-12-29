@@ -150,10 +150,12 @@ sealed class MiniSsh(TcpClient tcp, ECDsa hostKey)
                     break; }
                 case 94: uint on = r.U(); if (_relay.TryGetValue(on, out var relay)) { var d = r.S(); relay.Write(d); Send(new W().B(93).U(_channels[on]).U((uint)d.Length).A); break; } if (_sftp.TryGetValue(on, out var sftp)) { var d = r.S(); Send(new W().B(93).U(_channels[on]).U((uint)d.Length).A); sftp.Feed(d); break; } if (_echo.Contains(on)) { Send(new W().B(94).U(_channels[on]).S(r.S()).A); break; } bool back; lock (_remote) back = _remote.Contains(on); if (back) { RemoteGot += r.T(); break; }
                     var typed = r.T(); if (FeedSsh(on, _channels[on], typed)) break; lock (Typed) Typed.Append(typed); foreach (char c in typed) { if (c != '\r') { _line += c; Data(c.ToString()); continue; } var line = _line; _line = "";
-                        if (line == "exit") { Data("\r\nlogout\r\n"); if (_nestedShell) { End(_peer, 0); continue; } Send(new W().B(96).U(_peer).A); Send(new W().B(97).U(_peer).A); } else Data($"\r\n\x1b[1mreply:{line}\x1b[0m\r\nt@mini:~$ "); } break;
+                        if (line.StartsWith("flood ")) { int kb = int.Parse(line[6..]); _ = Task.Run(() => { try { for (int i = 0; i < kb / 32; i++) Data(Flood); Data("flood-end\r\nt@mini:~$ "); } catch (IOException) { } catch (ObjectDisposedException) { } }); } else if (line == "exit") { Data("\r\nlogout\r\n"); if (_nestedShell) { End(_peer, 0); continue; } Send(new W().B(96).U(_peer).A); Send(new W().B(97).U(_peer).A); } else Data($"\r\n\x1b[1mreply:{line}\x1b[0m\r\nt@mini:~$ "); } break;
             }
         }
     }
+    /// <summary>flood N：送出 N KB 的輸出，每段 32 KB、320 行。</summary>
+    static readonly string Flood = string.Concat(Enumerable.Repeat(new string('x', 100) + "\r\n", 320));
     static string Peek(R r) { r.U(); r.S(); r.B(); return r.T(); }
     void Data(string s) => Send(new W().B(94).U(_peer).S(s).A);
 }
