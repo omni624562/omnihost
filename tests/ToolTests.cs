@@ -694,7 +694,7 @@ static class ToolTests
             T.Ok(!System.Text.RegularExpressions.Regex.IsMatch(OverviewView.Command, @"sudo|(\$c|docker|podman) (?!ps |podman)(rm|stop|start|restart|kill|exec|run|pull)"), "只查詢容器，不用 sudo");
 
             // 可以更新的套件
-            string apt = "omnihost-services\nomnihost-updates\nListing...\nzlib1g/jammy-updates 1:1.2.11-3 amd64 [upgradable from: 1:1.2.11-2]\nnginx/jammy-updates,jammy-security 1.18.0-6ubuntu14.5 amd64 [upgradable from: 1.18.0-6ubuntu14.4]\n" +
+            string apt = "omnihost-services\nomnihost-updates\nListing...\nzz-docker-ce/jammy 5:29.10.2-1~ubuntu.22.04~jammy amd64 [upgradable from: 5:29.10.1-1~ubuntu.22.04~jammy]\nnginx/jammy-updates,jammy-security 1.18.0-6ubuntu14.5 amd64 [upgradable from: 1.18.0-6ubuntu14.4]\n" +
                 "openssl/stable-security 3.0.15-1 amd64 [upgradable from: 3.0.14-1]\n" + string.Concat(Enumerable.Range(1, 8).Select(i => $"lib{i}/jammy-updates 2.{i} amd64 [upgradable from: 1.{i}]\n")) + "ls: cannot access '/var/run/reboot-required': No such file or directory\n";
             commands.Clear();
             var updates = await Query([full], c => { lock (commands) commands.Add(c); return Usage(12, 41, 41) + apt; });
@@ -710,13 +710,27 @@ static class ToolTests
             Window.GetWindow(updates)!.Width = 1700;
             updates.UpdateLayout();
             await Task.Delay(300);
-            T.Ok(lines[0].Children[1].TranslatePoint(new(), lines[0]).X <= 280 && lines[0].Children[2].TranslatePoint(new(), lines[0]).X <= 700, "視窗拉寬時，名稱、版本和安全性不會離太遠");
+            T.Ok(lines[0].Children[1].TranslatePoint(new(), lines[0]).X <= 280 && lines[0].Children[2].TranslatePoint(new(), lines[0]).X <= 800, "視窗拉寬時，名稱、版本和安全性不會離太遠");
             T.Shot(Window.GetWindow(updates)!, "overview-updates-wide");
             Window.GetWindow(updates)!.Width = 820;
             LinkIn(moreLink).DoClick();
             updates.UpdateLayout();
             T.Ok(PanelText(updates).Contains("|lib8|1.8 → 2.8|") && Panels(updates).SelectMany(All).OfType<Grid>().Count(g => g.ColumnDefinitions.Count == 3 && g.Children.Count == 3) == 11 && !Panels(updates).SelectMany(All).Contains(moreLink), "按了就列出全部");
             T.Eq(commands.Count, 1, "展開時不用再登入一次");
+            var longest = Panels(updates).SelectMany(All).OfType<TextBlock>().Single(x => x.Text.StartsWith("5:29.10.1"));
+            var single = (TextBlock)lines[0].Children[1]; // 只有一行的版本，用來比高度
+            async Task<double> RowsAt(double width)
+            {
+                Window.GetWindow(updates)!.Width = width;
+                await Task.Delay(300);
+                T.Shot(Window.GetWindow(updates)!, "overview-updates-" + width);
+                return Math.Round(longest.ActualHeight / single.ActualHeight);
+            }
+            T.Eq(await RowsAt(1100), 1.0, "Docker 這麼長的版本號，一行就放得下");
+            T.Eq(await RowsAt(640), 2.0, "視窗很窄時換行，不切掉");
+            await RowsAt(820);
+            double Base(int i) => lines[0].Children[i].TranslatePoint(new(), lines[0]).Y + ((TextBlock)lines[0].Children[i]).BaselineOffset;
+            T.Ok(Math.Abs(Base(0) - Base(2)) < 0.6 && Math.Abs(Base(1) - Base(2)) < 0.6, $"三欄的字上下對齊（{Base(0):0.0}、{Base(1):0.0}、{Base(2):0.0}）");
             await Task.Delay(300);
             T.Shot(Window.GetWindow(updates)!, "overview-updates");
             commands.Clear();

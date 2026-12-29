@@ -59,12 +59,14 @@ public partial class OverviewView
         {
             var grid = new Grid { Margin = new Thickness(0, 3, 0, 3) };
             // 視窗拉寬時欄位不再變寬，名稱和版本才不會離太遠
-            foreach (var (width, most) in new[] { (new GridLength(1, GridUnitType.Star), 280), (new GridLength(1.5, GridUnitType.Star), 420), (new GridLength(80), 80) }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width, MaxWidth = most });
+            foreach (var (width, most) in new[] { (new GridLength(1, GridUnitType.Star), 280), (new GridLength(2, GridUnitType.Star), 520), (new GridLength(80), 80) }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width, MaxWidth = most });
             string[] cells = [p.Name, Versions(p), p.Security ? L.T("安全性") : ""];
             for (int i = 0; i < cells.Length; i++)
             {
                 var t = new TextBlock { Text = cells[i], FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 0) };
-                if (i < 2) { t.ToolTip = cells[i]; t.SetResourceReference(TextBlock.FontFamilyProperty, "CodeFont"); }
+                t.SetResourceReference(TextBlock.FontFamilyProperty, "CodeFont"); // 三欄同一種字型，上下才會對齊
+                if (i == 0) t.ToolTip = cells[i];
+                if (i == 1) t.TextWrapping = TextWrapping.Wrap; // 版本放不下就換行，不要切掉
                 if (i > 0) Color(t, i == 1 ? "TextFillColorSecondaryBrush" : "SystemFillColorCautionBrush");
                 Grid.SetColumn(t, i);
                 grid.Children.Add(t);
