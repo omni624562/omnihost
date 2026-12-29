@@ -56,7 +56,7 @@ public partial class OverviewDialog
     /// <summary>自己填的一律列出來；自動查到的快到期才列，免得每台多一行。</summary>
     static IEnumerable<Cert> Listed(Row row) => row.Certs.Where(c => c.Site.Length > 0 || c.Soon).OrderBy(c => c.Ends ?? DateTimeOffset.MaxValue);
 
-    static string CertText(Row row, Cert c)
+    internal static string CertText(Row row, Cert c)
     {
         string name = c.Site.Length > 0 ? c.Site : c.Name;
         return c.Ends == null ? row.NoOpenSsl ? L.F($"主機沒有 openssl，查不到憑證 {name}") : L.F($"憑證 {name} 讀不到")

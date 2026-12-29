@@ -23,18 +23,26 @@ public partial class OverviewDialog : Window
         /// <summary>網站憑證；和套件一樣，自動更新時不查，沿用上次的。</summary>
         public List<Cert> Certs { get; init; } = [];
         public bool NoOpenSsl { get; init; }
+        /// <summary>這次查了憑證，而且查得到用量。</summary>
+        public bool AskedCerts { get; init; }
+        /// <summary>Docker 或 Podman 的容器；null = 沒有安裝或讀不到。</summary>
+        public List<Container>? Containers { get; init; }
+        /// <summary>有 Docker 或 Podman，但是這個帳號不能查。</summary>
+        public bool ContainersDenied { get; init; }
+        /// <summary>連不上（不是登入被拒絕，也不是不能查）。</summary>
+        public bool Unreachable { get; init; }
         /// <summary>最滿的磁碟。</summary>
         public HostStatus.Disk? Fullest => Disks.OrderByDescending(d => d.Percent).FirstOrDefault();
         double Highest => Math.Round(Math.Max(Math.Max(Cpu, Memory), Fullest?.Percent ?? -1), MidpointRounding.AwayFromZero);
 
-        /// <summary>排序用：0 = 90% 以上或憑證快到期（7 天內），1 = 連不上或讀不到，2 = 80% 以上、有服務失敗或憑證 30 天內到期，3 = 正常，4 = 還在查，5 = 不能查。</summary>
-        public int Rank => Blocked ? 5 : Status != null ? Highest >= Bad || Certs.Any(c => c.Urgent) ? 0 : Highest >= Warn || Failed.Count > 0 || Certs.Any(c => c.Soon) ? 2 : 3 : Problem.Length > 0 ? 1 : 4;
+        /// <summary>排序用：0 = 90% 以上或憑證快到期（7 天內），1 = 連不上或讀不到，2 = 80% 以上、有服務失敗、容器異常或憑證 30 天內到期，3 = 正常，4 = 還在查，5 = 不能查。</summary>
+        public int Rank => Blocked ? 5 : Status != null ? Highest >= Bad || Certs.Any(c => c.Urgent) ? 0 : Highest >= Warn || Failed.Count > 0 || Certs.Any(c => c.Soon) || Containers?.Any(c => c.State <= ContainerState.Failed) == true ? 2 : 3 : Problem.Length > 0 ? 1 : 4;
     }
 
     internal const int Warn = 80, Bad = 90;
 
     /// <summary>CPU 用量要隔一下查兩次相減，所以先取一次，過 1 秒再查全部。內容固定，不含任何使用者或遠端給的文字。</summary>
-    internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command + "; " + LocalDisks + "; echo " + ServiceMark + "; " + Services;
+    internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command + "; " + LocalDisks + "; echo " + ServiceMark + "; " + Services + "; echo " + ContainerMark + "; " + ContainersCommand;
     /// <summary>使用者打開或按「重新查詢」時，再加上可以更新的套件和網站憑證。比較花時間，自動更新時不查。</summary>
     internal static string FullCommand(ServerProfile server) => Command + "; echo " + UpdateMark + "; " + Updates + "; echo " + CertMark + "; " + CertCommand(server);
     /// <summary>只查本機的磁碟；舊版 df 遇到斷線的網路磁碟仍可能卡住，所以最多等 5 秒。查不到時還有 HostStatus.Command 的「/」。</summary>
@@ -51,6 +59,7 @@ public partial class OverviewDialog : Window
     readonly HostWatch _watch;
     CancellationTokenSource? _cts;
     Row[] _rows = [];
+    string _summary = "";
     DateTime _asked = DateTime.Now; // 目前的結果是什麼時候查的
 
     /// <summary>使用者按了哪一台（null = 只是關掉）。</summary>
@@ -70,6 +79,7 @@ public partial class OverviewDialog : Window
         _servers = [.. servers.Where(s => s.Kind == ServerKind.Ssh)];
         Fill(Header, [L.T("主機"), "CPU", L.T("記憶體"), L.T("磁碟"), L.T("開機")]);
         foreach (TextBlock t in Header.Children) { t.FontSize = 12; Color(t, "TextFillColorSecondaryBrush"); }
+        FillGroups();
         Loaded += (_, _) => _ = QueryAsync();
     }
 
@@ -99,12 +109,12 @@ public partial class OverviewDialog : Window
             if (auto || cts.IsCancellationRequested) return;
             _rows = now;
             Show(total > 0 ? L.F($"查詢中：{finished}/{total}") : "");
-        }, cts.Token);
+        }, cts.Token, _watch.CertsDue);
         _cts = null;
         bool closed = cts.IsCancellationRequested;
         cts.Dispose();
         if (closed) return;
-        _rows = auto ? [.. rows.Select(r => _rows.FirstOrDefault(o => o.Server == r.Server) is { } old ? r with { Updates = old.Updates, Certs = old.Certs, NoOpenSsl = old.NoOpenSsl } : r)] : rows;
+        _rows = auto ? [.. rows.Select(r => _rows.FirstOrDefault(o => o.Server == r.Server) is { } old ? r with { Updates = old.Updates, Certs = r.AskedCerts ? r.Certs : old.Certs, NoOpenSsl = r.AskedCerts ? r.NoOpenSsl : old.NoOpenSsl } : r)] : rows;
         rows = _rows;
         _asked = DateTime.Now;
         string time = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
@@ -117,9 +127,10 @@ public partial class OverviewDialog : Window
     }
 
     /// <summary>查詢全部主機。progress：目前的結果、查完幾台、共幾台。</summary>
+    /// <param name="certsDue">自動更新時，這一台的憑證今天還沒查過。</param>
     /// <param name="paused">登入被拒絕過的主機：自動更新時不再試，等使用者按「重新查詢」。</param>
     internal static async Task<Row[]> QueryAllAsync(IReadOnlyList<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, IReadOnlyDictionary<string, string> known,
-                                                    HashSet<Guid> paused, bool auto, Action<Row[], int, int>? progress, CancellationToken ct)
+                                                    HashSet<Guid> paused, bool auto, Action<Row[], int, int>? progress, CancellationToken ct, Func<Guid, bool>? certsDue = null)
     {
         TunnelProfile? Via(ServerProfile s) => tunnels.FirstOrDefault(t => t.Id == s.TunnelId);
         Row First(ServerProfile s) => MultiRun.Blocked(s, known) is { Length: > 0 } why ? new(s, true, why)
@@ -138,9 +149,11 @@ public partial class OverviewDialog : Window
             try
             {
                 if (ct.IsCancellationRequested) return;
-                var r = await MultiRun.RunAsync(s, Via(s), manager, known, auto ? Command : FullCommand(s), ct);
+                bool certs = !auto || certsDue?.Invoke(s.Id) == true;
+                var r = await MultiRun.RunAsync(s, Via(s), manager, known, !auto ? FullCommand(s) : certs ? Command + "; echo " + CertMark + "; " + CertCommand(s) : Command, ct);
                 if (r.Refused) paused.Add(s.Id);
-                rows[i] = Read(s, r);
+                var row = Read(s, r);
+                rows[i] = row with { AskedCerts = certs && row.Status != null };
             }
             finally { gate.Release(); }
             progress?.Invoke(rows, ++finished, todo.Count);
@@ -150,11 +163,12 @@ public partial class OverviewDialog : Window
 
     static Row Read(ServerProfile s, MultiRun.Result r)
     {
-        if (r.ExitCode == null) return new(s, false, r.Problem);
+        if (r.ExitCode == null) return new(s, false, r.Problem) { Unreachable = !r.Refused };
         var parts = r.Output.Split(Mark, 2);
         var certs = parts[^1].Split(CertMark, 2);
         var updates = certs[0].Split(UpdateMark, 2);
-        var services = updates[0].Split(ServiceMark, 2);
+        var containers = updates[0].Split(ContainerMark, 2);
+        var services = containers[0].Split(ServiceMark, 2);
         parts[^1] = services[0];
         var lines = services.Length < 2 ? [] : services[1].Split('\n').Select(l => l.Trim()).ToList();
         return parts.Length == 2 && HostStatus.Parse(parts[1]) is { } now ? new(s, false, "", now, HostStatus.Parse(parts[0]))
@@ -166,17 +180,22 @@ public partial class OverviewDialog : Window
             NeedsReboot = lines.Contains(RebootFile),
             Updates = updates.Length < 2 ? [] : Packages(updates[1]),
             Certs = certs.Length < 2 ? [] : Certs(s, certs[1]),
+            Containers = containers.Length < 2 ? null : ParseContainers(containers[1]),
+            ContainersDenied = containers.Length > 1 && Denied(containers[1]),
             NoOpenSsl = certs.Length > 1 && certs[1].Contains(NoOpenSsl),
         } : new(s, false, L.T("讀不到用量，可能不是 Linux"));
     }
 
     void Show(string summary)
     {
-        Summary.Text = summary;
+        _summary = summary;
+        var visible = Visible();
+        Summary.Text = summary + (visible.Count < _rows.Length ? " · " + L.F($"列出 {visible.Count} 台") : "");
         // 重畫會讓鍵盤焦點不見：記住是哪一台，畫完放回去
         var focused = (System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)?.Tag as ServerProfile;
         Rows.Children.Clear();
-        foreach (var row in _rows.OrderBy(r => r.Rank).ThenBy(r => r.Server.DisplayName, StringComparer.CurrentCultureIgnoreCase))
+        if (visible.Count == 0 && _rows.Length > 0) Rows.Children.Add(Note(L.T("沒有符合的主機")));
+        foreach (var row in visible.OrderBy(r => r.Rank).ThenBy(r => r.Server.DisplayName, StringComparer.CurrentCultureIgnoreCase))
         {
             var button = NewRow(row);
             Rows.Children.Add(button);
@@ -237,6 +256,7 @@ public partial class OverviewDialog : Window
                 Color(note, row.Failed.Count > 0 ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
                 AddNote(note);
             }
+            if (ContainerNote(row) is { } boxes) AddNote(boxes);
             if (CertNote(row) is { } expiring) AddNote(expiring);
             if (row.Updates.Count > 0) AddNote(UpdateNote(row));
         }

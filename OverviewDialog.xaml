@@ -7,9 +7,9 @@
     <DockPanel Margin="20">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
             <Button x:Name="RefreshButton" DockPanel.Dock="Right" Content="{local:T '重新查詢'}" MinWidth="88" Margin="8,0,0,0" Click="Refresh_Click"/>
-            <Button x:Name="ExportButton" DockPanel.Dock="Right" Content="{local:T '匯出…'}" Margin="8,0,0,0" IsEnabled="False" Click="Export_Click" ToolTip="{local:T '把目前的結果存成 CSV，可以用 Excel 開'}"/>
-            <ToggleButton x:Name="Notify" DockPanel.Dock="Right" Content="{local:T '超過 90% 時通知'}" Margin="8,0,0,0"
-                          ToolTip="{local:T 'CPU 要連續兩次都超過才通知；同一項降到 85% 以下之前不會重複通知'}"/>
+            <Button x:Name="ExportButton" DockPanel.Dock="Right" Content="{local:T '匯出…'}" Margin="8,0,0,0" IsEnabled="False" Click="Export_Click" ToolTip="{local:T '把目前列出的主機存成 CSV，可以用 Excel 開'}"/>
+            <ToggleButton x:Name="Notify" DockPanel.Dock="Right" Content="{local:T '有狀況時通知'}" Margin="8,0,0,0"
+                          ToolTip="{local:T '用量超過 90%、服務失敗、容器異常、憑證 7 天內到期（每天查一次），或連續兩次都連不上時通知；同一件事恢復之前不會重複通知'}"/>
             <ComboBox x:Name="Interval" DockPanel.Dock="Right" MinWidth="140" Margin="12,0,0,0" AutomationProperties.Name="{local:T '自動更新'}"/>
             <TextBlock x:Name="Summary" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </DockPanel>
@@ -17,7 +17,7 @@
             <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="{local:T '關閉'}" MinWidth="72" Margin="12,0,0,0" IsCancel="True"/>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                           Text="{local:T '按一下主機就連線，點磁碟看趨勢，點失敗的服務看原因。只查詢 Linux 主機，不會更改主機；80% 以上標黃，90% 以上標紅。'}"/>
+                           Text="{local:T '按一下主機就連線，點磁碟看趨勢，點失敗的服務或容器看詳情。只查詢 Linux 主機，不會更改主機；80% 以上標黃，90% 以上標紅。'}"/>
                 <TextBlock x:Name="WatchNote" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                            Text="{local:T '自動更新時，關掉這個視窗也會繼續查，直到 OmniHost 結束；每次查詢都會登入主機一次。'}">
                     <TextBlock.Style>
@@ -27,6 +27,14 @@
                     </TextBlock.Style>
                 </TextBlock>
             </StackPanel>
+        </DockPanel>
+        <DockPanel x:Name="FilterBar" DockPanel.Dock="Top" Margin="0,0,0,12">
+            <ToggleButton x:Name="OnlyAttention" DockPanel.Dock="Right" Content="{local:T '只看要注意的'}" Margin="8,0,0,0" Click="Filter_Changed"/>
+            <ComboBox x:Name="GroupBox" DockPanel.Dock="Right" MinWidth="140" MaxWidth="240" Margin="8,0,0,0" AutomationProperties.Name="{local:T '群組'}"/>
+            <Grid>
+                <TextBox x:Name="SearchBox" AutomationProperties.Name="{local:T '搜尋主機'}" TextChanged="Filter_Changed" PreviewKeyDown="SearchBox_KeyDown"/>
+                <TextBlock x:Name="SearchHint" Text="{local:T '搜尋主機'}" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </Grid>
         </DockPanel>
         <Grid x:Name="Header" DockPanel.Dock="Top" Margin="13,0,13,4"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

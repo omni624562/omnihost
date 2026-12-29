@@ -639,6 +639,57 @@ static class ToolTests
             states.Close();
             T.Has(OverviewDialog.Command, "timeout -s KILL 5 df -Pkl", "只查本機磁碟，而且有時限");
 
+            // 容器
+            string Boxes(string lines) => Usage(12, 41, 41) + "omnihost-services\nomnihost-containers\n" + lines;
+            const string docker = "omnihost-engine docker\na1b2c3d4e5f6|api|myapp/api:2.4|Up 3 days (healthy)\na1b2c3d4e5f7|web|nginx:1.27|Up 3 days (unhealthy)\na1b2c3d4e5f8|worker|myapp/worker:2.4|Exited (1) 2 hours ago\n" +
+                                  "a1b2c3d4e5f9|migrate|myapp/api:2.4|Exited (0) 3 days ago\na1b2c3d4e5fa|db|postgres:17|Up 6 weeks\nx; reboot|bad|x|Up 1 second\n";
+            var boxes = await Query([full], _ => Boxes(docker + "omnihost-engine podman\nEmulate Docker CLI\na1b2c3d4e5fa|db|postgres:17|Up 6 weeks\n"));
+            string Count(string key, int n) => T.Tr(key).Split("||")[n == 1 ? 0 : ^1].Replace("{0}", n.ToString());
+            T.Eq(Texts(boxes).Single().Split('|')[5], "⚠ " + T.Tr("容器：") + string.Join(T.Tr("，"), Count("{0} 個執行中", 2), Count("{0} 個異常", 1), Count("{0} 個停止", 2)), "寫出執行中、異常和停止的容器各有幾個");
+            T.Has(((TextBlock)T.Fld(boxes, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[0].Replace("{0}", "1"), "容器異常算要注意");
+            TextBlock Note(OverviewDialog d) => ((Grid)((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().Single().Content).Children.OfType<TextBlock>().Last();
+            LinkIn(Note(boxes)).DoClick();
+            await T.Until(() => { boxes.UpdateLayout(); return PanelText(boxes).Contains("migrate"); });
+            var boxLines = Panels(boxes).SelectMany(All).OfType<Grid>().Where(g => g.ColumnDefinitions.Count == 4).ToList();
+            string Age(string key, int n) => Count(key, n);
+            string Stopped(int code, string age) => T.Tr("停止（結束代碼 {0}）").Replace("{0}", code.ToString()) + " · " + T.Tr("{0}前").Replace("{0}", age);
+            T.Eq(string.Join("/", boxLines.Select(g => string.Join("|", g.Children.OfType<TextBlock>().Take(3).Select(x => x.Text)))),
+                "web|nginx:1.27|" + T.Tr("異常 · 健康檢查失敗") + " · " + T.Tr("已執行 {0}").Replace("{0}", Age("{0} 天", 3)) + "/worker|myapp/worker:2.4|" + Stopped(1, Age("{0} 小時", 2)) +
+                "/api|myapp/api:2.4|" + T.Tr("執行中") + " · " + Age("{0} 天", 3) + "/db|postgres:17|" + T.Tr("執行中") + " · " + Age("{0} 週", 6) + "/migrate|myapp/api:2.4|" + Stopped(0, Age("{0} 天", 3)), "展開：要注意的在前，狀態寫成看得懂的字；編號不對的不收，docker 和 podman 重複的只列一次");
+            T.Has(PanelText(boxes), T.Tr("容器（{0}）").Replace("{0}", "Docker"), "標題寫出是 Docker");
+            await Task.Delay(300);
+            T.Shot(boxes, "overview-containers");
+            commands.Clear();
+            MiniSsh.Exec = c => { lock (commands) commands.Add(c); return "2026/12/28 10:02:11 [error] upstream timed out\n"; };
+            LinkIn((TextBlock)boxLines[0].Children[3]).DoClick();
+            await T.Until(() => { boxes.UpdateLayout(); return PanelText(boxes).Contains("upstream timed out"); });
+            T.Eq(commands.Single(), "sh -c 'timeout -s KILL 20 docker logs --tail 100 a1b2c3d4e5f7 2>&1'", "只執行看記錄的指令");
+            T.Ok(boxes.Chosen == null && Panels(boxes).Length == 1 && PanelText(boxes).Contains(T.Tr("{0} 最近的記錄").Replace("{0}", "web")), "記錄取代清單");
+            await Task.Delay(300);
+            T.Shot(boxes, "overview-container-logs");
+            LinkIn(Panels(boxes).SelectMany(All).OfType<TextBlock>().Single(x => OverviewDialog.Shown(x).Contains(T.Tr("回到容器清單")))).DoClick();
+            await T.Until(() => { boxes.UpdateLayout(); return PanelText(boxes).Contains("migrate"); });
+            T.Ok(Panels(boxes).Length == 1 && commands.Count == 1, "可以回到清單，不用再查一次");
+            boxes.Close();
+            boxes = await Query([full], _ => Boxes("omnihost-engine docker\npermission denied while trying to connect to the Docker daemon socket\n"));
+            T.Ok(Texts(boxes).Single().Split('|')[5] == T.Tr("沒有權限查詢容器") && ((TextBlock)T.Fld(boxes, "Summary")!).Text.Contains(T.Tr("都正常")), "帳號不能用 Docker：說明原因，不算要注意");
+            boxes.Close();
+            boxes = await Query([full], _ => Boxes("omnihost-engine podman\n" + string.Concat(Enumerable.Range(10, 15).Select(i => $"a1b2c3d4e5{i}|job{i}|x|Exited (0) About an hour ago\n"))));
+            T.Ok(!Texts(boxes).Single().Contains('⚠') && ((TextBlock)T.Fld(boxes, "Summary")!).Text.Contains(T.Tr("都正常")), "正常結束的不算要注意");
+            LinkIn(Note(boxes)).DoClick();
+            await T.Until(() => { boxes.UpdateLayout(); return PanelText(boxes).Contains("job10"); });
+            int Lines() { boxes.UpdateLayout(); return Panels(boxes).SelectMany(All).OfType<Grid>().Count(g => g.ColumnDefinitions.Count == 4); }
+            int few = Lines();
+            LinkIn(Panels(boxes).SelectMany(All).OfType<TextBlock>().Single(x => OverviewDialog.Shown(x) == T.Tr("再列出其他 {0} 個").Replace("{0}", "3"))).DoClick();
+            T.Ok(few == 12 && Lines() == 15, "太多時先列 12 個，按了列出全部");
+            boxes.Close();
+            boxes = await Query([full], _ => Boxes("omnihost-engine docker\nCannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n"));
+            T.Eq(Texts(boxes).Single().Split('|').Length, 5, "沒有容器或 Docker 沒有啟動：維持一行");
+            boxes.Close();
+            OverviewDialog.ContainerState StateOf(string status) => OverviewDialog.ParseContainers("omnihost-engine docker\nabcdef123456|x|y|" + status)!.Single().State;
+            T.Eq(string.Join(",", new[] { "Restarting (1) 3 seconds ago", "Dead", "Up 2 hours (Paused)", "Created", "Exited (143) 2 days ago", "Exited (137) 2 days ago" }.Select(StateOf)), "Bad,Bad,Running,Stopped,Stopped,Failed", "各種狀態");
+            T.Ok(!System.Text.RegularExpressions.Regex.IsMatch(OverviewDialog.Command, @"sudo|(\$c|docker|podman) (?!ps |podman)(rm|stop|start|restart|kill|exec|run|pull)"), "只查詢容器，不用 sudo");
+
             // 可以更新的套件
             string apt = "omnihost-services\nomnihost-updates\nListing...\nzlib1g/jammy-updates 1:1.2.11-3 amd64 [upgradable from: 1:1.2.11-2]\nnginx/jammy-updates,jammy-security 1.18.0-6ubuntu14.5 amd64 [upgradable from: 1.18.0-6ubuntu14.4]\n" +
                 "openssl/stable-security 3.0.15-1 amd64 [upgradable from: 3.0.14-1]\n" + string.Concat(Enumerable.Range(1, 8).Select(i => $"lib{i}/jammy-updates 2.{i} amd64 [upgradable from: 1.{i}]\n")) + "ls: cannot access '/var/run/reboot-required': No such file or directory\n";
@@ -769,6 +820,41 @@ static class ToolTests
             T.Eq(rows[5], "開發機|" + T.Tr("沒有查詢：") + T.Tr("沒有記住密碼"), "不能查的在最後，寫明原因");
             T.Has(((TextBlock)T.Fld(d, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[^1].Replace("{0}", "4"), "統計要注意的台數");
             T.Shot(d, "overview");
+            // 搜尋與篩選
+            var search = (TextBox)T.Fld(d, "SearchBox")!;
+            var only = (System.Windows.Controls.Primitives.ToggleButton)T.Fld(d, "OnlyAttention")!;
+            var groups = (ComboBox)T.Fld(d, "GroupBox")!;
+            string Names() => string.Join(",", Texts(d).Select(r => r.Split('|')[0]).Order(StringComparer.Ordinal));
+            T.Ok(!groups.IsVisible, "沒有分群組時不顯示群組選單");
+            search.Text = "主機";
+            T.Eq(Names(), "備份主機,網站主機", "用名稱搜尋");
+            T.Ok(((TextBlock)T.Fld(d, "Summary")!).Text.EndsWith(T.Tr("列出 {0} 台").Replace("{0}", "2")) && !((UIElement)T.Fld(d, "SearchHint")!).IsVisible, "寫出列出幾台");
+            T.Eq(OverviewDialog.Csv((List<OverviewDialog.Row>)T.Inv(d, "Visible")!, DateTime.Now).Split("\r\n").Length, 4, "只匯出列出的主機");
+            search.Text = "127.0.0.4";
+            T.Eq(Names(), "開發機", "用位址搜尋");
+            search.Text = "zzz";
+            T.Ok(Texts(d).Length == 0 && ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<TextBlock>().Single().Text == T.Tr("沒有符合的主機"), "找不到時有說明");
+            search.Clear();
+            only.IsChecked = true;
+            T.Inv(d, "Filter_Changed", null, new RoutedEventArgs());
+            T.Ok(Texts(d).Length == 4 && !Texts(d).Any(r => r.Contains("62%") || r.StartsWith("開發機")), "只看要注意的：正常和不能查的不列");
+            await Task.Delay(300);
+            T.Shot(d, "overview-attention");
+            only.IsChecked = false;
+            T.Inv(d, "Filter_Changed", null, new RoutedEventArgs());
+            T.Eq(Texts(d).Length, 6, "取消後全部都列出來");
+            (full.Group, high.Group) = ("正式", "正式");
+            var grouped = await Query([full, high, fine], _ => Usage(12, 41, 41));
+            var pick = (ComboBox)T.Fld(grouped, "GroupBox")!;
+            T.Ok(pick.IsVisible && pick.Items.Count == 3, "有群組時可以選：所有群組、正式、未分組");
+            pick.SelectedIndex = 1;
+            T.Eq(string.Join(",", Texts(grouped).Select(r => r.Split('|')[0])), "備份主機,網站主機", "只看一個群組");
+            await (Task)T.Inv(grouped, "QueryAsync", true)!;
+            T.Eq(Texts(grouped).Length, 2, "更新後篩選還在");
+            await Task.Delay(300);
+            T.Shot(grouped, "overview-group");
+            grouped.Close();
+            (full.Group, high.Group) = ("", "");
             var first = ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().First();
             bool closed = false;
             d.Closed += (_, _) => closed = true;
@@ -818,6 +904,33 @@ static class ToolTests
         both.Report([Row(db, 1, 1, 95), Row(web, 1, 92, 1)], false);
         T.Ok(told.Count == 1 && told[0].Contains("db-1") && told[0].Contains("web-1"), "好幾台同時超過，合成一則");
 
+        // 服務、容器、憑證、連不上
+        var state = new HostWatch { Online = () => true };
+        state.Set(5, true);
+        state.Alert += (title, text) => told.Add(title + "|" + text);
+        string Tell(OverviewDialog.Row row) { told.Clear(); state.Report([row], false); return string.Join(";", told); }
+        var calm = Row(db, 1, 1, 1);
+        string Named(string key, string name) => "db-1|" + T.Tr(key).Replace("{0}", name);
+        T.Eq(Tell(calm with { Failed = ["mysql"] }) + Tell(calm with { Failed = ["mysql"] }), Named("服務失敗：{0}", "mysql"), "服務失敗：通知一次");
+        T.Eq(Tell(calm with { Failed = ["mysql", "nginx"] }), Named("服務失敗：{0}", "nginx"), "又多一個：只通知新的");
+        T.Eq(Tell(calm) + Tell(calm with { Failed = ["mysql"] }), Named("服務失敗：{0}", "mysql"), "恢復後又失敗：再通知一次");
+        OverviewDialog.Row Box(string status) => calm with { Containers = OverviewDialog.ParseContainers("omnihost-engine docker\nabcdef123456|web|x|" + status) };
+        T.Eq(Tell(Box("Exited (1) 2 months ago")) + Tell(Box("Up 2 hours")), "", "早就停止的容器不通知");
+        T.Eq(Tell(Box("Up 2 hours (unhealthy)")), Named("容器異常：{0}", "web"), "容器異常：通知");
+        T.Eq(Tell(Box("Up 3 seconds")) + Tell(Box("Restarting (1) 1 second ago")) + Tell(calm) + Tell(Box("Restarting (1) 1 second ago")), "", "一直重新啟動、或這次讀不到時，不重複通知");
+        T.Eq(Tell(Box("Up 10 minutes")) + Tell(Box("Restarting (1) 1 second ago")), Named("容器異常：{0}", "web"), "恢復後又異常：再通知一次");
+        OverviewDialog.Row Expiring(int days) => calm with { AskedCerts = true, Certs = [new("www.example.com", "", DateTimeOffset.UtcNow.AddDays(days).AddHours(1))] };
+        string Days(int n) { var p = T.Tr("憑證 {0} 還有 {1} 天到期").Split("||"); return "db-1|" + p[^1].Replace("{0}", "www.example.com").Replace("{1}", n.ToString()); }
+        T.Ok(state.CertsDue(db.Id), "還沒查過憑證：要查");
+        T.Eq(Tell(Expiring(20)) + Tell(Expiring(6)) + Tell(Expiring(5)), Days(6), "憑證 7 天內到期：通知一次");
+        T.Ok(!state.CertsDue(db.Id) && state.CertsDue(web.Id), "今天查過了就不再查");
+        OverviewDialog.Row Gone(bool away) => new(db, false, "x") { Unreachable = away };
+        T.Eq(Tell(Gone(true)) + Tell(calm) + Tell(Gone(true)), "", "只有一次連不上：不通知");
+        T.Eq(Tell(Gone(true)) + Tell(Gone(true)), "db-1|" + T.Tr("連續兩次都連不上"), "連續兩次連不上：通知一次");
+        T.Eq(Tell(Gone(false)) + Tell(calm) + Tell(Gone(true)) + Tell(Gone(true)), "db-1|" + T.Tr("連續兩次都連不上"), "連上後又連不上：再通知一次");
+        state.Online = () => false;
+        T.Eq(Tell(calm) + Tell(Gone(true)) + Tell(Gone(true)) + Tell(Gone(true)), "", "這台電腦自己沒有網路：不通知");
+
         // 主視窗：背景更新
         var servers = T.Servers(w);
         var before = servers.ToList();
@@ -833,7 +946,8 @@ static class ToolTests
             servers.AddRange([db, web]);
             T.Ok(!timer.IsEnabled && watch.Minutes == 0, "預設不自動更新");
             int asked = 0, disk = 60;
-            MiniSsh.Exec = _ => { Interlocked.Increment(ref asked); return Usage(5, 20, disk); };
+            var sent = new List<string>();
+            MiniSsh.Exec = c => { Interlocked.Increment(ref asked); lock (sent) sent.Add(c); return Usage(5, 20, disk); };
             T.Notices.Clear();
             async Task InDialog()
             {
@@ -856,6 +970,10 @@ static class ToolTests
             asked = 0;
             await (Task)T.Inv(w, "WatchAsync")!;
             T.Ok(asked == 2 && T.Notices.Count == 1, "關掉視窗後在背景繼續查，不重複通知");
+            ((Dictionary<Guid, DateTime>)T.Fld(watch, "_certs")!)[db.Id] = DateTime.UtcNow.AddDays(-2);
+            lock (sent) sent.Clear();
+            await (Task)T.Inv(w, "WatchAsync")!;
+            T.Ok(sent.Count(c => c == OverviewDialog.Command) == 1 && sent.Count(c => c.StartsWith(OverviewDialog.Command + "; echo omnihost-certs; ")) == 1, "背景更新：過了一天的才加查憑證");
             CredentialStore.Delete(web.KeyHost, web.Port);
             asked = 0;
             await (Task)T.Inv(w, "WatchAsync")!;

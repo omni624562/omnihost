@@ -3,7 +3,7 @@ using System.Windows.Interop;
 
 namespace OmniHost;
 
-/// <summary>主機總覽：打開視窗，以及關掉視窗後仍在背景定時更新、用量太高時通知。</summary>
+/// <summary>主機總覽：打開視窗，以及關掉視窗後仍在背景定時更新、有狀況時通知。</summary>
 public partial class MainWindow
 {
     readonly HostWatch _watch = new(new DiskHistory(AppPaths.File("disk-history.json")));
@@ -41,7 +41,7 @@ public partial class MainWindow
         {
             if (_overview != null) { await _overview.QueryAsync(auto: true); return; }
             var servers = _servers.Where(s => s.Kind == ServerKind.Ssh).ToList();
-            _watch.Report(await OverviewDialog.QueryAllAsync(servers, _tunnels, _tunnelManager, MultiRun.KnownHosts(KnownHostsPath), _watch.Paused, true, null, CancellationToken.None), false);
+            _watch.Report(await OverviewDialog.QueryAllAsync(servers, _tunnels, _tunnelManager, MultiRun.KnownHosts(KnownHostsPath), _watch.Paused, true, null, CancellationToken.None, _watch.CertsDue), false);
         }
         finally { _watching = false; }
     }
