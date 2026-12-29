@@ -584,7 +584,7 @@ static class ToolTests
             var commands = new List<string>();
             var one = await Query([full], c => { lock (commands) commands.Add(c); return Usage(12, 41, 94); });
             T.Eq(Texts(one).Single(), "備份主機|12%|41%|94% " + T.Tr("快滿了") + " · /|" + T.Tr("已開機 {0} 天").Split("||")[^1].Replace("{0}", "63"), "CPU、記憶體、磁碟與開機時間");
-            T.Eq(string.Join("\n", commands), OverviewDialog.FullCommand, "只執行固定的查詢指令");
+            T.Eq(string.Join("\n", commands), OverviewDialog.FullCommand(full), "只執行固定的查詢指令");
             one.Close();
             // 最滿的不是「/」：網路磁碟由 df -l 排除；光碟和同一個裝置的其他掛載點不算
             const string more = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000000 410000 590000 41% /\n/dev/sda1 1000000 410000 590000 41% /home\n" +
@@ -662,7 +662,87 @@ static class ToolTests
             string Packages(string text) => string.Join(",", OverviewDialog.Packages(text).Select(p => p.Name + " " + p.New + (p.Security ? "!" : "")));
             T.Eq(Packages("\nAvailable Upgrades\nkernel.x86_64    5.14.0-503.el9    baseos\nvim-minimal.x86_64\n        2:8.2.2637-21.el9   baseos\nbash.x86_64 5.1.8-9.el9 baseos\nomnihost-security\nRHSA-2024:1234 Important/Sec. kernel-5.14.0-503.el9.x86_64\nRHSA-2024:99 Low/Sec. vim-minimal-2:8.2.2637-21.el9.x86_64\n"), "kernel 5.14.0-503.el9!,vim-minimal 2:8.2.2637-21.el9!,bash 5.1.8-9.el9", "dnf、yum 的格式");
             T.Eq(Packages("Listing...\n") + Packages("Error: Cache-only enabled but no cache for 'baseos'\n") + Packages("omnihost-security\n"), "", "沒有可以更新的，或讀不到：不顯示");
-            T.Ok(OverviewDialog.FullCommand.Contains("timeout -s KILL 10 sh -c") && !System.Text.RegularExpressions.Regex.IsMatch(OverviewDialog.FullCommand, @"sudo|apt(-get)? (update|upgrade|install)|(dnf|yum) (?!-q -C |>)"), "只讀快取，不檢查更新也不安裝");
+            T.Ok(OverviewDialog.FullCommand(full).Contains("timeout -s KILL 10 sh -c") && !System.Text.RegularExpressions.Regex.IsMatch(OverviewDialog.FullCommand(full), @"sudo|apt(-get)? (update|upgrade|install)|(dnf|yum) (?!-q -C |>)"), "只讀快取，不檢查更新也不安裝");
+
+            // 憑證：主機自己的 443 port，加上填的網址
+            string Cert(int i, int days, string name) => $"cert {i} notAfter={DateTimeOffset.UtcNow.AddDays(days).AddHours(1).ToString("MMM d HH:mm:ss yyyy", System.Globalization.CultureInfo.InvariantCulture)} GMT subject=CN={name},O=Test\n";
+            string CertText(string key, string name, int days = 0) { var p = T.Tr(key).Split("||"); return p[^1].Replace("{0}", name).Replace("{1}", days.ToString()); }
+            full.CertSites = "www.example.com, https://shop.example.com:8443/";
+            commands.Clear();
+            string reply = Usage(12, 41, 41) + "omnihost-services\nomnihost-updates\nomnihost-certs\n";
+            var certs = await Query([full], c => { lock (commands) commands.Add(c); return reply + Cert(1, 9, "www.example.com") + Cert(0, 3, "backup.internal") + "cert 2\n"; });
+            T.Eq(Texts(certs).Single().Split('|')[5], "⚠ " + CertText("憑證 {0} 還有 {1} 天到期", "backup.internal", 3) + " · ⚠ " + CertText("憑證 {0} 還有 {1} 天到期", "www.example.com", 9) + " · " + CertText("憑證 {0} 讀不到", "shop.example.com:8443"), "寫出哪個憑證幾天到期");
+            T.Has(((TextBlock)T.Fld(certs, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[0].Replace("{0}", "1"), "快到期算要注意");
+            T.Ok(commands.Single().Contains("-connect www.example.com:443 -servername www.example.com ") && commands.Single().Contains("-connect shop.example.com:8443 ") && commands.Single().Contains("-connect 127.0.0.1:443 "), "由主機連過去查");
+            await Task.Delay(300);
+            T.Shot(certs, "overview-certs");
+            // 匯出
+            string csv = OverviewDialog.Csv((OverviewDialog.Row[])T.Fld(certs, "_rows")!, new DateTime(2026, 1, 2, 3, 4, 0));
+            var cells = csv.Split("\r\n");
+            T.Ok(cells.Length == 3 && cells[0].Split(',').Length == 16 && cells[1].StartsWith("備份主機,") && cells[1].Contains(",12,41,/,41,/ 41%,63,") && cells[1].Contains("www.example.com " + DateTime.Now.AddDays(9).AddHours(1).ToString("yyyy-MM-dd")) && cells[1].EndsWith(",2026-01-02 03:04"), "一台一列：" + cells[1]);
+            T.Ok(((Button)T.Fld(certs, "ExportButton")!).IsEnabled, "查完可以匯出");
+            var evil = new ServerProfile { Kind = ServerKind.Ssh, Name = "=1+1", Host = "h", Group = "a,\"b\"" };
+            T.Ok(OverviewDialog.Csv([new(evil, false, "x")], DateTime.Now).Split("\r\n")[1] is var odd && odd.StartsWith("'=1+1,") && odd.Contains(",\"a,\"\"b\"\"\","), "逗號、引號要包起來，也不會變成公式：" + odd);
+            // 自動更新沿用上次的
+            MiniSsh.Exec = c => Usage(15, 41, 41) + "omnihost-services\n";
+            await (Task)T.Inv(certs, "QueryAsync", true)!;
+            T.Has(Texts(certs).Single(), "www.example.com", "自動更新時不查憑證，沿用上次的");
+            certs.Close();
+            certs = await Query([full], _ => reply + Cert(0, 200, "a.internal") + Cert(1, 200, "www.example.com") + Cert(2, -2, "x"));
+            T.Eq(Texts(certs).Single().Split('|')[5], "⚠ " + CertText("憑證 {0} 已經過期", "shop.example.com:8443") + " · " + CertText("憑證 {0} 還有 {1} 天到期", "www.example.com", 200), "過期的在前；自動查到的還很久就不列");
+            certs.Close();
+            certs = await Query([full], _ => reply + "omnihost-no-openssl\n");
+            T.Has(Texts(certs).Single(), CertText("主機沒有 openssl，查不到憑證 {0}", "www.example.com"), "沒有 openssl：說明原因");
+            certs.Close();
+            full.CertSites = null;
+            certs = await Query([full], _ => reply + "omnihost-no-openssl\n");
+            T.Eq(Texts(certs).Single().Split('|').Length, 5, "沒有填網址、主機也沒有網站：維持一行");
+            certs.Close();
+            string? Sites(string text) => ServerProfile.ParseSites(text) is { } l ? string.Join(" ", l.Select(s => s.Host + ":" + s.Port)) : null;
+            T.Ok(Sites("a.com，https://b.com:8443/ a.com") == "a.com:443 b.com:8443" && Sites("") == "" && new[] { "a.com;id", "$(id)", "-connect", "a.com:0", "a'b", "`id`", "a.com/x" }.All(x => Sites(x) == null), "網址只接受主機名稱和 Port，不會變成指令");
+            var form = new ServerDialog(full, [], []) { Owner = w, ShowActivated = false };
+            form.Show();
+            ((ListBox)T.Fld(form, "Sections")!).SelectedIndex = 2;
+            ((TextBox)T.Fld(form, "CertBox")!).Text = "a.com;id";
+            T.Inv(form, "Save_Click", null, null);
+            T.Ok(((TextBlock)T.Fld(form, "ErrorText")!).IsVisible && full.CertSites == null, "格式不對不能儲存");
+            ((TextBox)T.Fld(form, "CertBox")!).Text = "www.example.com, shop.example.com:8443";
+            await Task.Delay(300);
+            T.Shot(form, "server-certs");
+            form.Close();
+
+            // 磁碟用量趨勢
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var past = new HostWatch();
+            OverviewDialog.Row Used(double percent) => new(full, false) { Disks = [new("/dev/sda1", "/", (int)Math.Ceiling(percent), (long)(percent * 10000), 1000000)] };
+            for (int i = 40; i > 0; i--) past.History.Add([Used(83 - i * 0.8)], today.AddDays(-i));
+            MiniSsh.Exec = c => c.Contains("omnihost-du") ? "omnihost-du 1 0\n35000000\t/var\n" : Usage(12, 41, 83);
+            var trend = new OverviewDialog([full], [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path, past) { Owner = w, ShowActivated = false };
+            trend.Show();
+            await T.Until(() => ((Button)T.Fld(trend, "RefreshButton")!).IsEnabled, 30);
+            var history = past.History.Of(full.Id, "/");
+            T.Ok(history.Count == 31 && history[0].Day == today.AddDays(-30) && history[^1] == new DiskHistory.Point(today, 83), "一天一筆，只留 31 天，查完就記下今天的");
+            LinkIn((TextBlock)((Grid)((StackPanel)T.Fld(trend, "Rows")!).Children.OfType<Button>().Single().Content).Children[3]).DoClick();
+            await T.Until(() => { trend.UpdateLayout(); return PanelText(trend).Contains("/var"); });
+            var above = Panels(trend).SelectMany(All).OfType<TextBlock>().Select(OverviewDialog.Shown).First(x => x.Contains("30"));
+            T.Eq(above, T.Tr("{0} 最近 30 天").Replace("{0}", "/") + "　" + T.Tr("照最近的速度，大約 {0} 天後會滿").Split("||")[^1].Replace("{0}", "22"), "估算幾天後會滿");
+            var chart = Panels(trend).SelectMany(All).OfType<DiskChart>().Single();
+            T.Ok(chart.ActualHeight > 100 && System.Windows.Automation.AutomationProperties.GetName(chart).Contains("83%"), "有折線圖，報讀軟體也讀得到");
+            await Task.Delay(300);
+            T.Shot(trend, "overview-trend");
+            T.Inv(chart, "Hover", 10);
+            Appearance.Set(new("dark"));
+            await Task.Delay(500);
+            T.Shot(trend, "overview-trend-dark");
+            Appearance.Set(new());
+            trend.Close();
+            List<DiskHistory.Point> Points(params double[] v) => [.. v.Select((x, i) => new DiskHistory.Point(today.AddDays(i - v.Length + 1), x))];
+            T.Ok(DiskHistory.DaysLeft(Points(50, 51, 52, 53, 54, 55)) == 45 && DiskHistory.DaysLeft(Points(50, 51, 52)) == null && DiskHistory.DaysLeft(Points(55, 54, 53, 53, 52, 52)) == null && DiskHistory.DaysLeft(Points(95, 96, 40, 41, 42, 43, 44, 45)) == 55, "資料太少或沒有增加時不估算；清理過就只看清理之後");
+            string file = Path.Combine(T.Out, "disk-history.json");
+            new DiskHistory(file).Add([Used(50)], today);
+            T.Eq(new DiskHistory(file).Of(full.Id, "/").Single().Percent, 50.0, "存檔後讀得回來");
+            File.WriteAllText(file, "{broken");
+            T.Eq(new DiskHistory(file).Of(full.Id, "/").Count, 0, "檔案壞掉就重新累積");
 
             // 依連線先後給用量：哪一台拿到哪一份不固定，所以只看排序
             int n = 0;

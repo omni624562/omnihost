@@ -60,6 +60,7 @@ public partial class ServerDialog : Window
         ColorBox.ItemsSource = colors;
         ColorBox.SelectedItem = colors.FirstOrDefault(c => c.Key == Profile.ColorTag) ?? colors[0];
         ForwardBox.Text = Profile.Forwards;
+        CertBox.Text = Profile.CertSites ?? "";
         JumpShellBox.IsChecked = Profile.SshOnJump;
         StartupBox.Text = Profile.StartupCommand;
         KeepSessionBox.IsChecked = Profile.KeepSession;
@@ -133,9 +134,11 @@ public partial class ServerDialog : Window
         if (useKey && !System.IO.File.Exists(SshKeyBox.Text.Trim())) { ShowError(L.T("找不到金鑰檔"), Basic, SshKeyBox); return; }
         if (account == null && UserBox.Text.Trim().Length == 0) { ShowError(L.T("請輸入帳號"), Basic, UserBox); return; }
         string forwards = SelectedKind == ServerKind.Ssh ? ForwardBox.Text.Trim() : "";
+        string sites = SelectedKind == ServerKind.Ssh ? CertBox.Text.Trim() : "";
         string mac = MacBox.Text.Trim();
         if (mac.Length > 0 && WakeOnLan.ParseMac(mac) is null) { ShowError(L.T("網路卡位址格式：AA-BB-CC-DD-EE-FF"), Network, MacBox); return; }
         if (ServerProfile.ParseForwards(forwards) is null) { ShowError(L.T("Port 轉送格式：本機 8080:localhost:80、遠端 R9000:localhost:3000、SOCKS 代理 D1080，多組用逗號分開"), Network, ForwardBox); return; }
+        if (ServerProfile.ParseSites(sites) is null) { ShowError(L.T("檢查憑證的網址格式：www.example.com 或 www.example.com:8443，多個用逗號分開，最多 10 個"), Network, CertBox); return; }
 
         var tunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id;
         bool jumpShell = SelectedKind == ServerKind.Ssh && tunnelId != null && JumpShellBox.IsChecked == true;
@@ -169,6 +172,7 @@ public partial class ServerDialog : Window
         Profile.ColorTag = (ColorBox.SelectedItem as ColorChoice)?.Key ?? "";
         Profile.MacAddress = mac.Length > 0 ? WakeOnLan.Format(WakeOnLan.ParseMac(mac)!) : "";
         Profile.Forwards = forwards;
+        Profile.CertSites = sites.Length > 0 ? sites : null;
         Profile.StartupCommand = SelectedKind == ServerKind.Ssh ? StartupBox.Text.Trim() : "";
         Profile.KeepSession = SelectedKind == ServerKind.Ssh && KeepSessionBox.IsChecked == true;
         Profile.AutoLog = SelectedKind == ServerKind.Ssh && AutoLogBox.IsChecked == true;
@@ -207,6 +211,7 @@ public partial class ServerDialog : Window
         ForwardLabel.Visibility = ForwardBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StartupLabel.Visibility = StartupBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         StatusLabel.Visibility = StatusBox.Visibility = ScrollbackLabel.Visibility = ScrollbackBox.Visibility = HighlightBox.Visibility = FontLabel.Visibility = FontBox.Visibility = ThemeLabel.Visibility = ThemeBox.Visibility = AutoLogBox.Visibility = KeepSessionBox.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
+        CertLabel.Visibility = CertPanel.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         JumpShellPanel.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         UserBox.ToolTip = rdp ? L.T("Windows 帳號，網域帳號可填「網域\\帳號」") : null;
         ApplySshAuth();

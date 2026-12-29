@@ -76,18 +76,40 @@ public partial class OverviewDialog
     }
 
     void OpenFolders(Button button, ServerProfile server, string mount) =>
-        _ = ExpandAsync(button, server, "disk:" + mount, L.F($"{mount} 最佔空間的資料夾"), FoldersCommand(mount), r => FoldersView(mount, r.Output));
+        _ = ExpandAsync(button, server, "disk:" + mount, L.F($"{mount} 最佔空間的資料夾"), FoldersCommand(mount), r => FoldersView(mount, r.Output), Trend(server, mount));
+
+    /// <summary>最近 30 天的用量；還沒有記錄（讀不到大小）時是 null。</summary>
+    UIElement? Trend(ServerProfile server, string mount)
+    {
+        var points = _watch.History.Of(server.Id, mount);
+        if (points.Count == 0) return null;
+        string forecast = DiskHistory.Forecast(points);
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 6), Inlines = { new Run(L.F($"{mount} 最近 30 天")) { FontWeight = FontWeights.SemiBold }, new Run("　") } };
+        var note = new Run(forecast);
+        note.SetResourceReference(TextElement.ForegroundProperty, DiskHistory.DaysLeft(points) is <= 30 ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
+        text.Inlines.Add(note);
+        var view = new StackPanel { Margin = new Thickness(0, 0, 0, 10), Children = { text } };
+        if (points.Count > 1)
+        {
+            var chart = new DiskChart(points, DateOnly.FromDateTime(DateTime.Now));
+            AutomationProperties.SetName(chart, L.F($"{mount} 從 {DiskHistory.Date(points[0].Day)} 的 {points[0].Percent:0}% 到現在的 {points[^1].Percent:0}%"));
+            view.Children.Add(chart);
+        }
+        return view;
+    }
 
     void OpenService(Button button, ServerProfile server, string name) =>
         _ = ExpandAsync(button, server, "service:" + name, L.F($"{name} 最近的記錄"), ServiceCommand(name), r => (Mono(r.Output.Length > 0 ? r.Output : L.T("（沒有輸出）")), r.Output));
 
-    async Task ExpandAsync(Button button, ServerProfile server, string key, string title, string? command, Func<MultiRun.Result, (UIElement View, string Text)> show)
+    async Task ExpandAsync(Button button, ServerProfile server, string key, string title, string? command, Func<MultiRun.Result, (UIElement View, string Text)> show, UIElement? above = null)
     {
         var body = new ContentControl { Content = Note(L.T("查詢中…")), Margin = new Thickness(0, 6, 0, 0), Focusable = false };
         var copy = new Button { Content = L.T("複製"), Padding = new Thickness(12, 3, 12, 3), FontSize = 12, Visibility = Visibility.Collapsed };
         DockPanel.SetDock(copy, Dock.Right);
         var head = new DockPanel { MinHeight = 26, Children = { copy, new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis } } };
-        var panel = new Border { Child = new StackPanel { Children = { head, body } }, Padding = new Thickness(13, 8, 9, 10), Margin = new Thickness(12, 0, 0, 8), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
+        var content = new StackPanel { Children = { head, body } };
+        if (above != null) content.Children.Insert(0, above);
+        var panel = new Border { Child = content, Padding = new Thickness(13, 8, 9, 10), Margin = new Thickness(12, 0, 0, 8), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
         panel.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
         panel.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
         AutomationProperties.SetName(panel, title);

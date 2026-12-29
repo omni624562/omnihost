@@ -6,7 +6,7 @@ namespace OmniHost;
 /// <summary>主機總覽：打開視窗，以及關掉視窗後仍在背景定時更新、用量太高時通知。</summary>
 public partial class MainWindow
 {
-    readonly HostWatch _watch = new();
+    readonly HostWatch _watch = new(new DiskHistory(AppPaths.File("disk-history.json")));
     readonly System.Windows.Threading.DispatcherTimer _watchTimer = new();
     OverviewDialog? _overview;
     bool _watching;

@@ -101,6 +101,26 @@ public sealed partial class ServerProfile : CardItem
     /// </summary>
     public string Forwards { get; set; } = "";
 
+    /// <summary>主機總覽要另外檢查憑證的網址，用逗號分開，例如「www.example.com, shop.example.com:8443」。主機自己的 443 port 一定會查。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CertSites { get; set; }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:https://)?([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::(\d{1,5}))?/?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Site();
+
+    /// <summary>拆開檢查憑證的網址；有看不懂的，或超過 10 個就回傳 null。會放進主機上執行的指令，所以只接受英數字、點和減號。</summary>
+    public static List<(string Host, int Port)>? ParseSites(string? text)
+    {
+        var sites = new List<(string, int)>();
+        foreach (string part in (text ?? "").Split([',', '，', ' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (Site().Match(part) is not { Success: true } m) return null;
+            int port = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 443;
+            if (port is < 1 or > 65535) return null;
+            sites.Add((m.Groups[1].Value, port));
+        }
+        return sites.Count > 10 ? null : [.. sites.Distinct()];
+    }
+
     /// <summary>SSH 終端機分頁登入後自動執行的指令（空白則不執行）。</summary>
     public string StartupCommand { get; set; } = "";
 

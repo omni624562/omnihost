@@ -145,7 +145,7 @@
                 </Grid>
                 <Grid x:Name="NetworkPage" Visibility="Collapsed">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="116"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="{local:T '網路'}" Grid.ColumnSpan="2" Style="{StaticResource Heading}"/>
                     <TextBlock Grid.Row="1" Text="{local:T '跳板主機'}" Style="{StaticResource Label}"/>
                     <ComboBox x:Name="TunnelBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" DisplayMemberPath="Label"
@@ -191,6 +191,13 @@
                            Text="{local:T '這台電腦的 Hyper-V 虛擬機才要填，連線前可以先開機'}" FontSize="12" TextWrapping="Wrap"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
+                    <!-- 只有 SSH 有：由主機自己連過去看憑證 -->
+                    <TextBlock x:Name="CertLabel" Grid.Row="6" Text="{local:T '檢查憑證'}" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,7,12,8"/>
+                    <StackPanel x:Name="CertPanel" Grid.Row="6" Grid.Column="1">
+                        <TextBox x:Name="CertBox" Margin="0,0,0,4" AutomationProperties.Name="{local:T '檢查憑證的網址'}" ToolTip="{local:T '選填，例如 www.example.com, shop.example.com:8443。由這台主機連過去看，跳板主機後面的內部網站也可以'}"/>
+                        <TextBlock Margin="0,0,0,8" Text="{local:T '主機總覽會提醒這些網址的憑證快到期，多個用逗號分開。主機自己的 443 port 不用填'}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
                 </Grid>
                 <Grid x:Name="OrganizePage" Visibility="Collapsed">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="116"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>

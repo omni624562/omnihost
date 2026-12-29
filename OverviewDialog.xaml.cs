@@ -20,20 +20,23 @@ public partial class OverviewDialog : Window
         public bool NeedsReboot { get; init; }
         /// <summary>可以更新的套件；自動更新時不查，沿用上次的。</summary>
         public List<Package> Updates { get; init; } = [];
+        /// <summary>網站憑證；和套件一樣，自動更新時不查，沿用上次的。</summary>
+        public List<Cert> Certs { get; init; } = [];
+        public bool NoOpenSsl { get; init; }
         /// <summary>最滿的磁碟。</summary>
         public HostStatus.Disk? Fullest => Disks.OrderByDescending(d => d.Percent).FirstOrDefault();
         double Highest => Math.Round(Math.Max(Math.Max(Cpu, Memory), Fullest?.Percent ?? -1), MidpointRounding.AwayFromZero);
 
-        /// <summary>排序用：0 = 90% 以上，1 = 連不上或讀不到，2 = 80% 以上或有服務失敗，3 = 正常，4 = 還在查，5 = 不能查。</summary>
-        public int Rank => Blocked ? 5 : Status != null ? Highest >= Bad ? 0 : Highest >= Warn || Failed.Count > 0 ? 2 : 3 : Problem.Length > 0 ? 1 : 4;
+        /// <summary>排序用：0 = 90% 以上或憑證快到期（7 天內），1 = 連不上或讀不到，2 = 80% 以上、有服務失敗或憑證 30 天內到期，3 = 正常，4 = 還在查，5 = 不能查。</summary>
+        public int Rank => Blocked ? 5 : Status != null ? Highest >= Bad || Certs.Any(c => c.Urgent) ? 0 : Highest >= Warn || Failed.Count > 0 || Certs.Any(c => c.Soon) ? 2 : 3 : Problem.Length > 0 ? 1 : 4;
     }
 
     internal const int Warn = 80, Bad = 90;
 
     /// <summary>CPU 用量要隔一下查兩次相減，所以先取一次，過 1 秒再查全部。內容固定，不含任何使用者或遠端給的文字。</summary>
     internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command + "; " + LocalDisks + "; echo " + ServiceMark + "; " + Services;
-    /// <summary>使用者打開或按「重新查詢」時，再加上可以更新的套件。讀套件清單比較花 CPU，自動更新時不查。</summary>
-    internal const string FullCommand = Command + "; echo " + UpdateMark + "; " + Updates;
+    /// <summary>使用者打開或按「重新查詢」時，再加上可以更新的套件和網站憑證。比較花時間，自動更新時不查。</summary>
+    internal static string FullCommand(ServerProfile server) => Command + "; echo " + UpdateMark + "; " + Updates + "; echo " + CertMark + "; " + CertCommand(server);
     /// <summary>只查本機的磁碟；舊版 df 遇到斷線的網路磁碟仍可能卡住，所以最多等 5 秒。查不到時還有 HostStatus.Command 的「/」。</summary>
     const string LocalDisks = "timeout -s KILL 5 df -Pkl";
     /// <summary>失敗的服務（systemd），以及 Debian、Ubuntu 更新後要重新開機時會有的檔案。</summary>
@@ -48,6 +51,7 @@ public partial class OverviewDialog : Window
     readonly HostWatch _watch;
     CancellationTokenSource? _cts;
     Row[] _rows = [];
+    DateTime _asked = DateTime.Now; // 目前的結果是什麼時候查的
 
     /// <summary>使用者按了哪一台（null = 只是關掉）。</summary>
     internal ServerProfile? Chosen { get; private set; }
@@ -84,7 +88,7 @@ public partial class OverviewDialog : Window
     {
         if (_cts != null) return;
         var cts = _cts = new CancellationTokenSource();
-        RefreshButton.IsEnabled = false;
+        RefreshButton.IsEnabled = ExportButton.IsEnabled = false;
         if (!auto)
         {
             _watch.Paused.Clear();
@@ -100,12 +104,15 @@ public partial class OverviewDialog : Window
         bool closed = cts.IsCancellationRequested;
         cts.Dispose();
         if (closed) return;
-        _rows = auto ? [.. rows.Select(r => r with { Updates = _rows.FirstOrDefault(o => o.Server == r.Server)?.Updates ?? [] })] : rows;
+        _rows = auto ? [.. rows.Select(r => _rows.FirstOrDefault(o => o.Server == r.Server) is { } old ? r with { Updates = old.Updates, Certs = old.Certs, NoOpenSsl = old.NoOpenSsl } : r)] : rows;
+        rows = _rows;
+        _asked = DateTime.Now;
         string time = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         int attention = rows.Count(r => r.Rank <= 2);
         Show(_servers.Count == 0 ? L.T("還沒有 SSH 伺服器")
             : L.F($"{_servers.Count} 台") + " · " + (rows.All(r => r.Blocked) ? L.T("沒有可以查詢的主機") : (attention > 0 ? L.F($"{attention} 台要注意") : L.T("都正常")) + " · " + L.F($"{time} 查詢")));
         RefreshButton.IsEnabled = true;
+        ExportButton.IsEnabled = rows.Length > 0;
         _watch.Report(rows, IsActive);
     }
 
@@ -131,7 +138,7 @@ public partial class OverviewDialog : Window
             try
             {
                 if (ct.IsCancellationRequested) return;
-                var r = await MultiRun.RunAsync(s, Via(s), manager, known, auto ? Command : FullCommand, ct);
+                var r = await MultiRun.RunAsync(s, Via(s), manager, known, auto ? Command : FullCommand(s), ct);
                 if (r.Refused) paused.Add(s.Id);
                 rows[i] = Read(s, r);
             }
@@ -145,7 +152,8 @@ public partial class OverviewDialog : Window
     {
         if (r.ExitCode == null) return new(s, false, r.Problem);
         var parts = r.Output.Split(Mark, 2);
-        var updates = parts[^1].Split(UpdateMark, 2);
+        var certs = parts[^1].Split(CertMark, 2);
+        var updates = certs[0].Split(UpdateMark, 2);
         var services = updates[0].Split(ServiceMark, 2);
         parts[^1] = services[0];
         var lines = services.Length < 2 ? [] : services[1].Split('\n').Select(l => l.Trim()).ToList();
@@ -157,6 +165,8 @@ public partial class OverviewDialog : Window
                              .Where(f => f.Length >= 4 && f[0].EndsWith(".service", StringComparison.Ordinal) && f[2] == "failed").Select(f => f[0][..^".service".Length])],
             NeedsReboot = lines.Contains(RebootFile),
             Updates = updates.Length < 2 ? [] : Packages(updates[1]),
+            Certs = certs.Length < 2 ? [] : Certs(s, certs[1]),
+            NoOpenSsl = certs.Length > 1 && certs[1].Contains(NoOpenSsl),
         } : new(s, false, L.T("讀不到用量，可能不是 Linux"));
     }
 
@@ -227,6 +237,7 @@ public partial class OverviewDialog : Window
                 Color(note, row.Failed.Count > 0 ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
                 AddNote(note);
             }
+            if (CertNote(row) is { } expiring) AddNote(expiring);
             if (row.Updates.Count > 0) AddNote(UpdateNote(row));
         }
         else
