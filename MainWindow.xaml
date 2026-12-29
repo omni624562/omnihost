@@ -640,7 +640,7 @@
                         <!-- 磚／清單切換 -->
                         <Button x:Name="ViewButton" Grid.Column="4" Margin="0,0,8,0" Padding="10,7" Click="ViewButton_Click" Background="Transparent" BorderThickness="0"
                                 FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>
-                        <Grid Grid.Column="5" Width="220">
+                        <Grid x:Name="SearchArea" Grid.Column="5" Width="220">
                             <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
                                      Padding="30,5,10,5" ToolTip="{local:T 'Ctrl+F 搜尋，Enter 連線第一台，Esc 清除'}"
                                      AutomationProperties.Name="{local:T '搜尋伺服器'}"/>

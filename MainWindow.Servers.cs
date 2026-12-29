@@ -90,7 +90,8 @@ public partial class MainWindow
         // 搜尋時只列符合的伺服器，不顯示「新增伺服器」磚
         string q = SearchBox.Text.Trim();
         var sorted = SortedServers();
-        var shown = q.Length == 0 ? GroupedCards(sorted)
+        bool empty = _servers.Count == 0 && q.Length == 0; // 只顯示引導：裡面已經有「新增伺服器」，也沒有東西可以排序或搜尋
+        var shown = empty ? [] : q.Length == 0 ? GroupedCards(sorted)
             : sorted.Where(s => s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.Address.Contains(q, StringComparison.OrdinalIgnoreCase)
                                || s.KindText.Contains(q, StringComparison.OrdinalIgnoreCase)
@@ -105,7 +106,8 @@ public partial class MainWindow
         RefreshSets(q.Length > 0);
         Sync(_tunnelCards, _tunnels.Cast<object>().Append(AddTunnelItem.Instance).ToList());
         NoMatch.Visibility = q.Length > 0 && shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyHome.Visibility = _servers.Count == 0 && q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyHome.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        SortButton.Visibility = ViewButton.Visibility = SearchArea.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         int online = _servers.Count(s => s.Online == true);
         // 搜尋中：寫出按 Enter 會連到哪一台（第一台符合的），免得連錯

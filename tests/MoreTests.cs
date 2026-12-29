@@ -71,10 +71,13 @@ static class MoreTests
         T.Inv(w, "RefreshServers");
         await Task.Delay(300);
         T.Eq(guide.Visibility, Visibility.Visible, "一台都沒有時顯示引導");
+        T.Ok(!((UIElement)T.Fld(w, "SearchBox")!).IsVisible && !((UIElement)T.Fld(w, "SortButton")!).IsVisible && !((UIElement)T.Fld(w, "ViewButton")!).IsVisible, "沒有東西可以搜尋或排序：不顯示那些按鈕");
+        T.Eq(((System.Collections.ICollection)T.Fld(w, "_serverCards")!).Count, 0, "「新增伺服器」只出現一次");
         T.Shot(w, "empty-home");
         servers.AddRange(saved);
         T.Inv(w, "RefreshServers");
         T.Eq(guide.Visibility, Visibility.Collapsed, "加回來就收起");
+        T.Ok(((UIElement)T.Fld(w, "SearchBox")!).IsVisible && ((UIElement)T.Fld(w, "SortButton")!).IsVisible, "搜尋和排序回來了");
 
         T.Section("跳板主機的說明不會超出視窗");
         var tunnels = (StackPanel)T.Fld(w, "TunnelSection")!;
