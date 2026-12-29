@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 
 namespace OmniHost;
 
@@ -54,10 +55,11 @@ public partial class OverviewDialog
     {
         const int shown = 8;
         var view = new StackPanel();
-        foreach (var p in packages.Take(shown))
+        Grid Line(Package p)
         {
             var grid = new Grid { Margin = new Thickness(0, 3, 0, 3) };
-            foreach (var width in new[] { new GridLength(1, GridUnitType.Star), new GridLength(1.7, GridUnitType.Star), new GridLength(80) }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+            // 視窗拉寬時欄位不再變寬，名稱和版本才不會離太遠
+            foreach (var (width, most) in new[] { (new GridLength(1, GridUnitType.Star), 280), (new GridLength(1.5, GridUnitType.Star), 420), (new GridLength(80), 80) }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width, MaxWidth = most });
             string[] cells = [p.Name, Versions(p), p.Security ? L.T("安全性") : ""];
             for (int i = 0; i < cells.Length; i++)
             {
@@ -67,9 +69,23 @@ public partial class OverviewDialog
                 Grid.SetColumn(t, i);
                 grid.Children.Add(t);
             }
-            view.Children.Add(grid);
+            return grid;
         }
-        view.Children.Add(Note((packages.Count > shown ? L.F($"另外還有 {packages.Count - shown} 個。") : "") + L.T("這是主機上次檢查更新的結果，可能不是最新的。")));
+        foreach (var p in packages.Take(shown)) view.Children.Add(Line(p));
+        if (packages.Count > shown)
+        {
+            var link = new Hyperlink(new Run(L.F($"再列出其他 {packages.Count - shown} 個")));
+            link.SetResourceReference(TextElement.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+            var more = new TextBlock(link) { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 2), HorizontalAlignment = HorizontalAlignment.Left };
+            link.Click += (_, _) =>
+            {
+                int at = view.Children.IndexOf(more);
+                view.Children.RemoveAt(at);
+                foreach (var p in packages.Skip(shown)) view.Children.Insert(at++, Line(p));
+            };
+            view.Children.Add(more);
+        }
+        view.Children.Add(Note(L.T("這是主機上次檢查更新的結果，可能不是最新的。")));
         return (view, string.Join("\n", packages.Select(p => p.Name + "\t" + Versions(p) + (p.Security ? "\t" + L.T("安全性") : ""))));
     }
 
