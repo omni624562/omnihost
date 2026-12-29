@@ -290,8 +290,8 @@
                                       ToolTip="{local:T '標出左右兩邊資料夾不同的項目'}" Checked="Compare_Changed" Unchecked="Compare_Changed"/>
                         <Grid Margin="8,0,8,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="0.01*"/><ColumnDefinition Width="*" MaxWidth="180"/></Grid.ColumnDefinitions>
-                            <TextBox x:Name="RemoteFilter" Grid.Column="1" FontSize="12" Padding="8,0" Height="28" MinHeight="0" VerticalContentAlignment="Center" TextChanged="RemoteFilter_Changed" KeyDown="Filter_KeyDown"
-                                     ToolTip="{local:T '只顯示名稱包含這些字的項目，Esc 清除'}" AutomationProperties.Name="{local:T '遠端篩選'}"/>
+                            <TextBox x:Name="RemoteFilter" Grid.Column="1" FontSize="12" Padding="8,0" Height="28" MinHeight="0" VerticalContentAlignment="Center" TextChanged="RemoteFilter_Changed" KeyDown="RemoteFilter_KeyDown"
+                                     ToolTip="{local:T '只顯示名稱包含這些字的項目，按 Enter 連子資料夾一起找，Esc 清除'}" AutomationProperties.Name="{local:T '遠端篩選'}"/>
                             <TextBlock x:Name="RemoteFilterHint" Grid.Column="1" Text="{local:T '篩選'}" FontSize="12" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                         </Grid>
@@ -308,6 +308,13 @@
                             <Button Grid.Column="2" Tag="time" HorizontalAlignment="Left" Margin="20,0,0,0" Style="{StaticResource ColumnHeader}" Click="RemoteSort_Click"/>
                         </Grid>
                     </Border>
+                    <Button x:Name="FindLink" DockPanel.Dock="Top" Style="{StaticResource CrumbButton}" Margin="8,4,8,0" Padding="8,4" HorizontalAlignment="Left" Visibility="Collapsed" Click="Find_Click"
+                            AutomationProperties.Name="{Binding Text, ElementName=FindLinkText}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                            <TextBlock x:Name="FindLinkText" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                        </StackPanel>
+                    </Button>
                     <TextBlock x:Name="RemoteNoMatch" DockPanel.Dock="Top" Margin="16,12" TextWrapping="Wrap" Visibility="Collapsed"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ListView x:Name="RemoteList" Style="{StaticResource FileList}"
@@ -340,6 +347,7 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <ToggleButton x:Name="OnlyDifferent" Content="{local:T '隱藏相同的'}" Checked="Compare_Changed" Unchecked="Compare_Changed"/>
+                        <Button x:Name="CompareFolders" Content="{local:T '包含子資料夾…'}" Margin="8,0,0,0" Click="CompareFolders_Click" ToolTip="{local:T '比較這兩個資料夾裡所有的檔案，勾選後一次傳'}"/>
                         <Button x:Name="PickUpload" Margin="8,0,0,0" Click="PickUpload_Click" ToolTip="{local:T '選取左邊較新的和只有左邊有的，再按「上傳」'}"/>
                         <Button x:Name="PickDownload" Margin="8,0,0,0" Click="PickDownload_Click" ToolTip="{local:T '選取右邊較新的和只有右邊有的，再按「下載」'}"/>
                     </StackPanel>

@@ -327,6 +327,8 @@ static class SftpTests
             T.Ok(Same("/dst/app/big.bin") && MiniSftp.Files["/dst/app/sub/run.sh"].Data.AsSpan().SequenceEqual(script) && MiniSftp.Files["/dst/app/a-first.bin"].Data.Length == 3 * MB, "接續後全部傳完，內容完全相同：" + Text());
             T.Ok(MiniSftp.Written < (firstDone ? 10 : 13) * MB, $"做完的不重傳，只傳了 {MiniSftp.Written / MB} MB");
 
+            await FolderTests.BetweenHosts(w, view);
+
             // 接續前目的地的檔案被換掉：從頭傳，不會接出壞掉的檔案
             await Go("ShowLocalAsync", "/src/app");
             await Go("ShowRemoteAsync", "/home");

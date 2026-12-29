@@ -21,6 +21,7 @@ static class EditTests
         await (Task)T.Inv(view, "ShowLocalAsync", local)!; // 截圖不拍使用者的資料夾
         await Compare(w, view, local);
         await DiffTests.Run(w, view, local);
+        await FolderTests.Run(w, view, local);
         await (Task)T.Inv(view, "ShowLocalAsync", local)!;
         await (Task)T.Inv(view, "ShowRemoteAsync", "/home")!;
         await Tail(w, server, view);

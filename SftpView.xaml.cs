@@ -63,6 +63,8 @@ public sealed class FileItem : INotifyPropertyChanged
         : DocExt.Contains(Path.GetExtension(Name)) ? ""
         : "";
     public Brush IconBrush => IsDir ? FolderBrush : FileBrush;
+    /// <summary>找檔案的結果顯示用：遠端的哪一個資料夾。</summary>
+    public string RemoteFolder => FullPath[..Math.Max(1, FullPath.LastIndexOf('/'))];
     public string SizeText => IsDir ? "" : FormatSize(Size);
     public string TimeText => Modified?.ToString("yyyy/MM/dd HH:mm") ?? "";
 
@@ -1134,7 +1136,7 @@ public partial class SftpView : UserControl, ISessionView
         DragDrop.DoDragDrop(list, data, DragDropEffects.Copy);
     }
 
-    static T? FindAncestor<T>(DependencyObject? o) where T : DependencyObject
+    internal static T? FindAncestor<T>(DependencyObject? o) where T : DependencyObject
     {
         while (o != null && o is not T) o = o is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(o) : LogicalTreeHelper.GetParent(o);
         return o as T;
@@ -1179,6 +1181,7 @@ public partial class SftpView : UserControl, ISessionView
     void Cleanup()
     {
         RemoteEdits.Disconnected(this);
+        CloseTools();
         LeaveUnfinished();
         CloseSide();
         try { _sftp?.Dispose(); } catch (Exception) { }

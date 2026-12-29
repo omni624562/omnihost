@@ -37,8 +37,11 @@ public partial class SftpView
     void FillLocal() => Fill(LocalList, _localItems.Where(i => (_side == null || ShowHiddenToggle.IsChecked == true || !i.Name.StartsWith('.')) && Wanted(i)), _localSort, LocalFilter, LocalFilterHint, LocalNoMatch, LocalHeader);
 
     /// <summary>預設不顯示「.」開頭的隱藏檔；按「顯示隱藏檔」才列出。</summary>
-    void FillRemote() =>
+    void FillRemote()
+    {
         Fill(RemoteList, _remoteItems.Where(i => (ShowHiddenToggle.IsChecked == true || !i.Name.StartsWith('.')) && Wanted(i)), _remoteSort, RemoteFilter, RemoteFilterHint, RemoteNoMatch, RemoteHeader);
+        ShowFind();
+    }
 
     static void Fill(ListView list, IEnumerable<FileItem> items, (string Key, bool Down) sort, TextBox filter, TextBlock hint, TextBlock noMatch, Grid header)
     {

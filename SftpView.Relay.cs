@@ -198,7 +198,7 @@ public partial class SftpView
         {
             await OpenSideAsync(batch.Side);
             if (_side?.Profile != batch.Side || _batch != batch) return;
-            await ShowLocalAsync(batch.Upload ? RemoteParent(batch.Items[0].FullPath) : batch.Target);
+            await ShowLocalAsync(batch.Upload ? batch.Root ?? RemoteParent(batch.Items[0].FullPath) : batch.Target);
         }
         if (_transferCts == null && _side?.Profile == batch.Side) await RunBatchAsync(batch);
     }
@@ -214,7 +214,8 @@ public partial class SftpView
         await RunTransferAsync("傳輸", async ct =>
         {
             var steps = new List<Step>();
-            foreach (var i in batch.Items) skipped += await PlanAsync(from, i.FullPath, RemoteJoin(batch.Target, i.Name), steps, ct);
+            var made = new HashSet<string>();
+            foreach (var i in batch.Items) skipped += await PlanAsync(from, i.FullPath, batch.Relative is { } where ? await RemoteTargetAsync(to, batch.Target, where[i.FullPath], made, ct) : RemoteJoin(batch.Target, i.Name), steps, ct);
             _totalBytes = steps.Sum(s => s.Size);
             _totalFiles = steps.Count(s => !s.Dir);
             foreach (var s in steps)

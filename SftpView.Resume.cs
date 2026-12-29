@@ -16,6 +16,10 @@ public partial class SftpView
         public List<FileItem> Items = [];   // 下載：遠端項目；兩台之間：來源的項目
         /// <summary>兩台之間傳檔時左邊那一台（Upload = 從左邊傳到右邊）；null = 和這台電腦之間。</summary>
         public ServerProfile? Side;
+        /// <summary>比較資料夾後挑的檔案：來源的完整路徑 → 放在 Target 底下的哪裡（用「/」分隔）；null = 直接放在 Target。</summary>
+        public Dictionary<string, string>? Relative;
+        /// <summary>挑檔案時的來源資料夾，和 Relative 一起用。</summary>
+        public string? Root;
         /// <summary>已經完成的檔案（路徑、大小與修改時間；檔案後來改過就重傳）。</summary>
         public readonly HashSet<string> Done = [];
         /// <summary>做到一半的檔案。</summary>
@@ -75,8 +79,9 @@ public partial class SftpView
             {
                 _totalBytes = batch.Paths.Sum(LocalSize);
                 _totalFiles = batch.Paths.Sum(LocalCount);
+                var made = new HashSet<string>();
                 foreach (var p in batch.Paths)
-                    await UploadItemAsync(p, RemoteJoin(batch.Target, Path.GetFileName(p.TrimEnd('\\'))), ct);
+                    await UploadItemAsync(p, batch.Relative is { } to ? await RemoteTargetAsync(_sftp!, batch.Target, to[p], made, ct) : RemoteJoin(batch.Target, Path.GetFileName(p.TrimEnd('\\'))), ct);
                 SetBatch(null);
             })
             : RunTransferAsync("下載", async ct =>
@@ -84,7 +89,11 @@ public partial class SftpView
                 _totalBytes = 0;
                 foreach (var i in batch.Items) _totalBytes += await RemoteSizeAsync(i, ct);
                 foreach (var i in batch.Items)
-                    await DownloadItemAsync(i, Path.Combine(batch.Target, RemoteEdits.SafeName(i.Name)), ct);
+                {
+                    string to = LocalTarget(batch.Target, batch.Relative?[i.FullPath] ?? RemoteEdits.SafeName(i.Name));
+                    if (batch.Relative != null) Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    await DownloadItemAsync(i, to, ct);
+                }
                 SetBatch(null);
             });
     }

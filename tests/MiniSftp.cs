@@ -3,7 +3,7 @@ using System.IO;
 /// <summary>測試用的 SFTP（第 3 版）：檔案都在記憶體裡，不碰磁碟。DropAfter 可以讓連線在傳到一半時斷掉。</summary>
 sealed class MiniSftp(Action<byte[]> send)
 {
-    public sealed class Node { public bool Dir; public byte[] Data = []; public int Mode = 0b110_100_100; public uint Time = 1_700_000_000; }
+    public sealed class Node { public bool Dir; public byte[] Data = []; public int Mode = 0b110_100_100; public uint Time = 1_700_000_000; /* 連結指到哪裡 */ public string? Link; }
     public static readonly SortedDictionary<string, Node> Files = new(StringComparer.Ordinal) { ["/"] = new() { Dir = true }, ["/home"] = new() { Dir = true, Mode = 0b111_101_101 } };
     /// <summary>再讀寫這麼多位元組就斷線（負數 = 不斷）。</summary>
     public static long DropAfter = -1;
@@ -12,6 +12,8 @@ sealed class MiniSftp(Action<byte[]> send)
     public static volatile bool Hold;
     /// <summary>這個路徑不能刪除（沒有權限）。</summary>
     public static volatile string Locked = "";
+    /// <summary>這個資料夾不能列出內容（沒有權限）。</summary>
+    public static volatile string Denied = "";
 
     readonly Dictionary<string, string> _handles = [];
     readonly HashSet<string> _listed = [];
@@ -33,7 +35,7 @@ sealed class MiniSftp(Action<byte[]> send)
 
     void Reply(MiniSsh.W w) => send(new MiniSsh.W().S(w.A).A);
     void Status(uint id, uint code) => Reply(new MiniSsh.W().B(101).U(id).U(code).S(code == 0 ? "OK" : "error").S(""));
-    static MiniSsh.W Attrs(MiniSsh.W w, Node n) => w.U(1 | 2 | 4 | 8).U(0).U((uint)n.Data.Length).U(0).U(0).U((uint)(n.Mode | (n.Dir ? 0x4000 : 0x8000))).U(n.Time).U(n.Time);
+    static MiniSsh.W Attrs(MiniSsh.W w, Node n) => w.U(1 | 2 | 4 | 8).U(0).U((uint)n.Data.Length).U(0).U(0).U((uint)(n.Mode | (n.Link != null ? 0xA000 : n.Dir ? 0x4000 : 0x8000))).U(n.Time).U(n.Time);
     static MiniSsh.W Name(MiniSsh.W w, string name, Node n) => Attrs(w.S(name).S(name), n);
 
     static void Count(long bytes)
@@ -57,6 +59,7 @@ sealed class MiniSftp(Action<byte[]> send)
         uint id = r.U();
         string arg = r.T();
         string path = packet[0] is 4 or 5 or 6 or 8 or 10 or 12 ? _handles.GetValueOrDefault(arg, "") : arg == "." ? "/home" : arg;
+        if (packet[0] is 3 or 16 or 17 && Files.GetValueOrDefault(path)?.Link is { } target) path = target; // 和真的伺服器一樣，realpath、stat 和開檔會跟著連結走
         Files.TryGetValue(path, out var node);
         switch (packet[0])
         {
@@ -76,6 +79,7 @@ sealed class MiniSftp(Action<byte[]> send)
         {
             case 7 or 8 or 17: Reply(Attrs(new MiniSsh.W().B(105).U(id), node)); break;
             case 9 or 10: Apply(node, r); Status(id, 0); break;
+            case 11 when path == Denied: Status(id, 3); break;
             case 11: Open(id, path); break;
             case 12:
                 if (!_listed.Add(arg)) { Status(id, 1); break; }
