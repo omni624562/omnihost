@@ -6,7 +6,7 @@
     <DockPanel Margin="20">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <StackPanel x:Name="Picks" DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="False">
-                <ToggleButton x:Name="ShowTime" Margin="8,0,0,0" Visibility="Collapsed" Click="ShowTime_Click" ToolTip="{local:T '剛傳過去的檔案都是這樣，但也可能真的改過'}"/>
+                <ToggleButton x:Name="ShowTime" Margin="8,0,0,0" Visibility="Collapsed" Click="ShowTime_Click" ToolTip="{local:T '大小一樣，可能只是重新存檔過，但也可能內容真的改了'}"/>
                 <Button x:Name="PickLeft" Content="{local:T '勾選左邊較新的'}" Margin="8,0,0,0" Click="PickLeft_Click" ToolTip="{local:T '左邊較新的和只有左邊有的'}"/>
                 <Button x:Name="PickRight" Content="{local:T '勾選右邊較新的'}" Margin="8,0,0,0" Click="PickRight_Click" ToolTip="{local:T '右邊較新的和只有右邊有的'}"/>
             </StackPanel>

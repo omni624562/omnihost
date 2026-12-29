@@ -15,6 +15,9 @@ sealed class MiniSftp(Action<byte[]> send)
     /// <summary>這個資料夾不能列出內容（沒有權限）。</summary>
     public static volatile string Denied = "";
 
+    /// <summary>不讓人改修改時間（不是檔案的擁有者）。</summary>
+    public static volatile bool FixedTime;
+
     readonly Dictionary<string, string> _handles = [];
     readonly HashSet<string> _listed = [];
     byte[] _buffer = [];
@@ -50,6 +53,7 @@ sealed class MiniSftp(Action<byte[]> send)
         if ((flags & 1) != 0) { r.U(); r.U(); }
         if ((flags & 2) != 0) { r.U(); r.U(); }
         if ((flags & 4) != 0) n.Mode = (int)(r.U() & 0xFFF);
+        if ((flags & 8) != 0) { r.U(); n.Time = r.U(); }
     }
 
     void Handle(byte[] packet)
@@ -78,6 +82,7 @@ sealed class MiniSftp(Action<byte[]> send)
         switch (packet[0])
         {
             case 7 or 8 or 17: Reply(Attrs(new MiniSsh.W().B(105).U(id), node)); break;
+            case 9 or 10 when FixedTime: Status(id, 3); break;
             case 9 or 10: Apply(node, r); Status(id, 0); break;
             case 11 when path == Denied: Status(id, 3); break;
             case 11: Open(id, path); break;
@@ -102,6 +107,7 @@ sealed class MiniSftp(Action<byte[]> send)
                 while (Hold && at > 6 << 20) Monitor.Wait(Files, 10); // 停住時把 Files 的鎖讓出來，不然畫面執行緒看檔案時會互相等
                 if (node.Data.Length < at + data.Length) Array.Resize(ref node.Data, at + data.Length);
                 data.CopyTo(node.Data, at);
+                node.Time = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 Status(id, 0);
                 break;
             case 13 or 15 when path == Locked: Status(id, 3); break;

@@ -107,6 +107,7 @@ static class MultiRun
                 current = remote;
                 long before = sent;
                 await sftp.UploadFileAsync(input, remote, true, new Progress<UploadFileProgressReport>(r => progress.Report(before + (long)r.TotalBytesUploaded)), stop);
+                await SftpView.KeepTimeAsync(sftp, remote, File.GetLastWriteTimeUtc(local));
                 sent += input.Length;
                 files++;
                 current = "";

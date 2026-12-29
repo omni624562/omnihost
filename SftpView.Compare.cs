@@ -17,7 +17,7 @@ public enum Difference
     Older,
     /// <summary>大小不同，修改時間相同。</summary>
     Size,
-    /// <summary>大小相同，只有時間不同：剛傳過去的檔案都是這樣，但也可能真的改過。</summary>
+    /// <summary>大小相同，只有時間不同：可能只是重新存檔，或主機不讓程式改時間，但也可能真的改過。</summary>
     Time,
     /// <summary>一邊是檔案，一邊是資料夾。</summary>
     Kind,

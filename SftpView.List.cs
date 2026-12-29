@@ -90,8 +90,14 @@ public partial class SftpView
             item.Click += (_, _) => click();
             menu.Items.Add(item);
         }
+        void Title(string text) => menu.Items.Add(new MenuItem { Header = text, IsEnabled = false, FontSize = 12 });
+        Title(L.T("左右資料夾"));
+        AddPairs(menu);
+        if (CurrentPair is { } pair) Item(L.T("移除目前這組"), () => RemovePair(pair), glyph: "\uE738");
+        else if (_localPath.Length > 0) Item(L.T("記住目前左右兩邊…"), SavePair, glyph: "\uE710");
+        menu.Items.Add(new Separator());
+        Title(L.T("右邊的資料夾"));
         foreach (string path in Profile.RemotePlaces) Item(path, () => _ = ShowRemoteAsync(path), path == _remotePath);
-        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
         if (Profile.RemotePlaces.Contains(_remotePath)) Item(L.T("移除目前的資料夾"), () => SavePlaces(Profile.RemotePlaces.Where(p => p != _remotePath)), glyph: "\uE738");
         else Item(L.T("加入目前的資料夾"), () => SavePlaces(Profile.RemotePlaces.Append(_remotePath)), glyph: "\uE710");
         if (Profile.RemotePlaces.Count > 0) Item(L.T("管理…"), () =>

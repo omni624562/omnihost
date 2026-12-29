@@ -136,6 +136,10 @@ public sealed partial class ServerProfile : CardItem
     /// <summary>SFTP 的常用路徑（遠端資料夾）。</summary>
     public List<string> RemotePlaces { get; set; } = [];
 
+    /// <summary>SFTP 記住的左右資料夾。Side 是左邊那一台主機，null = 這台電腦。</summary>
+    public sealed record FolderPair(string Name, string Left, string Right, Guid? Side = null);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<FolderPair>? FolderPairs { get; set; }
+
     /// <summary>SSH 終端機字型大小（0 = 設定裡的終端機字級）；在終端機按 Ctrl＋滾輪等調整時記下來。</summary>
     public int TerminalFontSize { get; set; }
 

@@ -57,7 +57,7 @@ static class SftpTests
 
         var button = (Button)T.Fld(view, "PlacesButton")!;
         List<MenuItem> Menu() { Click(button); return [.. button.ContextMenu!.Items.OfType<MenuItem>()]; }
-        string Text(MenuItem m) => ((TextBlock)m.Header).Text;
+        string Text(MenuItem m) => m.Header switch { TextBlock t => t.Text, StackPanel p => string.Join("|", p.Children.OfType<TextBlock>().Select(t => t.Text)), var h => (string)h };
         void Pick(string text) { Menu().Single(m => Text(m) == T.Tr(text)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); button.ContextMenu!.IsOpen = false; }
         Pick("加入目前的資料夾");
         await (Task)T.Inv(view, "ShowRemoteAsync", "/logs")!;
@@ -65,7 +65,7 @@ static class SftpTests
         T.Eq(string.Join(",", view.Profile.RemotePlaces), "/logs/z_dir,/logs", "加入兩個常用路徑");
         T.Has(File.ReadAllText(Path.Combine(T.Data, "servers.json")), "/logs/z_dir", "存進伺服器清單");
         var menu = Menu();
-        T.Ok(menu.Count == 4 && menu[1].IsChecked && Text(menu[2]) == T.Tr("移除目前的資料夾"), "目前的資料夾打勾，可以移除");
+        T.Ok(menu.Count == 7 && menu[4].IsChecked && !menu[0].IsEnabled && Text(menu[5]) == T.Tr("移除目前的資料夾"), "目前的資料夾打勾，可以移除");
         await Task.Delay(400);
         T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(button.ContextMenu!)!).Handle, "places-menu");
         button.ContextMenu!.IsOpen = false;
@@ -74,6 +74,53 @@ static class SftpTests
         T.Eq((string)T.Fld(view, "_remotePath")!, "/logs/z_dir", "按一下就切換過去");
         Pick("移除目前的資料夾");
         T.Eq(string.Join(",", view.Profile.RemotePlaces), "/logs", "移除");
+
+        // 左右資料夾
+        string left = Path.Combine(T.Out, "from"), other = Directory.CreateDirectory(Path.Combine(T.Out, "local")).FullName;
+        async Task Remember(string name)
+        {
+            var click = w.Dispatcher.InvokeAsync(() => Pick("記住目前左右兩邊…"));
+            NameDialog? d = null;
+            await T.Until(() => (d = Application.Current.Windows.OfType<NameDialog>().FirstOrDefault(x => x.IsLoaded)) != null, 5);
+            await Task.Delay(300);
+            if (name.Length > 3) T.Shot(d!, "pair-name");
+            ((TextBox)T.Fld(d!, "NameBox")!).Text = name;
+            T.Inv(d!, "Ok_Click", null, null);
+            await click;
+        }
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/logs")!;
+        await Remember("官網 logs");
+        await (Task)T.Inv(view, "ShowLocalAsync", other)!;
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/logs/z_dir")!;
+        await Remember("B");
+        T.Ok(view.Profile.FolderPairs is [{ Name: "官網 logs", Right: "/logs", Side: null } first, { Name: "B" }] && first.Left == left, "記住兩組左右資料夾");
+        T.Has(File.ReadAllText(Path.Combine(T.Data, "servers.json")), "FolderPairs", "左右資料夾存進伺服器清單");
+        menu = Menu();
+        T.Ok(Text(menu[1]).StartsWith("官網 logs|") && Text(menu[1]).EndsWith("　↔　/logs") && (string)menu[1].ToolTip == left + "　↔　/logs" && !menu[1].IsChecked && menu[2].IsChecked, "選單列出名稱和兩邊的資料夾，目前這組打勾");
+        await Task.Delay(400);
+        T.Shot(((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(button.ContextMenu!)!).Handle, "pairs-menu");
+        menu[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        button.ContextMenu!.IsOpen = false;
+        T.Ok(await T.Until(() => (string)T.Fld(view, "_remotePath")! == "/logs" && (string)T.Fld(view, "_localPath")! == left, 10), "按一下兩邊一起切過去");
+        T.Ok(!Menu().Any(m => Text(m) == T.Tr("記住目前左右兩邊…")), "已經記住的這組不能再記一次");
+        button.ContextMenu!.IsOpen = false;
+        Pick("移除目前這組");
+        T.Eq(view.Profile.FolderPairs!.Single().Name, "B", "移除目前這組，另一組還在");
+        view.Profile.FolderPairs!.Insert(0, new("不見了", Path.Combine(T.Out, "no-such-folder"), "/logs/z_dir"));
+        var no = new DialogBot(w, "pair-missing", T.IdNo);
+        await (Task)T.Inv(view, "OpenPairAsync", view.Profile.FolderPairs[0])!;
+        await no.Done(1);
+        T.Ok(((TextBlock)T.Fld(view, "TransferText")!).Text.Contains("no-such-folder") && (string)T.Fld(view, "_remotePath")! == "/logs" && view.Profile.FolderPairs.Count == 2, "這台電腦沒有那個資料夾：說明原因，兩邊都不動，選否就留著");
+        view.Profile.FolderPairs[0] = view.Profile.FolderPairs[0] with { Side = Guid.NewGuid() };
+        var yes = new DialogBot(w, "pair-no-host", T.IdYes);
+        await (Task)T.Inv(view, "OpenPairAsync", view.Profile.FolderPairs[0])!;
+        await yes.Done(1);
+        T.Eq(((TextBlock)T.Fld(view, "TransferText")!).Text, T.Tr("「{0}」左邊的主機已經不在清單裡").Replace("{0}", "不見了"), "左邊的主機已經刪除：說明原因");
+        T.Eq(view.Profile.FolderPairs!.Single().Name, "B", "選是就移除");
+        T.Inv(view, "SavePairs", new List<ServerProfile.FolderPair>());
+        T.Ok(view.Profile.FolderPairs == null, "全部移除後不留空的設定");
+        await (Task)T.Inv(view, "ShowLocalAsync", left)!;
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/logs/z_dir")!;
         var edit = new LinesDialog("places", "hint", ["/logs"]) { Owner = w, ShowActivated = false };
         edit.Show();
         ((TextBox)T.Fld(edit, "Box")!).Text = "/a\r\n\r\n/b";
@@ -99,7 +146,7 @@ static class SftpTests
 
         T.Section("下載中斷後接續");
         MiniSftp.Files["/home/a.bin"] = new() { Data = small };
-        MiniSftp.Files["/home/big.bin"] = new() { Data = big };
+        MiniSftp.Files["/home/big.bin"] = new() { Data = big, Time = 1_600_000_123 };
         await (Task)T.Inv(view, "ShowRemoteAsync", "/home")!;
         await (Task)T.Inv(view, "ShowLocalAsync", local)!;
         List<FileItem> Items(params string[] names) => ((List<FileItem>)T.Fld(view, "_remoteItems")!).Where(i => names.Contains(i.Name)).ToList();
@@ -121,6 +168,8 @@ static class SftpTests
         Click();
         await Idle();
         T.Ok(File.ReadAllBytes(Path.Combine(local, "big.bin")).AsSpan().SequenceEqual(big) && !File.Exists(Path.Combine(local, "big.bin.part")), "接續後內容正確，暫存檔不見了");
+        long Seconds(string file) => new DateTimeOffset(File.GetLastWriteTimeUtc(file)).ToUnixTimeSeconds();
+        T.Ok(Seconds(Path.Combine(local, "a.bin")) == 1_700_000_000 && Seconds(Path.Combine(local, "big.bin")) == 1_600_000_123, "下載和接續後，修改時間和遠端一樣");
         T.Ok(have > MB && MiniSftp.ReadBytes <= big.Length - have + MB, $"只下載剩下的部分（{MiniSftp.ReadBytes} 位元組）");
         T.Eq(Resume().Visibility, Visibility.Collapsed, "完成後按鈕收起來");
 
@@ -128,6 +177,8 @@ static class SftpTests
         string folder = Directory.CreateDirectory(Path.Combine(from, "site")).FullName;
         File.WriteAllBytes(Path.Combine(folder, "a.txt"), small);
         File.WriteAllBytes(Path.Combine(folder, "b.iso"), big);
+        File.SetLastWriteTimeUtc(Path.Combine(folder, "a.txt"), DateTimeOffset.FromUnixTimeSeconds(1_500_000_001).UtcDateTime);
+        File.SetLastWriteTimeUtc(Path.Combine(folder, "b.iso"), DateTimeOffset.FromUnixTimeSeconds(1_500_000_002).UtcDateTime);
         MiniSftp.DropAfter = 8 * MB;
         await Transfer("UploadAsync", new List<string> { folder });
         await T.Until(() => view.State == SessionState.Ended, 20);
@@ -140,6 +191,8 @@ static class SftpTests
         await Idle();
         T.Ok(MiniSftp.Files["/home/site/b.iso"].Data.AsSpan().SequenceEqual(big) && MiniSftp.Files["/home/site/a.txt"].Data.AsSpan().SequenceEqual(small), "接續後內容正確：" + Text());
         T.Eq(MiniSftp.Written, (long)(big.Length - (sent - 4 * MB)), "只傳剩下的部分，加上往回重傳的 4 MB");
+
+        T.Ok(MiniSftp.Files["/home/site/a.txt"].Time == 1_500_000_001 && MiniSftp.Files["/home/site/b.iso"].Time == 1_500_000_002, "上傳和接續後，修改時間和本機一樣");
 
         // 取消後，遠端的檔案被別人換掉：內容接不起來就從頭傳
         string iso = Path.Combine(folder, "b.iso");
@@ -158,6 +211,12 @@ static class SftpTests
         Click();
         await Idle();
         T.Ok(MiniSftp.Files["/home/b.iso"].Data.AsSpan().SequenceEqual(big) && MiniSftp.Written == big.Length, "遠端的內容接不起來時從頭傳");
+
+        MiniSftp.FixedTime = true;
+        await Transfer("UploadAsync", new List<string> { Path.Combine(from, "site", "a.txt") });
+        await Idle();
+        MiniSftp.FixedTime = false;
+        T.Ok(MiniSftp.Files["/home/a.txt"].Data.AsSpan().SequenceEqual(small) && Resume().Visibility == Visibility.Collapsed && MiniSftp.Files["/home/a.txt"].Time > 1_700_000_000, "主機不讓改時間：檔案照樣傳好，不算失敗：" + Text());
 
         await Lists(w, view);
 
@@ -234,8 +293,8 @@ static class SftpTests
             byte[] big = new byte[9 * MB], script = "echo hi\n"u8.ToArray();
             new Random(3).NextBytes(big);
             foreach (string dir in new[] { "/src", "/src/app", "/src/app/sub", "/dst" }) MiniSftp.Files[dir] = new() { Dir = true };
-            MiniSftp.Files["/src/app/big.bin"] = new() { Data = big };
-            MiniSftp.Files["/src/app/sub/run.sh"] = new() { Data = script };
+            MiniSftp.Files["/src/app/big.bin"] = new() { Data = big, Time = 1_600_000_005 };
+            MiniSftp.Files["/src/app/sub/run.sh"] = new() { Data = script, Time = 1_600_000_006 };
             MiniSftp.Files["/src/app/empty"] = new();
             MiniSftp.Files["/src/.env"] = new() { Data = script };
 
@@ -252,6 +311,13 @@ static class SftpTests
             await Go("ShowLocalAsync", "/src");
             await Go("ShowRemoteAsync", "/dst");
             T.Eq(string.Join(",", left.Items.Cast<FileItem>().Select(i => i.Name)), "app", "左邊也不顯示隱藏檔");
+            // 左右資料夾也記得左邊是哪一台
+            var pair = new ServerProfile.FolderPair("兩台", "/src", "/dst", other.Id);
+            await (Task)T.Inv(view, "OpenSideAsync", (object?)null)!;
+            await Go("ShowLocalAsync", System.IO.Path.Combine(T.Out, "from"));
+            await Go("ShowRemoteAsync", "/home");
+            await (Task)T.Inv(view, "OpenPairAsync", pair)!;
+            T.Ok(T.Fld(view, "_side") != null && Path() == "/src" && (string)T.Fld(view, "_remotePath")! == "/dst", "左邊是另一台主機的組合：會先連上那一台再切過去");
             left.SelectAll();
             T.Has(Content("UploadButton"), "1", "按鈕寫出選了幾項");
             MiniSftp.Hold = true;
@@ -265,6 +331,7 @@ static class SftpTests
             T.Ok(await T.Until(() => !view.Transferring && side.IsEnabled, 40), "傳完了：" + Text());
             await Task.Delay(300);
             T.Ok(MiniSftp.Files["/dst/app/big.bin"].Data.AsSpan().SequenceEqual(big) && MiniSftp.Files["/dst/app/sub/run.sh"].Data.AsSpan().SequenceEqual(script) && MiniSftp.Files["/dst/app/empty"].Data.Length == 0, "資料夾裡的內容完全相同");
+            T.Ok(MiniSftp.Files["/dst/app/big.bin"].Time == 1_600_000_005 && MiniSftp.Files["/dst/app/sub/run.sh"].Time == 1_600_000_006, "兩台之間傳檔也保留修改時間");
             T.Eq(string.Join(",", right.Items.Cast<FileItem>().Select(i => i.Name)), "app", "右邊的清單更新了");
 
             // 右邊傳到左邊
@@ -307,6 +374,7 @@ static class SftpTests
             }
             T.Ok(resume.IsVisible && !Same("/home/big.bin"), "取消後可以接續");
             await Resume();
+            T.Eq(MiniSftp.Files["/home/big.bin"].Time, 1_600_000_005u, "接續後也保留修改時間");
             T.Ok(Same("/home/big.bin") && MiniSftp.Written is > 0 and < 8 * MB && !resume.IsVisible, $"接續後內容完全相同，只傳了 {MiniSftp.Written / MB} MB：" + Text());
 
             // 傳到左邊，左邊那台中途斷線：按「接續」會先連回去；資料夾裡做完的檔案不重傳

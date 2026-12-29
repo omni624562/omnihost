@@ -806,6 +806,7 @@ public partial class SshView : UserControl, ISessionView
                     shown = pct;
                     Dispatcher.BeginInvoke(() => Toast(L.F($"上傳 {name}（{pct}%）{(files.Count > 1 ? $"　{done + 1}/{files.Count}" : "")}"), sticky: true));
                 }));
+                await SftpView.KeepTimeAsync(sftp, target, File.GetLastWriteTimeUtc(file));
                 done++;
             }
             Toast(done == 0 ? L.T("沒有上傳任何檔案") : L.F($"已上傳 {done} 個檔案到 {dir}"));

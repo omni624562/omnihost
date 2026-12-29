@@ -131,11 +131,22 @@ public partial class SftpView
         if (start == 0)
         {
             await sftp.UploadFileAsync(input, remote, true, new Progress<UploadFileProgressReport>(r => progress.Report((long)r.TotalBytesUploaded)), ct);
-            return;
         }
-        _resumedBytes += start;
-        await WriteFromAsync(sftp, input, remote, start, progress, ct);
-        await CheckSizeAsync(sftp, remote, input.Length, ct);
+        else
+        {
+            _resumedBytes += start;
+            await WriteFromAsync(sftp, input, remote, start, progress, ct);
+            await CheckSizeAsync(sftp, remote, input.Length, ct);
+        }
+        await KeepTimeAsync(sftp, remote, File.GetLastWriteTimeUtc(local));
+    }
+
+    /// <summary>傳完後把修改時間改成和來源一樣，比較資料夾時才看得出哪一邊是新的。只能寫入、不是擁有者的檔案改不了時間，檔案已經傳好，所以不當成失敗。</summary>
+    internal static async Task KeepTimeAsync(SftpClient sftp, string remote, DateTime utc)
+    {
+        if (utc.Year is < 1971 or > 2100) return; // SFTP 只能存 1970～2106 年
+        try { await Task.Run(() => sftp.SetLastWriteTimeUtc(remote, utc)); }
+        catch (Renci.SshNet.Common.SshException ex) when (ex is not Renci.SshNet.Common.SshConnectionException) { }
     }
 
     static async Task CheckSizeAsync(SftpClient sftp, string remote, long expected, CancellationToken ct)
@@ -231,6 +242,9 @@ public partial class SftpView
             }
             else await sftp.DownloadFileAsync(item.FullPath, output, new Progress<DownloadFileProgressReport>(r => progress.Report((long)r.TotalBytesDownloaded)), ct);
         }
+        if (item.Modified is { Year: > 1970 } time)
+            try { File.SetLastWriteTime(part, time); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // 有些隨身碟和網路磁碟改不了，檔案已經下載好
         File.Move(part, local, true);
         PartFiles.Remove(part);
     }

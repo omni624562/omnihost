@@ -284,6 +284,7 @@ public partial class SftpView
                 _resumedBytes += start;
                 await WriteFromAsync(to, input, s.To, start, progress, ct);
                 await CheckSizeAsync(to, s.To, s.Size, ct);
+                await KeepTimeAsync(to, s.To, s.Time);
                 return;
             }
         }
@@ -307,5 +308,6 @@ public partial class SftpView
             await pipe.Reader.CompleteAsync();
             await read;
         }
+        await KeepTimeAsync(to, s.To, s.Time);
     }
 }
