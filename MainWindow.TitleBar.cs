@@ -304,7 +304,7 @@ public partial class MainWindow
             row.Children.Add(title);
             if (tab.View?.Profile.ColorBrush is { } tag)
                 row.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = tag, Margin = new Thickness(8, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            var (glyph, brushKey) = tab.View is { } tv ? TabKind(tv.Profile, tv is SftpView) : (tab == _home ? "\uE80F" : MultiRunIcon, "TextFillColorPrimaryBrush");
+            var (glyph, brushKey) = tab.View is { } tv ? TabKind(tv.Profile, tv is SftpView) : (tab == _home ? "\uE80F" : tab.Content is OverviewView ? OverviewIcon : MultiRunIcon, "TextFillColorPrimaryBrush");
             var icon = MenuIcon.Of(glyph, 14, (Brush)FindResource(brushKey));
             icon.VerticalAlignment = VerticalAlignment.Center;
             var mark = new Grid(); // 短線畫在圖示左邊的空白處，名稱才會和其他項目對齊

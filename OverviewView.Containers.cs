@@ -7,7 +7,7 @@ using System.Windows.Documents;
 namespace OmniHost;
 
 /// <summary>主機總覽：Docker 或 Podman 的容器。只查詢，不啟動、停止或刪除。</summary>
-public partial class OverviewDialog
+public partial class OverviewView
 {
     /// <summary>照要注意的程度排列。Bad = 健康檢查失敗、一直重新啟動或停不掉；Failed = 停止，而且不是正常結束。</summary>
     internal enum ContainerState { Bad, Failed, Running, Stopped }

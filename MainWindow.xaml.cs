@@ -221,7 +221,7 @@ public partial class MainWindow : Window
         // 記下開著的連線分頁（依分頁順序；格式見 TabKey），下次啟動可重開
         _openTabsAtClose = string.Join("\t", _tabs.Where(t => t.View is { State: not SessionState.Ended } and not SshView { TailPath: not null })
                                                   .Select(TabKey));
-        foreach (var t in _tabs) { t.View?.Close(); (t.Content as MultiRunView)?.Stop(); t.Log?.Ended(null); EndSplit(t); TakeWindow(t)?.Dismiss(); }
+        foreach (var t in _tabs) { t.View?.Close(); (t.Content as MultiRunView)?.Stop(); (t.Content as OverviewView)?.Stop(); t.Log?.Ended(null); EndSplit(t); TakeWindow(t)?.Dismiss(); }
         RemoteEdits.CleanUp();
         SaveSettings();
         if (_updating)

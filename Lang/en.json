@@ -1064,7 +1064,7 @@
   "群組（可以不填，選現有的或打新的）": "Group (optional; pick one or type a new name)",
   "背景分頁提醒": "Background tab alerts",
   "自動更新": "Auto refresh",
-  "自動更新時，關掉這個視窗也會繼續查，直到 OmniHost 結束；每次查詢都會登入主機一次。": "With auto refresh on, checks continue after you close this window, until OmniHost exits. Each check signs in to the host once.",
+  "自動更新時，關掉這個分頁也會繼續查，直到 OmniHost 結束；每次查詢都會登入主機一次。": "With auto refresh on, checks continue after you close this tab, until OmniHost exits. Each check signs in to the host once.",
   "自動檢查更新": "Check for updates automatically",
   "自動重新連線失敗，請按「重新連線」再試": "Automatic reconnection failed. Click Reconnect to try again",
   "自訂順序": "Custom order",

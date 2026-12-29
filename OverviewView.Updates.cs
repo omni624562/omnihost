@@ -6,7 +6,7 @@ using System.Windows.Documents;
 namespace OmniHost;
 
 /// <summary>主機總覽：可以更新的套件。只看主機上次檢查更新的結果，不連到套件來源，也不更新。</summary>
-public partial class OverviewDialog
+public partial class OverviewView
 {
     /// <summary>Old 是空的代表套件工具沒有列出現在的版本（dnf、yum）。</summary>
     internal sealed record Package(string Name, string Old, string New, bool Security);

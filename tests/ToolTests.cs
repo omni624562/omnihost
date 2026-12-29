@@ -572,19 +572,22 @@ static class ToolTests
         try
         {
             foreach (var s in saved) CredentialStore.Save(s.KeyHost, s.Port, s.User, "x");
-            async Task<OverviewDialog> Query(ServerProfile[] servers, Func<string, string?> exec)
+            ServerProfile? chosen = null;
+            async Task<OverviewView> Query(ServerProfile[] servers, Func<string, string?> exec)
             {
                 MiniSsh.Exec = exec;
-                var d = new OverviewDialog(servers, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path) { Owner = w, ShowActivated = false };
-                d.Show();
+                var d = new OverviewView(servers, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path);
+                chosen = null;
+                d.Open += s => chosen = s;
+                d.Show(w);
                 await T.Until(() => ((Button)T.Fld(d, "RefreshButton")!).IsEnabled, 30);
                 return d;
             }
-            string[] Texts(OverviewDialog d) => [.. ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().Select(b => string.Join("|", ((Grid)b.Content).Children.OfType<TextBlock>().Select(OverviewDialog.Shown)))];
+            string[] Texts(OverviewView d) => [.. ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().Select(b => string.Join("|", ((Grid)b.Content).Children.OfType<TextBlock>().Select(OverviewView.Shown)))];
             var commands = new List<string>();
             var one = await Query([full], c => { lock (commands) commands.Add(c); return Usage(12, 41, 94); });
             T.Eq(Texts(one).Single(), "備份主機|12%|41%|94% " + T.Tr("快滿了") + " · /|" + T.Tr("已開機 {0} 天").Split("||")[^1].Replace("{0}", "63"), "CPU、記憶體、磁碟與開機時間");
-            T.Eq(string.Join("\n", commands), OverviewDialog.FullCommand(full), "只執行固定的查詢指令");
+            T.Eq(string.Join("\n", commands), OverviewView.FullCommand(full), "只執行固定的查詢指令");
             one.Close();
             // 最滿的不是「/」：網路磁碟由 df -l 排除；光碟和同一個裝置的其他掛載點不算
             const string more = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000000 410000 590000 41% /\n/dev/sda1 1000000 410000 590000 41% /home\n" +
@@ -593,26 +596,26 @@ static class ToolTests
             T.Eq(Texts(disks).Single().Split('|')[3], "93% " + T.Tr("快滿了") + " · /var", "顯示最滿的磁碟和它的位置");
             var diskCell = (TextBlock)((Grid)((StackPanel)T.Fld(disks, "Rows")!).Children.OfType<Button>().Single().Content).Children[3];
             System.Windows.Documents.Hyperlink LinkIn(TextBlock t, int i = 0) => t.Inlines.OfType<System.Windows.Documents.Hyperlink>().ElementAt(i);
-            Border[] Panels(OverviewDialog d) => [.. ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Border>()];
-            string PanelText(OverviewDialog d) => string.Join("|", Panels(d).SelectMany(All).Select(x => x is TextBlock t ? t.Text : x is TextBox b ? b.Text : null).Where(x => x is { Length: > 0 }));
+            Border[] Panels(OverviewView d) => [.. ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Border>()];
+            string PanelText(OverviewView d) => string.Join("|", Panels(d).SelectMany(All).Select(x => x is TextBlock t ? t.Text : x is TextBox b ? b.Text : null).Where(x => x is { Length: > 0 }));
             IEnumerable<DependencyObject> All(DependencyObject o) => Enumerable.Range(0, System.Windows.Media.VisualTreeHelper.GetChildrenCount(o)).Select(i => System.Windows.Media.VisualTreeHelper.GetChild(o, i)).SelectMany(c => new[] { c }.Concat(c is TextBox ? [] : All(c)));
             T.Has((string)LinkIn(diskCell).ToolTip, "/  41%\n/var  93%\n/data  91%", "滑鼠停在磁碟上列出全部");
-            T.Shot(disks, "overview-disks");
+            T.Shot(Window.GetWindow(disks)!, "overview-disks");
             // 展開：哪些資料夾佔空間
             commands.Clear();
             MiniSsh.Exec = c => { lock (commands) commands.Add(c); return "omnihost-du 1 3\n35000000\t/var\n21000000\t/var/log\n19000000\t/var/log/journal\n12000000\t/var/lib\n11800000\t/var/lib/mysql\n1900000\t/var/log/nginx\n1000\t/var/tmp\n"; };
             LinkIn(diskCell).DoClick();
-            T.Ok(Panels(disks).Length == 1 && !disks.Dispatcher.HasShutdownStarted && disks.IsVisible && disks.Chosen == null, "點磁碟是展開，不是連線");
+            T.Ok(Panels(disks).Length == 1 && !disks.Dispatcher.HasShutdownStarted && disks.IsVisible && chosen == null, "點磁碟是展開，不是連線");
             await T.Until(() => { disks.UpdateLayout(); return PanelText(disks).Contains("journal"); });
             T.Eq(PanelText(disks), T.Tr("複製") + "|" + T.Tr("{0} 最佔空間的資料夾").Replace("{0}", "/var") + "|/var/log/journal|18.1 GB|/var/lib/mysql|11.3 GB|/var/log/nginx|1.8 GB|" + T.Tr("有 {0} 個資料夾沒有權限讀取，沒有算進去。").Split("||")[^1].Replace("{0}", "3"), "列出最大的資料夾，同一份空間不列兩次");
-            T.Eq(commands.Single(), OverviewDialog.FoldersCommand("/var"), "只執行查資料夾大小的指令");
+            T.Eq(commands.Single(), OverviewView.FoldersCommand("/var"), "只執行查資料夾大小的指令");
             await Task.Delay(300);
-            T.Shot(disks, "overview-folders");
+            T.Shot(Window.GetWindow(disks)!, "overview-folders");
             LinkIn(diskCell).DoClick();
             T.Eq(Panels(disks).Length, 0, "再點一次收起");
-            T.Has(OverviewDialog.FoldersCommand("/a'; rm -rf /"), " sh '/a'\\''; rm -rf /'", "掛載位置裡的引號不會變成指令");
-            T.Eq(string.Join(",", OverviewDialog.Biggest("/", ["500\t/home/a/x", "300\t/home/a", "100\t/opt"]).Select(f => f.Path + "=" + f.Kb)), "/home/a/x=500,/opt=100", "沒算完：上層沒有數字也列得出來");
-            T.Eq(OverviewDialog.Biggest("/", ["du: not found"]).Count, 0, "沒有 du：沒有結果");
+            T.Has(OverviewView.FoldersCommand("/a'; rm -rf /"), " sh '/a'\\''; rm -rf /'", "掛載位置裡的引號不會變成指令");
+            T.Eq(string.Join(",", OverviewView.Biggest("/", ["500\t/home/a/x", "300\t/home/a", "100\t/opt"]).Select(f => f.Path + "=" + f.Kb)), "/home/a/x=500,/opt=100", "沒算完：上層沒有數字也列得出來");
+            T.Eq(OverviewView.Biggest("/", ["du: not found"]).Count, 0, "沒有 du：沒有結果");
             disks.Close();
             // 服務狀態
             const string failed = "omnihost-services\n● nginx.service loaded failed failed A web server\nbackup.service loaded failed failed Nightly backup\n";
@@ -621,7 +624,7 @@ static class ToolTests
             T.Eq(Texts(states).Single().Split('|')[5], Failed(2, "nginx" + T.Tr("、") + "backup") + " · " + T.Tr("需要重新開機"), "列出失敗的服務和需要重新開機");
             T.Has(((TextBlock)T.Fld(states, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[0].Replace("{0}", "1"), "有服務失敗算要注意");
             T.Has(System.Windows.Automation.AutomationProperties.GetName(((StackPanel)T.Fld(states, "Rows")!).Children[0]), "nginx", "報讀軟體也讀得到");
-            T.Shot(states, "overview-services");
+            T.Shot(Window.GetWindow(states)!, "overview-services");
             commands.Clear();
             MiniSsh.Exec = c => { lock (commands) commands.Add(c); return "× nginx.service - A web server\n     Active: failed (Result: exit-code)\nDec 28 14:02:11 web nginx[812]: bind() to 0.0.0.0:80 failed (98: Address already in use)\n"; };
             var note = ((Grid)((StackPanel)T.Fld(states, "Rows")!).Children.OfType<Button>().Single().Content).Children.OfType<TextBlock>().Last();
@@ -630,14 +633,14 @@ static class ToolTests
             T.Has(PanelText(states), T.Tr("{0} 最近的記錄").Replace("{0}", "nginx") + "|", "點服務：展開最近的記錄");
             T.Eq(commands.Single(), "timeout -s KILL 20 systemctl status --no-pager --full --lines=20 'nginx.service'", "只執行查服務狀態的指令");
             await Task.Delay(300);
-            T.Shot(states, "overview-service-log");
+            T.Shot(Window.GetWindow(states)!, "overview-service-log");
             LinkIn(note, 1).DoClick();
             T.Ok(Panels(states).Length == 1 && System.Windows.Automation.AutomationProperties.GetName(Panels(states)[0]).Contains("backup") && string.Join("|", note.Inlines.OfType<System.Windows.Documents.Hyperlink>().Select(h => ((System.Windows.Documents.Run)h.Inlines.LastInline).Text)) == "\uE70D|\uE70E", "同一台點另一個：換成那一個");
             states.Close();
             states = await Query([full], _ => Usage(12, 41, 41) + "omnihost-services\nsh: 1: systemctl: not found\nls: cannot access '/var/run/reboot-required': No such file or directory\n");
             T.Ok(Texts(states).Single().Split('|').Length == 5 && ((TextBlock)T.Fld(states, "Summary")!).Text.Contains(T.Tr("都正常")), "沒有 systemd、不必重新開機：維持一行，算正常");
             states.Close();
-            T.Has(OverviewDialog.Command, "timeout -s KILL 5 df -Pkl", "只查本機磁碟，而且有時限");
+            T.Has(OverviewView.Command, "timeout -s KILL 5 df -Pkl", "只查本機磁碟，而且有時限");
 
             // 容器
             string Boxes(string lines) => Usage(12, 41, 41) + "omnihost-services\nomnihost-containers\n" + lines;
@@ -647,7 +650,7 @@ static class ToolTests
             string Count(string key, int n) => T.Tr(key).Split("||")[n == 1 ? 0 : ^1].Replace("{0}", n.ToString());
             T.Eq(Texts(boxes).Single().Split('|')[5], "⚠ " + T.Tr("容器：") + string.Join(T.Tr("，"), Count("{0} 個執行中", 2), Count("{0} 個異常", 1), Count("{0} 個停止", 2)), "寫出執行中、異常和停止的容器各有幾個");
             T.Has(((TextBlock)T.Fld(boxes, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[0].Replace("{0}", "1"), "容器異常算要注意");
-            TextBlock Note(OverviewDialog d) => ((Grid)((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().Single().Content).Children.OfType<TextBlock>().Last();
+            TextBlock Note(OverviewView d) => ((Grid)((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().Single().Content).Children.OfType<TextBlock>().Last();
             LinkIn(Note(boxes)).DoClick();
             await T.Until(() => { boxes.UpdateLayout(); return PanelText(boxes).Contains("migrate"); });
             var boxLines = Panels(boxes).SelectMany(All).OfType<Grid>().Where(g => g.ColumnDefinitions.Count == 4).ToList();
@@ -658,16 +661,16 @@ static class ToolTests
                 "/api|myapp/api:2.4|" + T.Tr("執行中") + " · " + Age("{0} 天", 3) + "/db|postgres:17|" + T.Tr("執行中") + " · " + Age("{0} 週", 6) + "/migrate|myapp/api:2.4|" + Stopped(0, Age("{0} 天", 3)), "展開：要注意的在前，狀態寫成看得懂的字；編號不對的不收，docker 和 podman 重複的只列一次");
             T.Has(PanelText(boxes), T.Tr("容器（{0}）").Replace("{0}", "Docker"), "標題寫出是 Docker");
             await Task.Delay(300);
-            T.Shot(boxes, "overview-containers");
+            T.Shot(Window.GetWindow(boxes)!, "overview-containers");
             commands.Clear();
             MiniSsh.Exec = c => { lock (commands) commands.Add(c); return "2026/12/28 10:02:11 [error] upstream timed out\n"; };
             LinkIn((TextBlock)boxLines[0].Children[3]).DoClick();
             await T.Until(() => { boxes.UpdateLayout(); return PanelText(boxes).Contains("upstream timed out"); });
             T.Eq(commands.Single(), "sh -c 'timeout -s KILL 20 docker logs --tail 100 a1b2c3d4e5f7 2>&1'", "只執行看記錄的指令");
-            T.Ok(boxes.Chosen == null && Panels(boxes).Length == 1 && PanelText(boxes).Contains(T.Tr("{0} 最近的記錄").Replace("{0}", "web")), "記錄取代清單");
+            T.Ok(chosen == null && Panels(boxes).Length == 1 && PanelText(boxes).Contains(T.Tr("{0} 最近的記錄").Replace("{0}", "web")), "記錄取代清單");
             await Task.Delay(300);
-            T.Shot(boxes, "overview-container-logs");
-            LinkIn(Panels(boxes).SelectMany(All).OfType<TextBlock>().Single(x => OverviewDialog.Shown(x).Contains(T.Tr("回到容器清單")))).DoClick();
+            T.Shot(Window.GetWindow(boxes)!, "overview-container-logs");
+            LinkIn(Panels(boxes).SelectMany(All).OfType<TextBlock>().Single(x => OverviewView.Shown(x).Contains(T.Tr("回到容器清單")))).DoClick();
             await T.Until(() => { boxes.UpdateLayout(); return PanelText(boxes).Contains("migrate"); });
             T.Ok(Panels(boxes).Length == 1 && commands.Count == 1, "可以回到清單，不用再查一次");
             boxes.Close();
@@ -680,15 +683,15 @@ static class ToolTests
             await T.Until(() => { boxes.UpdateLayout(); return PanelText(boxes).Contains("job10"); });
             int Lines() { boxes.UpdateLayout(); return Panels(boxes).SelectMany(All).OfType<Grid>().Count(g => g.ColumnDefinitions.Count == 4); }
             int few = Lines();
-            LinkIn(Panels(boxes).SelectMany(All).OfType<TextBlock>().Single(x => OverviewDialog.Shown(x) == T.Tr("再列出其他 {0} 個").Replace("{0}", "3"))).DoClick();
+            LinkIn(Panels(boxes).SelectMany(All).OfType<TextBlock>().Single(x => OverviewView.Shown(x) == T.Tr("再列出其他 {0} 個").Replace("{0}", "3"))).DoClick();
             T.Ok(few == 12 && Lines() == 15, "太多時先列 12 個，按了列出全部");
             boxes.Close();
             boxes = await Query([full], _ => Boxes("omnihost-engine docker\nCannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n"));
             T.Eq(Texts(boxes).Single().Split('|').Length, 5, "沒有容器或 Docker 沒有啟動：維持一行");
             boxes.Close();
-            OverviewDialog.ContainerState StateOf(string status) => OverviewDialog.ParseContainers("omnihost-engine docker\nabcdef123456|x|y|" + status)!.Single().State;
+            OverviewView.ContainerState StateOf(string status) => OverviewView.ParseContainers("omnihost-engine docker\nabcdef123456|x|y|" + status)!.Single().State;
             T.Eq(string.Join(",", new[] { "Restarting (1) 3 seconds ago", "Dead", "Up 2 hours (Paused)", "Created", "Exited (143) 2 days ago", "Exited (137) 2 days ago" }.Select(StateOf)), "Bad,Bad,Running,Stopped,Stopped,Failed", "各種狀態");
-            T.Ok(!System.Text.RegularExpressions.Regex.IsMatch(OverviewDialog.Command, @"sudo|(\$c|docker|podman) (?!ps |podman)(rm|stop|start|restart|kill|exec|run|pull)"), "只查詢容器，不用 sudo");
+            T.Ok(!System.Text.RegularExpressions.Regex.IsMatch(OverviewView.Command, @"sudo|(\$c|docker|podman) (?!ps |podman)(rm|stop|start|restart|kill|exec|run|pull)"), "只查詢容器，不用 sudo");
 
             // 可以更新的套件
             string apt = "omnihost-services\nomnihost-updates\nListing...\nzlib1g/jammy-updates 1:1.2.11-3 amd64 [upgradable from: 1:1.2.11-2]\nnginx/jammy-updates,jammy-security 1.18.0-6ubuntu14.5 amd64 [upgradable from: 1.18.0-6ubuntu14.4]\n" +
@@ -702,29 +705,29 @@ static class ToolTests
             await T.Until(() => { updates.UpdateLayout(); return PanelText(updates).Contains("nginx"); });
             T.Ok(PanelText(updates).StartsWith(T.Tr("複製") + "|" + T.Tr("可以更新的套件") + "|nginx|1.18.0-6ubuntu14.4 → 1.18.0-6ubuntu14.5|" + T.Tr("安全性") + "|openssl|3.0.14-1 → 3.0.15-1|" + T.Tr("安全性") + "|lib1|1.1 → 2.1|"), "安全性更新在前，寫出現在和新的版本：" + PanelText(updates));
             var lines = Panels(updates).SelectMany(All).OfType<Grid>().Where(g => g.ColumnDefinitions.Count == 3 && g.Children.Count == 3).ToList();
-            var moreLink = Panels(updates).SelectMany(All).OfType<TextBlock>().Single(x => OverviewDialog.Shown(x) == T.Tr("再列出其他 {0} 個").Replace("{0}", "3"));
+            var moreLink = Panels(updates).SelectMany(All).OfType<TextBlock>().Single(x => OverviewView.Shown(x) == T.Tr("再列出其他 {0} 個").Replace("{0}", "3"));
             T.Ok(lines.Count == 8 && PanelText(updates).EndsWith(T.Tr("這是主機上次檢查更新的結果，可能不是最新的。")), "太多時先列前 8 個");
-            updates.Width = 1700;
+            Window.GetWindow(updates)!.Width = 1700;
             updates.UpdateLayout();
             await Task.Delay(300);
             T.Ok(lines[0].Children[1].TranslatePoint(new(), lines[0]).X <= 280 && lines[0].Children[2].TranslatePoint(new(), lines[0]).X <= 700, "視窗拉寬時，名稱、版本和安全性不會離太遠");
-            T.Shot(updates, "overview-updates-wide");
-            updates.Width = 820;
+            T.Shot(Window.GetWindow(updates)!, "overview-updates-wide");
+            Window.GetWindow(updates)!.Width = 820;
             LinkIn(moreLink).DoClick();
             updates.UpdateLayout();
             T.Ok(PanelText(updates).Contains("|lib8|1.8 → 2.8|") && Panels(updates).SelectMany(All).OfType<Grid>().Count(g => g.ColumnDefinitions.Count == 3 && g.Children.Count == 3) == 11 && !Panels(updates).SelectMany(All).Contains(moreLink), "按了就列出全部");
             T.Eq(commands.Count, 1, "展開時不用再登入一次");
             await Task.Delay(300);
-            T.Shot(updates, "overview-updates");
+            T.Shot(Window.GetWindow(updates)!, "overview-updates");
             commands.Clear();
             MiniSsh.Exec = c => { lock (commands) commands.Add(c); return Usage(15, 41, 41) + "omnihost-services\n"; };
             await (Task)T.Inv(updates, "QueryAsync", true)!;
-            T.Ok(commands.Single() == OverviewDialog.Command && Texts(updates).Single().Split('|')[5].Contains("11") && Panels(updates).Length == 1, "自動更新時不查套件，沿用上次的");
+            T.Ok(commands.Single() == OverviewView.Command && Texts(updates).Single().Split('|')[5].Contains("11") && Panels(updates).Length == 1, "自動更新時不查套件，沿用上次的");
             updates.Close();
-            string Packages(string text) => string.Join(",", OverviewDialog.Packages(text).Select(p => p.Name + " " + p.New + (p.Security ? "!" : "")));
+            string Packages(string text) => string.Join(",", OverviewView.Packages(text).Select(p => p.Name + " " + p.New + (p.Security ? "!" : "")));
             T.Eq(Packages("\nAvailable Upgrades\nkernel.x86_64    5.14.0-503.el9    baseos\nvim-minimal.x86_64\n        2:8.2.2637-21.el9   baseos\nbash.x86_64 5.1.8-9.el9 baseos\nomnihost-security\nRHSA-2024:1234 Important/Sec. kernel-5.14.0-503.el9.x86_64\nRHSA-2024:99 Low/Sec. vim-minimal-2:8.2.2637-21.el9.x86_64\n"), "kernel 5.14.0-503.el9!,vim-minimal 2:8.2.2637-21.el9!,bash 5.1.8-9.el9", "dnf、yum 的格式");
             T.Eq(Packages("Listing...\n") + Packages("Error: Cache-only enabled but no cache for 'baseos'\n") + Packages("omnihost-security\n"), "", "沒有可以更新的，或讀不到：不顯示");
-            T.Ok(OverviewDialog.FullCommand(full).Contains("timeout -s KILL 10 sh -c") && !System.Text.RegularExpressions.Regex.IsMatch(OverviewDialog.FullCommand(full), @"sudo|apt(-get)? (update|upgrade|install)|(dnf|yum) (?!-q -C |>)"), "只讀快取，不檢查更新也不安裝");
+            T.Ok(OverviewView.FullCommand(full).Contains("timeout -s KILL 10 sh -c") && !System.Text.RegularExpressions.Regex.IsMatch(OverviewView.FullCommand(full), @"sudo|apt(-get)? (update|upgrade|install)|(dnf|yum) (?!-q -C |>)"), "只讀快取，不檢查更新也不安裝");
 
             // 憑證：主機自己的 443 port，加上填的網址
             string Cert(int i, int days, string name) => $"cert {i} notAfter={DateTimeOffset.UtcNow.AddDays(days).AddHours(1).ToString("MMM d HH:mm:ss yyyy", System.Globalization.CultureInfo.InvariantCulture)} GMT subject=CN={name},O=Test\n";
@@ -737,14 +740,14 @@ static class ToolTests
             T.Has(((TextBlock)T.Fld(certs, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[0].Replace("{0}", "1"), "快到期算要注意");
             T.Ok(commands.Single().Contains("-connect www.example.com:443 -servername www.example.com ") && commands.Single().Contains("-connect shop.example.com:8443 ") && commands.Single().Contains("-connect 127.0.0.1:443 "), "由主機連過去查");
             await Task.Delay(300);
-            T.Shot(certs, "overview-certs");
+            T.Shot(Window.GetWindow(certs)!, "overview-certs");
             // 匯出
-            string csv = OverviewDialog.Csv((OverviewDialog.Row[])T.Fld(certs, "_rows")!, new DateTime(2026, 1, 2, 3, 4, 0));
+            string csv = OverviewView.Csv((OverviewView.Row[])T.Fld(certs, "_rows")!, new DateTime(2026, 1, 2, 3, 4, 0));
             var cells = csv.Split("\r\n");
             T.Ok(cells.Length == 3 && cells[0].Split(',').Length == 16 && cells[1].StartsWith("備份主機,") && cells[1].Contains(",12,41,/,41,/ 41%,63,") && cells[1].Contains("www.example.com " + DateTime.Now.AddDays(9).AddHours(1).ToString("yyyy-MM-dd")) && cells[1].EndsWith(",2026-01-02 03:04"), "一台一列：" + cells[1]);
             T.Ok(((Button)T.Fld(certs, "ExportButton")!).IsEnabled, "查完可以匯出");
             var evil = new ServerProfile { Kind = ServerKind.Ssh, Name = "=1+1", Host = "h", Group = "a,\"b\"" };
-            T.Ok(OverviewDialog.Csv([new(evil, false, "x")], DateTime.Now).Split("\r\n")[1] is var odd && odd.StartsWith("'=1+1,") && odd.Contains(",\"a,\"\"b\"\"\","), "逗號、引號要包起來，也不會變成公式：" + odd);
+            T.Ok(OverviewView.Csv([new(evil, false, "x")], DateTime.Now).Split("\r\n")[1] is var odd && odd.StartsWith("'=1+1,") && odd.Contains(",\"a,\"\"b\"\"\","), "逗號、引號要包起來，也不會變成公式：" + odd);
             // 自動更新沿用上次的
             MiniSsh.Exec = c => Usage(15, 41, 41) + "omnihost-services\n";
             await (Task)T.Inv(certs, "QueryAsync", true)!;
@@ -776,26 +779,26 @@ static class ToolTests
             // 磁碟用量趨勢
             var today = DateOnly.FromDateTime(DateTime.Now);
             var past = new HostWatch();
-            OverviewDialog.Row Used(double percent) => new(full, false) { Disks = [new("/dev/sda1", "/", (int)Math.Ceiling(percent), (long)(percent * 10000), 1000000)] };
+            OverviewView.Row Used(double percent) => new(full, false) { Disks = [new("/dev/sda1", "/", (int)Math.Ceiling(percent), (long)(percent * 10000), 1000000)] };
             for (int i = 40; i > 0; i--) past.History.Add([Used(83 - i * 0.8)], today.AddDays(-i));
             MiniSsh.Exec = c => c.Contains("omnihost-du") ? "omnihost-du 1 0\n35000000\t/var\n" : Usage(12, 41, 83);
-            var trend = new OverviewDialog([full], [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path, past) { Owner = w, ShowActivated = false };
-            trend.Show();
+            var trend = new OverviewView([full], [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path, past);
+            trend.Show(w);
             await T.Until(() => ((Button)T.Fld(trend, "RefreshButton")!).IsEnabled, 30);
             var history = past.History.Of(full.Id, "/");
             T.Ok(history.Count == 31 && history[0].Day == today.AddDays(-30) && history[^1] == new DiskHistory.Point(today, 83), "一天一筆，只留 31 天，查完就記下今天的");
             LinkIn((TextBlock)((Grid)((StackPanel)T.Fld(trend, "Rows")!).Children.OfType<Button>().Single().Content).Children[3]).DoClick();
             await T.Until(() => { trend.UpdateLayout(); return PanelText(trend).Contains("/var"); });
-            var above = Panels(trend).SelectMany(All).OfType<TextBlock>().Select(OverviewDialog.Shown).First(x => x.Contains("30"));
+            var above = Panels(trend).SelectMany(All).OfType<TextBlock>().Select(OverviewView.Shown).First(x => x.Contains("30"));
             T.Eq(above, T.Tr("{0} 最近 30 天").Replace("{0}", "/") + "　" + T.Tr("照最近的速度，大約 {0} 天後會滿").Split("||")[^1].Replace("{0}", "22"), "估算幾天後會滿");
             var chart = Panels(trend).SelectMany(All).OfType<DiskChart>().Single();
             T.Ok(chart.ActualHeight > 100 && System.Windows.Automation.AutomationProperties.GetName(chart).Contains("83%"), "有折線圖，報讀軟體也讀得到");
             await Task.Delay(300);
-            T.Shot(trend, "overview-trend");
+            T.Shot(Window.GetWindow(trend)!, "overview-trend");
             T.Inv(chart, "Hover", 10);
             Appearance.Set(new("dark"));
             await Task.Delay(500);
-            T.Shot(trend, "overview-trend-dark");
+            T.Shot(Window.GetWindow(trend)!, "overview-trend-dark");
             Appearance.Set(new());
             trend.Close();
             List<DiskHistory.Point> Points(params double[] v) => [.. v.Select((x, i) => new DiskHistory.Point(today.AddDays(i - v.Length + 1), x))];
@@ -819,7 +822,7 @@ static class ToolTests
             T.Has(rows[4], "62%", "正常的在後面");
             T.Eq(rows[5], "開發機|" + T.Tr("沒有查詢：") + T.Tr("沒有記住密碼"), "不能查的在最後，寫明原因");
             T.Has(((TextBlock)T.Fld(d, "Summary")!).Text, T.Tr("{0} 台要注意").Split("||")[^1].Replace("{0}", "4"), "統計要注意的台數");
-            T.Shot(d, "overview");
+            T.Shot(Window.GetWindow(d)!, "overview");
             // 搜尋與篩選
             var search = (TextBox)T.Fld(d, "SearchBox")!;
             var only = (System.Windows.Controls.Primitives.ToggleButton)T.Fld(d, "OnlyAttention")!;
@@ -829,7 +832,7 @@ static class ToolTests
             search.Text = "主機";
             T.Eq(Names(), "備份主機,網站主機", "用名稱搜尋");
             T.Ok(((TextBlock)T.Fld(d, "Summary")!).Text.EndsWith(T.Tr("列出 {0} 台").Replace("{0}", "2")) && !((UIElement)T.Fld(d, "SearchHint")!).IsVisible, "寫出列出幾台");
-            T.Eq(OverviewDialog.Csv((List<OverviewDialog.Row>)T.Inv(d, "Visible")!, DateTime.Now).Split("\r\n").Length, 4, "只匯出列出的主機");
+            T.Eq(OverviewView.Csv((List<OverviewView.Row>)T.Inv(d, "Visible")!, DateTime.Now).Split("\r\n").Length, 4, "只匯出列出的主機");
             search.Text = "127.0.0.4";
             T.Eq(Names(), "開發機", "用位址搜尋");
             search.Text = "zzz";
@@ -839,7 +842,7 @@ static class ToolTests
             T.Inv(d, "Filter_Changed", null, new RoutedEventArgs());
             T.Ok(Texts(d).Length == 4 && !Texts(d).Any(r => r.Contains("62%") || r.StartsWith("開發機")), "只看要注意的：正常和不能查的不列");
             await Task.Delay(300);
-            T.Shot(d, "overview-attention");
+            T.Shot(Window.GetWindow(d)!, "overview-attention");
             only.IsChecked = false;
             T.Inv(d, "Filter_Changed", null, new RoutedEventArgs());
             T.Eq(Texts(d).Length, 6, "取消後全部都列出來");
@@ -852,14 +855,30 @@ static class ToolTests
             await (Task)T.Inv(grouped, "QueryAsync", true)!;
             T.Eq(Texts(grouped).Length, 2, "更新後篩選還在");
             await Task.Delay(300);
-            T.Shot(grouped, "overview-group");
+            T.Shot(Window.GetWindow(grouped)!, "overview-group");
             grouped.Close();
             (full.Group, high.Group) = ("", "");
             var first = ((StackPanel)T.Fld(d, "Rows")!).Children.OfType<Button>().First();
-            bool closed = false;
-            d.Closed += (_, _) => closed = true;
+            chosen = null;
             first.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            T.Ok(closed && d.Chosen == first.Tag, "按一下就關掉總覽，交給主視窗連線");
+            T.Ok(chosen == first.Tag && Texts(d).Length == 6 && d.IsVisible, "按一下就交給主視窗連線，總覽和結果都還在");
+            d.Close();
+
+            // 伺服器清單改了：切回來才重新查；沒改就保留結果
+            var list = new List<ServerProfile> { full };
+            int times = 0;
+            MiniSsh.Exec = _ => { Interlocked.Increment(ref times); return Usage(12, 41, 41); };
+            var kept = new OverviewView(list, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path);
+            kept.Show(w);
+            Task<bool> Idle() => T.Until(() => ((Button)T.Fld(kept, "RefreshButton")!).IsEnabled, 30);
+            await Idle();
+            T.Inv(kept, "Reopen");
+            T.Ok(((Button)T.Fld(kept, "RefreshButton")!).IsEnabled && times == 1, "切回來：清單沒變就不重新查");
+            list.Add(high);
+            T.Inv(kept, "Reopen");
+            await Idle();
+            T.Ok(times == 3 && Texts(kept).Length == 2, "多了一台：重新查，兩台都列出來");
+            kept.Close();
         }
         finally
         {
@@ -876,11 +895,11 @@ static class ToolTests
         // 用量的判斷
         string Usage(int cpu, int mem, int disk) => $"cpu 0 0 0 1000 0 0 0 0\nomnihost-next\n0.10 0.20 0.30 1/100 999\n5443200.00 100.00\nMemTotal: 1000000 kB\nMemAvailable: {1000000 - mem * 10000} kB\ncpu {cpu} 0 0 {1100 - cpu} 0 0 0 0\n4\n" +
             $"Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000000 {disk * 10000} {1000000 - disk * 10000} {disk}% /\n";
-        OverviewDialog.Row Row(ServerProfile s, int cpu, int mem, int disk) => (OverviewDialog.Row)typeof(OverviewDialog).GetMethod("Read", T.F | System.Reflection.BindingFlags.Static)!.Invoke(null, [s, new MultiRun.Result(Usage(cpu, mem, disk), 0, "", 1)])!;
+        OverviewView.Row Row(ServerProfile s, int cpu, int mem, int disk) => (OverviewView.Row)typeof(OverviewView).GetMethod("Read", T.F | System.Reflection.BindingFlags.Static)!.Invoke(null, [s, new MultiRun.Result(Usage(cpu, mem, disk), 0, "", 1)])!;
         var told = new List<string>();
         var rule = new HostWatch();
         rule.Alert += (title, text) => told.Add(title + "|" + text);
-        string Report(bool watched, params OverviewDialog.Row[] rows) { told.Clear(); rule.Report(rows, watched); return string.Join(";", told); }
+        string Report(bool watched, params OverviewView.Row[] rows) { told.Clear(); rule.Report(rows, watched); return string.Join(";", told); }
         string Disk(int v, string mount = "/") => T.Tr("磁碟 {0} 已用 {1}%").Replace("{0}", mount).Replace("{1}", v.ToString());
         T.Eq(Report(false, Row(db, 1, 1, 95)), "", "沒開自動更新就不通知");
         rule = new HostWatch();
@@ -891,7 +910,7 @@ static class ToolTests
         T.Eq(Report(false, Row(db, 1, 1, 94)), "", "同一件事不重複通知");
         T.Eq(Report(false, Row(db, 1, 1, 88)) + Report(false, Row(db, 1, 1, 91)), "", "在 90% 上下時不一直通知");
         T.Eq(Report(false, Row(db, 1, 1, 80)) + Report(false, Row(db, 1, 1, 91)), "db-1|" + Disk(91), "恢復後又超過，再通知一次");
-        OverviewDialog.Row Two(int root, int var) => Row(db, 1, 1, root) with { Disks = [new("/dev/sda1", "/", root, 1, 1), new("/dev/sdb1", "/var", var, 1, 1)] };
+        OverviewView.Row Two(int root, int var) => Row(db, 1, 1, root) with { Disks = [new("/dev/sda1", "/", root, 1, 1), new("/dev/sdb1", "/var", var, 1, 1)] };
         T.Eq(Report(false, Two(91, 95)), "db-1|" + Disk(95, "/var"), "每個磁碟分開算：「/」通知過了，「/var」滿了還是要通知");
         T.Eq(Report(false, Row(web, 99, 1, 1)) + Report(false, Row(web, 5, 1, 1)) + Report(false, Row(web, 99, 1, 1)), "", "CPU 只是一下子很高，不通知");
         T.Eq(Report(false, Row(web, 98, 1, 1)), "web-1|" + T.Tr("CPU 用量 {0}%").Replace("{0}", "98"), "CPU 連續兩次都高才通知");
@@ -908,23 +927,23 @@ static class ToolTests
         var state = new HostWatch { Online = () => true };
         state.Set(5, true);
         state.Alert += (title, text) => told.Add(title + "|" + text);
-        string Tell(OverviewDialog.Row row) { told.Clear(); state.Report([row], false); return string.Join(";", told); }
+        string Tell(OverviewView.Row row) { told.Clear(); state.Report([row], false); return string.Join(";", told); }
         var calm = Row(db, 1, 1, 1);
         string Named(string key, string name) => "db-1|" + T.Tr(key).Replace("{0}", name);
         T.Eq(Tell(calm with { Failed = ["mysql"] }) + Tell(calm with { Failed = ["mysql"] }), Named("服務失敗：{0}", "mysql"), "服務失敗：通知一次");
         T.Eq(Tell(calm with { Failed = ["mysql", "nginx"] }), Named("服務失敗：{0}", "nginx"), "又多一個：只通知新的");
         T.Eq(Tell(calm) + Tell(calm with { Failed = ["mysql"] }), Named("服務失敗：{0}", "mysql"), "恢復後又失敗：再通知一次");
-        OverviewDialog.Row Box(string status) => calm with { Containers = OverviewDialog.ParseContainers("omnihost-engine docker\nabcdef123456|web|x|" + status) };
+        OverviewView.Row Box(string status) => calm with { Containers = OverviewView.ParseContainers("omnihost-engine docker\nabcdef123456|web|x|" + status) };
         T.Eq(Tell(Box("Exited (1) 2 months ago")) + Tell(Box("Up 2 hours")), "", "早就停止的容器不通知");
         T.Eq(Tell(Box("Up 2 hours (unhealthy)")), Named("容器異常：{0}", "web"), "容器異常：通知");
         T.Eq(Tell(Box("Up 3 seconds")) + Tell(Box("Restarting (1) 1 second ago")) + Tell(calm) + Tell(Box("Restarting (1) 1 second ago")), "", "一直重新啟動、或這次讀不到時，不重複通知");
         T.Eq(Tell(Box("Up 10 minutes")) + Tell(Box("Restarting (1) 1 second ago")), Named("容器異常：{0}", "web"), "恢復後又異常：再通知一次");
-        OverviewDialog.Row Expiring(int days) => calm with { AskedCerts = true, Certs = [new("www.example.com", "", DateTimeOffset.UtcNow.AddDays(days).AddHours(1))] };
+        OverviewView.Row Expiring(int days) => calm with { AskedCerts = true, Certs = [new("www.example.com", "", DateTimeOffset.UtcNow.AddDays(days).AddHours(1))] };
         string Days(int n) { var p = T.Tr("憑證 {0} 還有 {1} 天到期").Split("||"); return "db-1|" + p[^1].Replace("{0}", "www.example.com").Replace("{1}", n.ToString()); }
         T.Ok(state.CertsDue(db.Id), "還沒查過憑證：要查");
         T.Eq(Tell(Expiring(20)) + Tell(Expiring(6)) + Tell(Expiring(5)), Days(6), "憑證 7 天內到期：通知一次");
         T.Ok(!state.CertsDue(db.Id) && state.CertsDue(web.Id), "今天查過了就不再查");
-        OverviewDialog.Row Gone(bool away) => new(db, false, "x") { Unreachable = away };
+        OverviewView.Row Gone(bool away) => new(db, false, "x") { Unreachable = away };
         T.Eq(Tell(Gone(true)) + Tell(calm) + Tell(Gone(true)), "", "只有一次連不上：不通知");
         T.Eq(Tell(Gone(true)) + Tell(Gone(true)), "db-1|" + T.Tr("連續兩次都連不上"), "連續兩次連不上：通知一次");
         T.Eq(Tell(Gone(false)) + Tell(calm) + Tell(Gone(true)) + Tell(Gone(true)), "db-1|" + T.Tr("連續兩次都連不上"), "連上後又連不上：再通知一次");
@@ -949,31 +968,37 @@ static class ToolTests
             var sent = new List<string>();
             MiniSsh.Exec = c => { Interlocked.Increment(ref asked); lock (sent) sent.Add(c); return Usage(5, 20, disk); };
             T.Notices.Clear();
-            async Task InDialog()
+            object? OverviewTab() => T.Tabs(w).SingleOrDefault(t => T.Fld(t, "Content") is OverviewView);
+            async Task InTab()
             {
-                await T.Until(() => T.Fld(w, "_overview") is OverviewDialog { IsLoaded: true } o && ((Button)T.Fld(o, "RefreshButton")!).IsEnabled, 20);
-                var d = (OverviewDialog)T.Fld(w, "_overview")!;
+                T.Inv(w, "Overview_Click", null, null);
+                var d = (OverviewView)T.Fld(OverviewTab()!, "Content")!;
+                await T.Until(() => ((Button)T.Fld(d, "RefreshButton")!).IsEnabled, 20);
                 var interval = (ComboBox)T.Fld(d, "Interval")!;
                 T.Ok(!((UIElement)T.Fld(d, "Notify")!).IsEnabled, "沒開自動更新時，通知的開關不能按");
                 interval.SelectedIndex = 1;
                 T.Ok(timer.IsEnabled && timer.Interval == TimeSpan.FromMinutes(1) && Saved()[18] == "1" && Saved()[19] == "1", "選「每 1 分鐘」：開始計時並存檔");
                 await Task.Delay(200);
-                T.Shot(d, "overview-watch");
+                T.Shot(w, "overview-watch");
                 (asked, disk) = (0, 96);
                 await (Task)T.Inv(w, "WatchAsync")!;
-                T.Ok(asked == 2 && T.Notices.Count == 1, "視窗開著時由視窗更新，還是會通知（視窗不在前景）");
-                d.Close();
+                T.Ok(asked == 2 && T.Notices.Count == 1, "分頁開著時由分頁更新，還是會通知（視窗不在前景）");
+                T.Inv(w, "SelectTab", T.Tabs(w)[0]);
+                asked = 0;
+                T.Inv(w, "Overview_Click", null, null);
+                await Task.Delay(300);
+                T.Ok(asked == 0 && d.IsVisible && OverviewTab() != null, "再按一次「總覽」：切回同一個分頁，不重新查");
+                T.Inv(w, "CloseTab", OverviewTab());
+                T.Ok(OverviewTab() == null, "可以關掉");
             }
-            var inside = InDialog(); // 總覽是強制回應視窗，先排好要在裡面做的事
-            T.Inv(w, "Overview_Click", null, null);
-            await inside;
+            await InTab();
             asked = 0;
             await (Task)T.Inv(w, "WatchAsync")!;
-            T.Ok(asked == 2 && T.Notices.Count == 1, "關掉視窗後在背景繼續查，不重複通知");
+            T.Ok(asked == 2 && T.Notices.Count == 1, "關掉分頁後在背景繼續查，不重複通知");
             ((Dictionary<Guid, DateTime>)T.Fld(watch, "_certs")!)[db.Id] = DateTime.UtcNow.AddDays(-2);
             lock (sent) sent.Clear();
             await (Task)T.Inv(w, "WatchAsync")!;
-            T.Ok(sent.Count(c => c == OverviewDialog.Command) == 1 && sent.Count(c => c.StartsWith(OverviewDialog.Command + "; echo omnihost-certs; ")) == 1, "背景更新：過了一天的才加查憑證");
+            T.Ok(sent.Count(c => c == OverviewView.Command) == 1 && sent.Count(c => c.StartsWith(OverviewView.Command + "; echo omnihost-certs; ")) == 1, "背景更新：過了一天的才加查憑證");
             CredentialStore.Delete(web.KeyHost, web.Port);
             asked = 0;
             await (Task)T.Inv(w, "WatchAsync")!;
@@ -1258,4 +1283,11 @@ static class ToolTests
         T.Shot(d, "server-terminal");
         d.Close();
     }
+}
+
+/// <summary>總覽平常在主視窗的分頁裡；測試把它放進自己的視窗，才能同時開好幾個、改大小。</summary>
+static class OverviewHost
+{
+    public static void Show(this OverviewView view, Window owner) => new Window { Owner = owner, ShowActivated = false, Width = 820, Height = 560, Content = view }.Show();
+    public static void Close(this OverviewView view) { view.Stop(); Window.GetWindow(view)!.Close(); }
 }

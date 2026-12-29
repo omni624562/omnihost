@@ -239,7 +239,7 @@ static class ForwardTests
         T.Eq(MultiRun.Blocked(p, known), "", "記住密碼後可以對多台主機執行");
         var r = await MultiRun.RunAsync(p, gw, manager, known, "df -h", default);
         T.Eq((r.Output, r.ExitCode), ("TARGET:df -h", (int?)0), "對多台主機執行：結果是目標的：" + r.Problem);
-        var rows = await OverviewDialog.QueryAllAsync([p], [gw], manager, known, [], false, null, default);
+        var rows = await OverviewView.QueryAllAsync([p], [gw], manager, known, [], false, null, default);
         T.Eq(rows[0].Problem, T.Tr("讀不到用量，可能不是 Linux"), "主機總覽也問目標（假目標沒有用量可讀）");
         r = await MultiRun.RunAsync(p, null, manager, known, "reboot", default);
         T.Ok(r.ExitCode == null && r.Problem == T.Tr("找不到設定的跳板主機，請編輯伺服器重新選擇"), "找不到跳板主機：不執行");

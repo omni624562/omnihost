@@ -7,7 +7,7 @@ using System.Windows.Documents;
 namespace OmniHost;
 
 /// <summary>主機總覽：網站（HTTPS）憑證什麼時候到期。由主機自己用 openssl 連過去看，不更改任何東西。</summary>
-public partial class OverviewDialog
+public partial class OverviewView
 {
     /// <summary>Site 是使用者填的網址；空字串 = 主機自己的 443 port。Ends 是 null 代表讀不到。</summary>
     internal sealed record Cert(string Site, string Name, DateTimeOffset? Ends)

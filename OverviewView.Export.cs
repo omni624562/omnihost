@@ -6,14 +6,14 @@ using System.Windows;
 namespace OmniHost;
 
 /// <summary>主機總覽：把目前列出的結果存成 CSV。</summary>
-public partial class OverviewDialog
+public partial class OverviewView
 {
     void Export_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.SaveFileDialog { Title = L.T("匯出主機總覽"), Filter = "CSV (*.csv)|*.csv", FileName = "omnihost-overview-" + _asked.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) + ".csv" };
-        if (dlg.ShowDialog(this) != true) return;
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
         try { File.WriteAllText(dlg.FileName, Csv(Visible(), _asked), new UTF8Encoding(true)); } // 有 BOM，Excel 才知道是 UTF-8
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { MessageBox.Show(this, ex.Message, L.T("匯出主機總覽"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { MessageBox.Show(Window.GetWindow(this)!, ex.Message, L.T("匯出主機總覽"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     internal static string Csv(IEnumerable<Row> rows, DateTime asked)

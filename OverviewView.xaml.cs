@@ -5,7 +5,7 @@ using System.Windows.Controls;
 namespace OmniHost;
 
 /// <summary>一次查詢所有 SSH 主機的 CPU、記憶體、磁碟用量，要注意的排在最前面；按一下主機就連線。</summary>
-public partial class OverviewDialog : Window
+public partial class OverviewView : UserControl
 {
     /// <summary>一台的查詢結果。Status 是 null 代表沒有用量，原因在 Problem（空白 = 還在查）；Blocked = 根本不能查。</summary>
     internal sealed record Row(ServerProfile Server, bool Blocked, string Problem = "", HostStatus? Status = null, HostStatus? Before = null)
@@ -52,20 +52,21 @@ public partial class OverviewDialog : Window
     const string RebootFile = "/var/run/reboot-required";
     const string Mark = "omnihost-next", ServiceMark = "omnihost-services";
 
-    readonly List<ServerProfile> _servers;
+    readonly IEnumerable<ServerProfile> _all; // 主視窗的伺服器清單，分頁開著的時候可能會改
+    List<ServerProfile> _servers = [];
     readonly IReadOnlyList<TunnelProfile> _tunnels;
     readonly TunnelManager _manager;
-    readonly Dictionary<string, string> _known;
+    readonly string _knownHosts;
     readonly HostWatch _watch;
     CancellationTokenSource? _cts;
     Row[] _rows = [];
     string _summary = "";
     DateTime _asked = DateTime.Now; // 目前的結果是什麼時候查的
 
-    /// <summary>使用者按了哪一台（null = 只是關掉）。</summary>
-    internal ServerProfile? Chosen { get; private set; }
+    /// <summary>使用者按了某一台主機：由主視窗連線，總覽留在自己的分頁，回來時結果還在。</summary>
+    internal event Action<ServerProfile>? Open;
 
-    internal OverviewDialog(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts, HostWatch? watch = null)
+    internal OverviewView(IEnumerable<ServerProfile> servers, IReadOnlyList<TunnelProfile> tunnels, TunnelManager manager, string knownHosts, HostWatch? watch = null)
     {
         InitializeComponent();
         _watch = watch ?? new HostWatch();
@@ -75,12 +76,26 @@ public partial class OverviewDialog : Window
         ShowWatch();
         Interval.SelectionChanged += (_, _) => SaveWatch();
         Notify.Click += (_, _) => SaveWatch();
-        (_tunnels, _manager, _known) = (tunnels, manager, MultiRun.KnownHosts(knownHosts));
-        _servers = [.. servers.Where(s => s.Kind == ServerKind.Ssh)];
+        (_all, _tunnels, _manager, _knownHosts) = (servers, tunnels, manager, knownHosts);
         Fill(Header, [L.T("主機"), "CPU", L.T("記憶體"), L.T("磁碟"), L.T("開機")]);
         foreach (TextBlock t in Header.Children) { t.FontSize = 12; Color(t, "TextFillColorSecondaryBrush"); }
-        FillGroups();
-        Loaded += (_, _) => _ = QueryAsync();
+        GroupBox.SelectionChanged += Filter_Changed;
+        _ = QueryAsync();
+    }
+
+    List<ServerProfile> SshServers => [.. _all.Where(s => s.Kind == ServerKind.Ssh)];
+
+    /// <summary>切到這個分頁：伺服器有增減才重新查，否則保留原本的結果。</summary>
+    internal void Reopen()
+    {
+        if (_cts == null && !SshServers.SequenceEqual(_servers)) _ = QueryAsync();
+    }
+
+    /// <summary>關閉分頁：停掉還在進行的查詢。</summary>
+    internal void Stop()
+    {
+        _cts?.Cancel();
+        foreach (var d in _details.Values) d.Cts.Cancel();
     }
 
     void Refresh_Click(object sender, RoutedEventArgs e) => _ = QueryAsync();
@@ -99,12 +114,14 @@ public partial class OverviewDialog : Window
         if (_cts != null) return;
         var cts = _cts = new CancellationTokenSource();
         RefreshButton.IsEnabled = ExportButton.IsEnabled = false;
+        _servers = SshServers;
+        FillGroups();
         if (!auto)
         {
             _watch.Paused.Clear();
             foreach (var s in _details.Keys.ToList()) Collapse(s);
         }
-        var rows = await QueryAllAsync(_servers, _tunnels, _manager, _known, _watch.Paused, auto, (now, finished, total) =>
+        var rows = await QueryAllAsync(_servers, _tunnels, _manager, MultiRun.KnownHosts(_knownHosts), _watch.Paused, auto, (now, finished, total) =>
         {
             if (auto || cts.IsCancellationRequested) return;
             _rows = now;
@@ -123,7 +140,7 @@ public partial class OverviewDialog : Window
             : L.F($"{_servers.Count} 台") + " · " + (rows.All(r => r.Blocked) ? L.T("沒有可以查詢的主機") : (attention > 0 ? L.F($"{attention} 台要注意") : L.T("都正常")) + " · " + L.F($"{time} 查詢")));
         RefreshButton.IsEnabled = true;
         ExportButton.IsEnabled = rows.Length > 0;
-        _watch.Report(rows, IsActive);
+        _watch.Report(rows, IsVisible && Window.GetWindow(this)?.IsActive == true);
     }
 
     /// <summary>查詢全部主機。progress：目前的結果、查完幾台、共幾台。</summary>
@@ -274,7 +291,7 @@ public partial class OverviewDialog : Window
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetName(button, string.Join("，", grid.Children.OfType<TextBlock>().Select((t, i) => i == 0 || i >= Header.Children.Count || row.Status == null ? Shown(t) : ((TextBlock)Header.Children[i]).Text + " " + Shown(t))));
-        button.Click += (_, _) => { Chosen = row.Server; Close(); };
+        button.Click += (_, _) => Open?.Invoke(row.Server);
         return button;
     }
 
@@ -290,10 +307,4 @@ public partial class OverviewDialog : Window
     }
 
     static void Color(TextBlock t, string brush) => t.SetResourceReference(TextBlock.ForegroundProperty, brush);
-
-    void Window_Closed(object? sender, EventArgs e)
-    {
-        _cts?.Cancel();
-        foreach (var d in _details.Values) d.Cts.Cancel();
-    }
 }

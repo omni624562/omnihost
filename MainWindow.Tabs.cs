@@ -372,6 +372,7 @@ public partial class MainWindow
         UpdateToolbar();
         tab.View?.FocusScreen();
         (tab.Content as MultiRunView)?.Reopen();
+        (tab.Content as OverviewView)?.Reopen();
         CheckOnlineOnReturn();
     }
 
@@ -435,6 +436,7 @@ public partial class MainWindow
         var browser = _fullscreen ? (tab.View as SshView)?.Browser() : null; // 關掉後就查不到了
         tab.View?.Close();
         (tab.Content as MultiRunView)?.Stop();
+        (tab.Content as OverviewView)?.Stop();
         tab.Log?.Ended(null); // 使用者自己關的；已經中斷的在 ConnectToAsync 記過了
         EndSplit(tab);
         int index = _tabs.IndexOf(tab);

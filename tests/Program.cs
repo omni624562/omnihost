@@ -213,7 +213,6 @@ static class T
         Window.ShowActivatedProperty.OverrideMetadata(typeof(MainWindow), new FrameworkPropertyMetadata(false));
         Window.ShowActivatedProperty.OverrideMetadata(typeof(DetachedWindow), new FrameworkPropertyMetadata(false));
         Window.ShowActivatedProperty.OverrideMetadata(typeof(SettingsWindow), new FrameworkPropertyMetadata(false));
-        Window.ShowActivatedProperty.OverrideMetadata(typeof(OverviewDialog), new FrameworkPropertyMetadata(false));
         Window.ShowActivatedProperty.OverrideMetadata(typeof(MultiRunDialog), new FrameworkPropertyMetadata(false));
         Window.ShowActivatedProperty.OverrideMetadata(typeof(FolderDiffDialog), new FrameworkPropertyMetadata(false));
         Window.ShowActivatedProperty.OverrideMetadata(typeof(FindFilesDialog), new FrameworkPropertyMetadata(false));

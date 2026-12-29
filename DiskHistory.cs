@@ -22,7 +22,7 @@ sealed class DiskHistory(string? path = null)
         return [];
     }
 
-    public void Add(IEnumerable<OverviewDialog.Row> rows, DateOnly today)
+    public void Add(IEnumerable<OverviewView.Row> rows, DateOnly today)
     {
         bool changed = false;
         foreach (var row in rows)

@@ -5,15 +5,19 @@ using System.Windows.Input;
 namespace OmniHost;
 
 /// <summary>主機總覽：用名稱、群組或「只看要注意的」篩選。只影響列出和匯出哪些，查詢時還是全部都查。</summary>
-public partial class OverviewDialog
+public partial class OverviewView
 {
+    /// <summary>重新列出群組，保留選好的那一個。</summary>
     void FillGroups()
     {
         var groups = _servers.Select(s => s.Group).Distinct().OrderBy(g => g.Length == 0).ThenBy(g => g, StringComparer.CurrentCultureIgnoreCase).ToList();
-        GroupBox.Items.Add(new ComboBoxItem { Content = L.T("所有群組"), IsSelected = true });
+        if (GroupBox.Items.Count > 0 && groups.SequenceEqual(GroupBox.Items.Cast<ComboBoxItem>().Skip(1).Select(i => (string)i.Tag))) return;
+        string? chosen = (GroupBox.SelectedItem as ComboBoxItem)?.Tag as string;
+        GroupBox.Items.Clear();
+        GroupBox.Items.Add(new ComboBoxItem { Content = L.T("所有群組") });
         foreach (string g in groups) GroupBox.Items.Add(new ComboBoxItem { Content = new TextBlock { Text = g.Length > 0 ? g : L.T("未分組") }, Tag = g });
-        if (groups.Count < 2) GroupBox.Visibility = Visibility.Collapsed;
-        GroupBox.SelectionChanged += Filter_Changed;
+        GroupBox.SelectedIndex = chosen == null ? 0 : groups.IndexOf(chosen) + 1;
+        GroupBox.Visibility = groups.Count < 2 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>符合篩選的主機；「只看要注意的」時，還在查的也先列著。</summary>
@@ -34,7 +38,7 @@ public partial class OverviewDialog
 
     void SearchBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || SearchBox.Text.Length == 0) return; // 沒有字時 Esc 照樣關閉視窗
+        if (e.Key != Key.Escape || SearchBox.Text.Length == 0) return;
         SearchBox.Clear();
         e.Handled = true;
     }

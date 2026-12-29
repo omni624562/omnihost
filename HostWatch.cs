@@ -37,7 +37,7 @@ sealed class HostWatch(DiskHistory? history = null)
 
     /// <summary>查完一輪：這次才發生的狀況通知一次，恢復後又發生才再通知。</summary>
     /// <param name="watched">使用者正看著總覽：畫面上已經標紅，不必通知。</param>
-    public void Report(IReadOnlyCollection<OverviewDialog.Row> rows, bool watched)
+    public void Report(IReadOnlyCollection<OverviewView.Row> rows, bool watched)
     {
         History.Add(rows, DateOnly.FromDateTime(DateTime.Now));
         var found = new List<(string Name, string Text)>();
@@ -57,12 +57,12 @@ sealed class HostWatch(DiskHistory? history = null)
             void Check(string kind, double value, bool sure, Func<int, string> text)
             {
                 int v = (int)Math.Round(value, MidpointRounding.AwayFromZero);
-                if (v >= OverviewDialog.Bad && sure && _told.Add((id, kind))) texts.Add(text(v));
+                if (v >= OverviewView.Bad && sure && _told.Add((id, kind))) texts.Add(text(v));
                 else if (v is >= 0 and < Clear) _told.Remove((id, kind));
             }
             foreach (var disk in row.Disks) Check("disk " + disk.Mount, disk.Percent, true, v => L.F($"磁碟 {disk.Mount} 已用 {v}%"));
             Check("memory", row.Memory, true, v => L.F($"記憶體已用 {v}%"));
-            bool busy = row.Cpu >= OverviewDialog.Bad - 0.5;
+            bool busy = row.Cpu >= OverviewView.Bad - 0.5;
             Check("cpu", row.Cpu, busy && _busy.Contains(id), v => L.F($"CPU 用量 {v}%"));
             if (busy) _busy.Add(id); else _busy.Remove(id);
             // 名稱清單：還沒通知過的合成一句；gone = 已經恢復的
@@ -74,7 +74,7 @@ sealed class HostWatch(DiskHistory? history = null)
             }
             Names("service", row.Failed, n => !row.Failed.Contains(n), n => L.F($"服務失敗：{n}"));
             if (row.Containers is { } boxes)
-                Names("container", boxes.Where(c => c.State == OverviewDialog.ContainerState.Bad).Select(c => c.Name), n => boxes.FirstOrDefault(c => c.Name == n) is not { Settled: false }, n => L.F($"容器異常：{n}"));
+                Names("container", boxes.Where(c => c.State == OverviewView.ContainerState.Bad).Select(c => c.Name), n => boxes.FirstOrDefault(c => c.Name == n) is not { Settled: false }, n => L.F($"容器異常：{n}"));
             if (row.AskedCerts)
             {
                 _certs[id] = DateTime.UtcNow;
@@ -82,7 +82,7 @@ sealed class HostWatch(DiskHistory? history = null)
                 {
                     string kind = "cert " + c.Site + " " + c.Name;
                     if (!c.Urgent) _told.Remove((id, kind));
-                    else if (_told.Add((id, kind))) texts.Add(OverviewDialog.CertText(row, c));
+                    else if (_told.Add((id, kind))) texts.Add(OverviewView.CertText(row, c));
                 }
             }
             if (texts.Count > 0) found.Add((row.Server.DisplayName, string.Join(L.T("、"), texts)));

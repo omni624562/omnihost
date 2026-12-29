@@ -3,12 +3,11 @@ using System.Windows.Interop;
 
 namespace OmniHost;
 
-/// <summary>主機總覽：打開視窗，以及關掉視窗後仍在背景定時更新、有狀況時通知。</summary>
+/// <summary>主機總覽：打開分頁，以及關掉分頁後仍在背景定時更新、有狀況時通知。</summary>
 public partial class MainWindow
 {
     readonly HostWatch _watch = new(new DiskHistory(AppPaths.File("disk-history.json")));
     readonly System.Windows.Threading.DispatcherTimer _watchTimer = new();
-    OverviewDialog? _overview;
     bool _watching;
 
     /// <summary>讀完設定後呼叫。</summary>
@@ -19,7 +18,7 @@ public partial class MainWindow
         _watch.Alert += (title, text) => ShowNotice(title, text, () =>
         {
             ShowFromTray();
-            if (!_locked && _overview == null && !ComponentDispatcher.IsThreadModal) OpenOverview();
+            if (!_locked && !ComponentDispatcher.IsThreadModal) OpenOverview();
         });
         _watchTimer.Tick += (_, _) => _ = WatchAsync();
         ResetWatchTimer();
@@ -39,20 +38,23 @@ public partial class MainWindow
         _watching = true;
         try
         {
-            if (_overview != null) { await _overview.QueryAsync(auto: true); return; }
+            if (_tabs.Select(t => t.Content).OfType<OverviewView>().FirstOrDefault() is { } open) { await open.QueryAsync(auto: true); return; }
             var servers = _servers.Where(s => s.Kind == ServerKind.Ssh).ToList();
-            _watch.Report(await OverviewDialog.QueryAllAsync(servers, _tunnels, _tunnelManager, MultiRun.KnownHosts(KnownHostsPath), _watch.Paused, true, null, CancellationToken.None, _watch.CertsDue), false);
+            _watch.Report(await OverviewView.QueryAllAsync(servers, _tunnels, _tunnelManager, MultiRun.KnownHosts(KnownHostsPath), _watch.Paused, true, null, CancellationToken.None, _watch.CertsDue), false);
         }
         finally { _watching = false; }
     }
 
     void Overview_Click(object sender, RoutedEventArgs e) => OpenOverview();
 
+    const string OverviewIcon = "\uE9D9"; // 和首頁的「總覽」按鈕相同
+
+    /// <summary>「主機總覽」分頁：只開一個，已經開著就切過去，結果還在。</summary>
     void OpenOverview()
     {
-        var dlg = _overview = new OverviewDialog(_servers, _tunnels, _tunnelManager, KnownHostsPath, _watch) { Owner = this };
-        try { dlg.ShowDialog(); }
-        finally { _overview = null; }
-        if (dlg.Chosen is { } server) ConnectServer(server);
+        if (_tabs.FirstOrDefault(t => t.Content is OverviewView) is { } open) { SelectTab(open); return; }
+        var view = new OverviewView(_servers, _tunnels, _tunnelManager, KnownHostsPath, _watch);
+        view.Open += ConnectServer;
+        SelectTab(AddTab(L.T("主機總覽"), view, closable: true, icon: OverviewIcon));
     }
 }

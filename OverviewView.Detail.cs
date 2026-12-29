@@ -8,7 +8,7 @@ using System.Windows.Media;
 namespace OmniHost;
 
 /// <summary>主機總覽：點磁碟或失敗的服務，在那一台下面展開原因。只查詢，不更改主機。</summary>
-public partial class OverviewDialog
+public partial class OverviewView
 {
     /// <summary>展開中的一塊，一台最多一塊。Key 是哪個磁碟或服務。</summary>
     sealed class Detail(string key)
@@ -118,7 +118,7 @@ public partial class OverviewDialog
         panel.BringIntoView();
 
         // 已經查過的（command 是 null）直接顯示，不用再登入一次
-        var r = command == null ? new("", 0, "", 0) : await MultiRun.RunAsync(server, _tunnels.FirstOrDefault(t => t.Id == server.TunnelId), _manager, _known, command, detail.Cts.Token);
+        var r = command == null ? new("", 0, "", 0) : await MultiRun.RunAsync(server, _tunnels.FirstOrDefault(t => t.Id == server.TunnelId), _manager, MultiRun.KnownHosts(_knownHosts), command, detail.Cts.Token);
         if (detail.Cts.IsCancellationRequested) return;
         if (r.ExitCode == null) { body.Content = Note(r.Problem); return; }
         var (view, text) = show(r);
