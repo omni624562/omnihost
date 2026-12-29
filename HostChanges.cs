@@ -169,6 +169,81 @@ sealed class HostChanges(string? path = null)
     /// <summary>新的在前。</summary>
     public List<HostChange> Of(Guid server) => All.TryGetValue(server, out var host) ? host.Changes : [];
 
+    /// <summary>上次查到的樣子；還沒查過是 null。</summary>
+    public HostFacts? FactsOf(Guid server) => All.TryGetValue(server, out var host) ? host.Facts : null;
+
+    /// <summary>某個時間之前 24 小時內的變化。只知道大概時間的，只要可能在這段時間就算。</summary>
+    public List<HostChange> Before(Guid server, DateTime time) =>
+        [.. Of(server).Where(c => (c.Since ?? c.At) <= time && c.At >= time.AddDays(-1))];
+
+    /// <summary>好幾台幾乎同時發生的同一件事。</summary>
+    public sealed record Shared(HostChange Change, DateTime From, List<ServerProfile> Servers);
+
+    /// <summary>15 分鐘內接連重新開機，或一天內多了同一個帳號、管理員、port 的主機。套件每台本來就會一起更新，不算。</summary>
+    public static List<Shared> Together(IEnumerable<(ServerProfile Server, HostChange Change)> all)
+    {
+        var single = all.Where(c => c.Change.Kind is "boot" || c.Change.Check)
+            .SelectMany(c => (c.Change.Items.Count > 0 ? c.Change.Items : [""]).Select(item => (c.Server, c.Change.At, c.Change.Kind, Item: item)));
+        var found = new List<Shared>();
+        foreach (var same in single.GroupBy(c => (c.Kind, c.Item)))
+        {
+            var gap = same.Key.Kind == "boot" ? TimeSpan.FromMinutes(15) : TimeSpan.FromDays(1);
+            var run = new List<(ServerProfile Server, DateTime At)>();
+            void Close()
+            {
+                var servers = run.Select(x => x.Server).Distinct().ToList();
+                if (servers.Count > 1) found.Add(new(new(run[^1].At, null, same.Key.Kind, same.Key.Item.Length > 0 ? [same.Key.Item] : []), run[0].At, servers));
+                run.Clear();
+            }
+            foreach (var c in same.OrderBy(c => c.At))
+            {
+                if (run.Count > 0 && c.At - run[0].At > gap) Close();
+                run.Add((c.Server, c.At));
+            }
+            Close();
+        }
+        return [.. found.OrderByDescending(s => s.Change.At)];
+    }
+
+    /// <summary>和同一組的大多數不一樣的地方。Kind：kernel、os，或 port、user、admin 加上 -（只有它沒有）、+（只有它有）。Count 是和它不同的台數。</summary>
+    public sealed record Odd(ServerProfile Server, string Kind, string Value, string Common, int Count);
+
+    /// <summary>同一組至少 3 台、而且三分之二以上都相同時才算「大多數」；每台本來就不同的不列。</summary>
+    public static List<Odd> Different(IEnumerable<(ServerProfile Server, HostFacts Facts)> hosts)
+    {
+        var found = new List<Odd>();
+        foreach (var group in hosts.GroupBy(h => h.Server.Group))
+        {
+            void One(string kind, Func<HostFacts, string?> of)
+            {
+                var known = group.Where(h => of(h.Facts) != null).ToList();
+                if (known.Count < 3) return;
+                var most = known.GroupBy(h => of(h.Facts)!).MaxBy(g => g.Count())!;
+                if (most.Count() * 3 < known.Count * 2) return;
+                found.AddRange(known.Where(h => of(h.Facts) != most.Key).Select(h => new Odd(h.Server, kind, of(h.Facts)!, most.Key, most.Count())));
+            }
+            void Many(string kind, Func<HostFacts, IEnumerable<string>?> of)
+            {
+                var known = group.Select(h => (h.Server, Has: of(h.Facts)?.ToHashSet())).Where(h => h.Has != null).ToList();
+                if (known.Count < 3) return;
+                var counts = known.SelectMany(h => h.Has!).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+                foreach (var (server, has) in known)
+                {
+                    foreach (var g in counts.Where(c => c.Value * 3 >= known.Count * 2 && !has!.Contains(c.Key)).GroupBy(c => c.Value))
+                        found.Add(new(server, kind + "-", string.Join("\t", g.Select(c => c.Key)), "", g.Key));
+                    // 多出來的只看管理員：port 和帳號本來就會因為用途不同而不同
+                    if (kind == "admin" && has!.Where(x => counts[x] == 1).ToList() is { Count: > 0 } only) found.Add(new(server, kind + "+", string.Join("\t", only), "", known.Count - 1));
+                }
+            }
+            One("os", f => f.Os);
+            One("kernel", f => f.Kernel);
+            Many("admin", f => f.Admins);
+            Many("user", f => f.Users?.Except(f.Admins ?? [])); // 管理員那一項已經寫了
+            Many("port", f => f.Ports?.Select(p => p.ToString(CultureInfo.InvariantCulture)));
+        }
+        return found;
+    }
+
     /// <param name="before">null = 第一次查：只列主機自己有記時間的（重新開機、套件），而且是最近幾天的。</param>
     internal static List<HostChange> Compare(HostFacts? before, HostFacts now, double uptime)
     {

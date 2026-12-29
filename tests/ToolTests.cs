@@ -631,7 +631,7 @@ static class ToolTests
             LinkIn(note).DoClick();
             await T.Until(() => { states.UpdateLayout(); return PanelText(states).Contains("Address already in use"); });
             T.Has(PanelText(states), T.Tr("{0} 最近的記錄").Replace("{0}", "nginx") + "|", "點服務：展開最近的記錄");
-            T.Eq(commands.Single(), "timeout -s KILL 20 systemctl status --no-pager --full --lines=20 'nginx.service'", "只執行查服務狀態的指令");
+            T.Eq(commands.Single(), "sh -c 'echo \"omnihost-since $(timeout -s KILL 5 systemctl show -p InactiveEnterTimestampMonotonic \"$1\" 2>/dev/null) $(cat /proc/uptime)\"; timeout -s KILL 20 systemctl status --no-pager --full --lines=20 \"$1\"' sh 'nginx.service'", "只執行查服務狀態的指令");
             await Task.Delay(300);
             T.Shot(Window.GetWindow(states)!, "overview-service-log");
             LinkIn(note, 1).DoClick();
@@ -897,6 +897,63 @@ static class ToolTests
             T.Ok(Texts(after).Length == 1 && commands.Count == 0, "切回來還是主機清單，都不用再登入");
             after.Close();
             T.Ok(!System.Text.RegularExpressions.Regex.IsMatch(HostFacts.Command, @"sudo (?!wheel)|[!]| (rm|mv|kill|apt|dnf|yum|tee|chmod|useradd|usermod) ") && HostFacts.Command.Count(c => c == '\'') == 2, "只讀取，不用 sudo，也不更改主機");
+            // 失敗的服務：之前 24 小時改過什麼
+            string status = "● mysql.service - MySQL\n     Active: failed (Result: exit-code)\n";
+            string FailedAgo(double minutesAgo) => $"omnihost-since InactiveEnterTimestampMonotonic={(long)((90000 - minutesAgo * 60) * 1_000_000)} 90000.55 4000.10\n{status}";
+            int whys = 0;
+            async Task<string> Why(string answer)
+            {
+                var v = await Ask(memory, "", Usage(12, 41, 41) + "omnihost-services\n● mysql.service loaded failed failed MySQL\n");
+                MiniSsh.Exec = _ => answer;
+                var note = ((Grid)((StackPanel)T.Fld(v, "Rows")!).Children.OfType<Button>().Single().Content).Children.OfType<TextBlock>().First(t => OverviewView.Shown(t).Contains("mysql"));
+                LinkIn(note).DoClick();
+                await T.Until(() => { v.UpdateLayout(); return Panels(v).SelectMany(All).OfType<TextBox>().Any(); });
+                string all = string.Join("|", Panels(v).SelectMany(All).Select(x => x is TextBlock t ? OverviewView.Shown(t) : x is TextBox b ? b.Text : ""));
+                await Task.Delay(300);
+                T.Shot(Window.GetWindow(v)!, "overview-why" + ++whys);
+                v.Close();
+                return all;
+            }
+            string why1 = await Why(FailedAgo(5));
+            T.Ok(why1.Contains(T.Tr("{0} 失敗，之前 24 小時內的變化").Split("{0}")[0] + DateTime.Now.AddMinutes(-5).ToString("MM/dd HH:")) && why1.Contains("htop") && why1.Contains(T.Tr("重新開機")) && why1.Contains(T.Tr("時間接近，不一定就是原因。")), "列出失敗之前的變化，並說明不一定是原因");
+            T.Ok(!why1.Contains("curl") && why1.Contains("Active: failed") && !why1.Contains("omnihost-since"), "超過 24 小時的不列；記錄照樣看得到");
+            why1 = await Why(FailedAgo(60 * 5));
+            T.Ok(!why1.Contains("htop") && !why1.Contains(T.Tr("重新開機")), "失敗之後才發生的不列");
+            T.Ok((await Why("omnihost-since  90000.55 4000.10\n" + status)).EndsWith(status.TrimEnd().Split('\n')[^1]) , "查不到失敗的時間：只列記錄");
+            string quoted = OverviewView.ServiceCommand("a@b");
+            T.Ok(quoted.EndsWith("sh 'a@b.service'") && quoted.Contains("--lines=20 \"$1\"'"), "服務名稱只當參數，不會變成指令");
+
+            // 哪台跟別台不一樣、好幾台同時發生
+            ServerProfile[] group = [.. Enumerable.Range(1, 5).Select(i => new ServerProfile { Kind = ServerKind.Ssh, Name = "web-" + i, Host = "127.0.9." + i, Group = "web" })];
+            HostFacts Same() => new() { Os = "Ubuntu 22.04", Kernel = "5.15.0-217", Ports = [22, 443], Users = ["alice", "deploy", "root"], Admins = ["alice"], At = DateTime.UtcNow };
+            HostFacts[] facts = [Same(), Same(), Same(), Same() with { Kernel = "5.15.0-208", Admins = ["alice", "eve"], Ports = [22, 443, 8080] }, Same() with { Ports = [22], Users = ["alice", "root"], Admins = [] }];
+            string[] Odd(IEnumerable<int> which) => [.. HostChanges.Different(which.Select(i => (group[i], facts[i]))).Select(o => o.Server.Name + "|" + o.Kind + "|" + o.Value + "|" + o.Common + "|" + o.Count)];
+            T.Eq(string.Join(" ; ", Odd([0, 1, 2, 3, 4])), "web-4|kernel|5.15.0-208|5.15.0-217|4 ; web-4|admin+|eve||4 ; web-5|admin-|alice||4 ; web-5|user-|deploy||4 ; web-5|port-|443||4", "找出跟別台不一樣的；多開 port 是用途不同，不列");
+            T.Eq(Odd([0, 3]).Length + Odd([0, 1, 2]).Length, 0, "不到 3 台不比；都一樣就不列");
+            group[4].Group = "db";
+            T.Eq(Odd([0, 1, 2, 4]).Length, 0, "不同群組不互相比");
+            group[4].Group = "web";
+            var noon = DateTime.UtcNow.AddHours(-2);
+            HostChange Boot(int minutes) => new(noon.AddMinutes(minutes), null, "boot", []);
+            HostChange Admin(string who) => new(noon, noon.AddHours(-5), "admin+", [who]);
+            var shared = HostChanges.Together([(group[0], Boot(0)), (group[1], Boot(4)), (group[2], Boot(40)), (group[0], Boot(3)), (group[3], Admin("eve")), (group[4], Admin("eve")), (group[2], Admin("bob")), (group[0], new(noon, null, "pkg", ["curl\t1\t2"])), (group[1], new(noon, null, "pkg", ["curl\t1\t2"]))]);
+            T.Eq(string.Join(" ; ", shared.Select(s => s.Change.Kind + "|" + string.Join(",", s.Servers.Select(x => x.Name)))), "boot|web-1,web-2 ; admin+|web-4,web-5", "幾乎同時重新開機、多了同一個管理員才串起來；套件一起更新不算");
+            var fleet = new HostWatch();
+            OverviewView.Row Seen(int i, HostFacts f, double up) => new(group[i], false) { Status = HostStatus.Parse(Usage(1, 1, 1).Replace("5443200.00", up.ToString(System.Globalization.CultureInfo.InvariantCulture))), Facts = f };
+            fleet.Changes.Add(Enumerable.Range(0, 5).Select(i => Seen(i, facts[i] with { Boot = "a", At = DateTime.UtcNow.AddHours(-20) }, 9e6)));
+            fleet.Changes.Add(Enumerable.Range(0, 5).Select(i => Seen(i, facts[i] with { Boot = i < 3 ? "b" : "a", At = DateTime.UtcNow }, i < 3 ? 7200 + i * 60 : 9e6)));
+            MiniSsh.Exec = _ => Usage(1, 1, 1);
+            var everyone = new OverviewView(group, [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path, fleet);
+            everyone.Show(w);
+            await T.Until(() => ((Button)T.Fld(everyone, "RefreshButton")!).IsEnabled, 30);
+            ((System.Windows.Controls.Primitives.ToggleButton)T.Fld(everyone, "ShowChanges")!).IsChecked = true;
+            T.Inv(everyone, "Filter_Changed", null, null);
+            everyone.UpdateLayout();
+            string page = string.Join("|", All((StackPanel)T.Fld(everyone, "Rows")!).OfType<TextBlock>().Select(OverviewView.Shown));
+            T.Ok(page.IndexOf(T.Tr("幾乎同時發生，可能是同一個原因")) == 0 && page.Contains(T.Tr("和同一組的其他主機不一樣")) && page.Contains("eve") && page.Contains(string.Join(T.Tr("、"), "web-3", "web-2", "web-1")), "「最近變化」上面先列同時發生的，再列不一樣的：" + page);
+            await Task.Delay(300);
+            T.Shot(Window.GetWindow(everyone)!, "overview-fleet");
+            everyone.Close();
             string moved = full.Host;
             full.Host = "127.1";
             memory.Changes.Add([new(full, false) { Status = HostStatus.Parse(Usage(1, 1, 1)), Facts = HostFacts.Parse(Facts("x", "x", "0.0.0.0:1", "", "", ""), DateTime.UtcNow) }]);

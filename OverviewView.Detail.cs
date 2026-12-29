@@ -29,8 +29,13 @@ public partial class OverviewView
     internal static string FoldersCommand(string mount) =>
         "sh -c 'o=$(LC_ALL=C timeout -s KILL 40 du -x -k -d 3 \"$1\" 2>&1); r=$?; echo \"omnihost-du $r $(echo \"$o\" | grep -c denied)\"; echo \"$o\" | grep \"^[0-9]\" | sort -rn | head -n 60' sh " + Quote(mount);
 
-    /// <summary>服務的狀態和最近 20 行記錄。</summary>
-    internal static string ServiceCommand(string name) => "timeout -s KILL 20 systemctl status --no-pager --full --lines=20 " + Quote(name + ".service");
+    /// <summary>服務的狀態和最近 20 行記錄。第一行是停下來時和現在各是開機後多久，相減就不必管時區。</summary>
+    internal static string ServiceCommand(string name) =>
+        "sh -c 'echo \"omnihost-since $(timeout -s KILL 5 systemctl show -p InactiveEnterTimestampMonotonic \"$1\" 2>/dev/null) $(cat /proc/uptime)\"; timeout -s KILL 20 systemctl status --no-pager --full --lines=20 \"$1\"' sh " + Quote(name + ".service");
+
+    // omnihost-since InactiveEnterTimestampMonotonic=600000000 1200.55 4000.10
+    [GeneratedRegex(@"^omnihost-since InactiveEnterTimestampMonotonic=([1-9]\d*) (\d+)\S* \S+\r?\n")] private static partial Regex SinceLine();
+    [GeneratedRegex(@"^omnihost-since[^\n]*\n?")] private static partial Regex FirstLine();
 
     static string Quote(string text) => "'" + text.Replace("'", "'\\''") + "'";
 
@@ -99,7 +104,26 @@ public partial class OverviewView
     }
 
     void OpenService(Button button, ServerProfile server, string name) =>
-        _ = ExpandAsync(button, server, "service:" + name, L.F($"{name} 最近的記錄"), ServiceCommand(name), r => (Mono(r.Output.Length > 0 ? r.Output : L.T("（沒有輸出）")), r.Output));
+        _ = ExpandAsync(button, server, "service:" + name, L.F($"{name} 最近的記錄"), ServiceCommand(name), r => ServiceView(server, r.Output));
+
+    /// <summary>服務的記錄；上面先列出它停下來之前，這台主機改過什麼。</summary>
+    (UIElement, string) ServiceView(ServerProfile server, string output)
+    {
+        string log = FirstLine().Replace(output, "");
+        var text = Mono(log.Length > 0 ? log : L.T("（沒有輸出）"));
+        if (_watch.Changes.FactsOf(server.Id) == null || SinceLine().Match(output) is not { Success: true } m || !long.TryParse(m.Groups[1].Value, out long stopped) || !long.TryParse(m.Groups[2].Value, out long now)) return (text, log);
+        var time = DateTime.UtcNow.AddSeconds(Math.Min(0, stopped / 1_000_000.0 - now));
+        var changes = _watch.Changes.Before(server.Id, time).Select(c => (server, c)).ToList();
+        var local = time.ToLocalTime();
+        string title = L.F($"{local.ToString("MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)} 失敗，之前 24 小時內的變化");
+        var view = new StackPanel { Children = { new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) } } };
+        string note = changes.Count > 0 ? L.T("時間接近，不一定就是原因。") : L.T("沒有查到變化。");
+        if (changes.Count > 0) view.Children.Add(Timeline(changes, false));
+        view.Children.Add(Note(note));
+        text.Margin = new Thickness(0, 10, 0, 0);
+        view.Children.Add(text);
+        return (view, title + "\n" + (changes.Count > 0 ? TimelineText(changes, false) + "\n" : "") + note + "\n\n" + log);
+    }
 
     async Task ExpandAsync(Button button, ServerProfile server, string key, string title, string? command, Func<MultiRun.Result, (UIElement View, string Text)> show, UIElement? above = null)
     {
