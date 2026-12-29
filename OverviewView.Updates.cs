@@ -66,7 +66,11 @@ public partial class OverviewView
                 var t = new TextBlock { Text = cells[i], FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 0) };
                 t.SetResourceReference(TextBlock.FontFamilyProperty, "CodeFont"); // 三欄同一種字型，上下才會對齊
                 if (i == 0) t.ToolTip = cells[i];
-                if (i == 1) t.TextWrapping = TextWrapping.Wrap; // 版本放不下就換行，不要切掉
+                if (i == 1)
+                {
+                    t.TextWrapping = TextWrapping.Wrap; // 版本放不下就換行，不要切掉
+                    MarkChange(t, p);
+                }
                 if (i > 0) Color(t, i == 1 ? "TextFillColorSecondaryBrush" : "SystemFillColorCautionBrush");
                 Grid.SetColumn(t, i);
                 grid.Children.Add(t);
@@ -90,6 +94,37 @@ public partial class OverviewView
         if (note != "") view.Children.Add(Note(note ?? L.T("這是主機上次檢查更新的結果，可能不是最新的。")));
         return (view, string.Join("\n", packages.Select(p => p.Name + "\t" + Versions(p) + (p.Security ? "\t" + L.T("安全性") : ""))));
     }
+
+    /// <summary>兩個版本號通常只差一小段，把那一段標出來。</summary>
+    static void MarkChange(TextBlock t, Package p)
+    {
+        if (p.Old.Length == 0 || p.Old == p.New) return;
+        var (start, end) = Difference(p.Old, p.New);
+        Run Part(string version, bool isNew)
+        {
+            var run = new Run(version[start..^end]);
+            run.SetResourceReference(TextElement.ForegroundProperty, isNew ? "SystemFillColorSuccessBrush" : "TextFillColorPrimaryBrush");
+            if (!isNew) return run;
+            run.FontWeight = FontWeights.Bold;
+            run.SetResourceReference(TextElement.BackgroundProperty, "SystemFillColorSuccessBackgroundBrush");
+            return run;
+        }
+        t.Inlines.Clear();
+        t.Inlines.AddRange(new[] { new Run(p.Old[..start]), Part(p.Old, false), new Run(p.Old[^end..] + " → " + p.New[..start]), Part(p.New, true), new Run(p.New[^end..]) });
+    }
+
+    /// <summary>開頭與結尾各有幾個字相同；一串數字或字母當成一個，129 和 159 整個算不同。</summary>
+    internal static (int Start, int End) Difference(string a, string b)
+    {
+        string[] Parts(string s) => [.. VersionPart().Matches(s).Select(m => m.Value)];
+        string[] x = Parts(a), y = Parts(b);
+        int most = Math.Min(x.Length, y.Length), start = 0, end = 0;
+        while (start < most && x[start] == y[start]) start++;
+        while (end < most - start && x[^(end + 1)] == y[^(end + 1)]) end++;
+        return (x.Take(start).Sum(s => s.Length), x.TakeLast(end).Sum(s => s.Length));
+    }
+
+    [GeneratedRegex(@"[0-9]+|[A-Za-z]+|.", RegexOptions.Singleline)] private static partial Regex VersionPart();
 
     static string Versions(Package p) => (p.Old.Length > 0 ? p.Old + " → " : "") + p.New;
 }

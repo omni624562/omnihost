@@ -726,6 +726,11 @@ static class ToolTests
                 T.Shot(Window.GetWindow(updates)!, "overview-updates-" + width);
                 return Math.Round(longest.ActualHeight / single.ActualHeight);
             }
+            string Marked(TextBlock x) => string.Join("|", x.Inlines.OfType<System.Windows.Documents.Run>().Where(i => i.FontWeight == FontWeights.Bold && i.Background != null).Select(i => i.Text));
+            T.Eq(Marked(longest) + " " + Marked(single), "2 5", "只標出新版本裡不一樣的那一段");
+            string Changed(string a, string b) { var (start, end) = OverviewView.Difference(a, b); return a[start..^end] + ">" + b[start..^end]; }
+            T.Eq(string.Join(" ", Changed("1:156.0.8078.129-1~deb12u1+rpt1", "1:156.0.8078.159-1~deb12u1+rpt1"), Changed("1.28.17-3+deb12u2", "1.28.17-3+rpt1+deb12u2"), Changed("2.4.2-4~debian.12", "2.4.3-1~debian.12"), Changed("1.9", "1.10"), Changed("1.1.1", "1.1"), Changed("1", "2")),
+                "129>159 >rpt1+ 2-4>3-1 9>10 .1> 1>2", "數字整個比，多出來或少掉的也找得到");
             T.Eq(await RowsAt(1100), 1.0, "Docker 這麼長的版本號，一行就放得下");
             T.Eq(await RowsAt(640), 2.0, "視窗很窄時換行，不切掉");
             await RowsAt(820);
