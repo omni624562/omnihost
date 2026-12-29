@@ -51,7 +51,7 @@ public partial class OverviewView
         return note;
     }
 
-    static (UIElement, string) PackagesView(List<Package> packages)
+    static (UIElement, string) PackagesView(List<Package> packages, string? note = null)
     {
         const int shown = 8;
         var view = new StackPanel();
@@ -87,7 +87,7 @@ public partial class OverviewView
             };
             view.Children.Add(more);
         }
-        view.Children.Add(Note(L.T("這是主機上次檢查更新的結果，可能不是最新的。")));
+        if (note != "") view.Children.Add(Note(note ?? L.T("這是主機上次檢查更新的結果，可能不是最新的。")));
         return (view, string.Join("\n", packages.Select(p => p.Name + "\t" + Versions(p) + (p.Security ? "\t" + L.T("安全性") : ""))));
     }
 

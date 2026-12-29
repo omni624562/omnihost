@@ -24,6 +24,8 @@
                 </TextBlock>
         </StackPanel>
         <DockPanel x:Name="FilterBar" DockPanel.Dock="Top" Margin="0,0,0,12">
+            <ToggleButton x:Name="ShowChanges" DockPanel.Dock="Right" Content="{local:T '最近變化'}" Margin="8,0,0,0" Click="Filter_Changed"
+                          ToolTip="{local:T '和之前的查詢相比，全部主機哪裡變了：重新開機、套件、帳號、port、容器'}"/>
             <ToggleButton x:Name="OnlyAttention" DockPanel.Dock="Right" Content="{local:T '只看要注意的'}" Margin="8,0,0,0" Click="Filter_Changed"/>
             <ComboBox x:Name="GroupBox" DockPanel.Dock="Right" MinWidth="140" MaxWidth="240" Margin="8,0,0,0" AutomationProperties.Name="{local:T '群組'}"/>
             <Grid>

@@ -29,6 +29,8 @@ public partial class OverviewView : UserControl
         public List<Container>? Containers { get; init; }
         /// <summary>有 Docker 或 Podman，但是這個帳號不能查。</summary>
         public bool ContainersDenied { get; init; }
+        /// <summary>和上次比對用的；自動更新時一天查一次，沒查就是 null。</summary>
+        public HostFacts? Facts { get; init; }
         /// <summary>連不上（不是登入被拒絕，也不是不能查）。</summary>
         public bool Unreachable { get; init; }
         /// <summary>最滿的磁碟。</summary>
@@ -43,14 +45,14 @@ public partial class OverviewView : UserControl
 
     /// <summary>CPU 用量要隔一下查兩次相減，所以先取一次，過 1 秒再查全部。內容固定，不含任何使用者或遠端給的文字。</summary>
     internal const string Command = "head -n 1 /proc/stat; sleep 1; echo " + Mark + "; " + HostStatus.Command + "; " + LocalDisks + "; echo " + ServiceMark + "; " + Services + "; echo " + ContainerMark + "; " + ContainersCommand;
-    /// <summary>使用者打開或按「重新查詢」時，再加上可以更新的套件和網站憑證。比較花時間，自動更新時不查。</summary>
-    internal static string FullCommand(ServerProfile server) => Command + "; echo " + UpdateMark + "; " + Updates + "; echo " + CertMark + "; " + CertCommand(server);
+    /// <summary>使用者打開或按「重新查詢」時，再加上可以更新的套件、網站憑證，以及和上次比對用的資料。比較花時間，自動更新時不查。</summary>
+    internal static string FullCommand(ServerProfile server) => Command + "; echo " + UpdateMark + "; " + Updates + "; echo " + CertMark + "; " + CertCommand(server) + "; echo " + FactMark + "; " + HostFacts.Command;
     /// <summary>只查本機的磁碟；舊版 df 遇到斷線的網路磁碟仍可能卡住，所以最多等 5 秒。查不到時還有 HostStatus.Command 的「/」。</summary>
     const string LocalDisks = "timeout -s KILL 5 df -Pkl";
     /// <summary>失敗的服務（systemd），以及 Debian、Ubuntu 更新後要重新開機時會有的檔案。</summary>
     const string Services = "timeout -s KILL 5 systemctl list-units --state=failed --type=service --no-legend --no-pager --full; ls " + RebootFile;
     const string RebootFile = "/var/run/reboot-required";
-    const string Mark = "omnihost-next", ServiceMark = "omnihost-services";
+    const string Mark = "omnihost-next", ServiceMark = "omnihost-services", FactMark = "omnihost-facts";
 
     readonly IEnumerable<ServerProfile> _all; // 主視窗的伺服器清單，分頁開著的時候可能會改
     List<ServerProfile> _servers = [];
@@ -134,13 +136,13 @@ public partial class OverviewView : UserControl
         _rows = auto ? [.. rows.Select(r => _rows.FirstOrDefault(o => o.Server == r.Server) is { } old ? r with { Updates = old.Updates, Certs = r.AskedCerts ? r.Certs : old.Certs, NoOpenSsl = r.AskedCerts ? r.NoOpenSsl : old.NoOpenSsl } : r)] : rows;
         rows = _rows;
         _asked = DateTime.Now;
+        _watch.Report(rows, IsVisible && Window.GetWindow(this)?.IsActive == true); // 先記下，畫面才列得出這次的變化
         string time = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         int attention = rows.Count(r => r.Rank <= 2);
         Show(_servers.Count == 0 ? L.T("還沒有 SSH 伺服器")
             : L.F($"{_servers.Count} 台") + " · " + (rows.All(r => r.Blocked) ? L.T("沒有可以查詢的主機") : (attention > 0 ? L.F($"{attention} 台要注意") : L.T("都正常")) + " · " + L.F($"{time} 查詢")));
         RefreshButton.IsEnabled = true;
         ExportButton.IsEnabled = rows.Length > 0;
-        _watch.Report(rows, IsVisible && Window.GetWindow(this)?.IsActive == true);
     }
 
     /// <summary>查詢全部主機。progress：目前的結果、查完幾台、共幾台。</summary>
@@ -167,7 +169,7 @@ public partial class OverviewView : UserControl
             {
                 if (ct.IsCancellationRequested) return;
                 bool certs = !auto || certsDue?.Invoke(s.Id) == true;
-                var r = await MultiRun.RunAsync(s, Via(s), manager, known, !auto ? FullCommand(s) : certs ? Command + "; echo " + CertMark + "; " + CertCommand(s) : Command, ct);
+                var r = await MultiRun.RunAsync(s, Via(s), manager, known, !auto ? FullCommand(s) : certs ? Command + "; echo " + CertMark + "; " + CertCommand(s) + "; echo " + FactMark + "; " + HostFacts.Command : Command, ct);
                 if (r.Refused) paused.Add(s.Id);
                 var row = Read(s, r);
                 rows[i] = row with { AskedCerts = certs && row.Status != null };
@@ -182,7 +184,8 @@ public partial class OverviewView : UserControl
     {
         if (r.ExitCode == null) return new(s, false, r.Problem) { Unreachable = !r.Refused };
         var parts = r.Output.Split(Mark, 2);
-        var certs = parts[^1].Split(CertMark, 2);
+        var facts = parts[^1].Split(FactMark, 2);
+        var certs = facts[0].Split(CertMark, 2);
         var updates = certs[0].Split(UpdateMark, 2);
         var containers = updates[0].Split(ContainerMark, 2);
         var services = containers[0].Split(ServiceMark, 2);
@@ -199,6 +202,7 @@ public partial class OverviewView : UserControl
             Certs = certs.Length < 2 ? [] : Certs(s, certs[1]),
             Containers = containers.Length < 2 ? null : ParseContainers(containers[1]),
             ContainersDenied = containers.Length > 1 && Denied(containers[1]),
+            Facts = facts.Length < 2 ? null : HostFacts.Parse(facts[1], DateTime.UtcNow),
             NoOpenSsl = certs.Length > 1 && certs[1].Contains(NoOpenSsl),
         } : new(s, false, L.T("讀不到用量，可能不是 Linux"));
     }
@@ -208,6 +212,11 @@ public partial class OverviewView : UserControl
         _summary = summary;
         var visible = Visible();
         Summary.Text = summary + (visible.Count < _rows.Length ? " · " + L.F($"列出 {visible.Count} 台") : "");
+        bool timeline = ShowChanges.IsChecked == true;
+        Header.Visibility = timeline ? Visibility.Collapsed : Visibility.Visible;
+        OnlyAttention.IsEnabled = !timeline;
+        if (timeline) { ShowTimeline(visible); return; }
+        _timeline = "";
         // 重畫會讓鍵盤焦點不見：記住是哪一台，畫完放回去
         var focused = (System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)?.Tag as ServerProfile;
         Rows.Children.Clear();
@@ -276,6 +285,7 @@ public partial class OverviewView : UserControl
             if (ContainerNote(row) is { } boxes) AddNote(boxes);
             if (CertNote(row) is { } expiring) AddNote(expiring);
             if (row.Updates.Count > 0) AddNote(UpdateNote(row));
+            if (ChangeNote(row) is { } changes) AddNote(changes);
         }
         else
         {

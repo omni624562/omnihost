@@ -25,7 +25,7 @@ public partial class OverviewView
     {
         string text = SearchBox.Text.Trim();
         string? group = (GroupBox.SelectedItem as ComboBoxItem)?.Tag as string;
-        return [.. _rows.Where(r => (group == null || r.Server.Group == group) && (OnlyAttention.IsChecked != true || r.Rank is <= 2 or 4) &&
+        return [.. _rows.Where(r => (group == null || r.Server.Group == group) && (OnlyAttention.IsChecked != true || ShowChanges.IsChecked == true || r.Rank is <= 2 or 4) &&
                                     (r.Server.DisplayName.Contains(text, StringComparison.CurrentCultureIgnoreCase) || r.Server.Address.Contains(text, StringComparison.OrdinalIgnoreCase)))];
     }
 

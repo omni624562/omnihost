@@ -741,7 +741,7 @@ static class ToolTests
             string Packages(string text) => string.Join(",", OverviewView.Packages(text).Select(p => p.Name + " " + p.New + (p.Security ? "!" : "")));
             T.Eq(Packages("\nAvailable Upgrades\nkernel.x86_64    5.14.0-503.el9    baseos\nvim-minimal.x86_64\n        2:8.2.2637-21.el9   baseos\nbash.x86_64 5.1.8-9.el9 baseos\nomnihost-security\nRHSA-2024:1234 Important/Sec. kernel-5.14.0-503.el9.x86_64\nRHSA-2024:99 Low/Sec. vim-minimal-2:8.2.2637-21.el9.x86_64\n"), "kernel 5.14.0-503.el9!,vim-minimal 2:8.2.2637-21.el9!,bash 5.1.8-9.el9", "dnf、yum 的格式");
             T.Eq(Packages("Listing...\n") + Packages("Error: Cache-only enabled but no cache for 'baseos'\n") + Packages("omnihost-security\n"), "", "沒有可以更新的，或讀不到：不顯示");
-            T.Ok(OverviewView.FullCommand(full).Contains("timeout -s KILL 10 sh -c") && !System.Text.RegularExpressions.Regex.IsMatch(OverviewView.FullCommand(full), @"sudo|apt(-get)? (update|upgrade|install)|(dnf|yum) (?!-q -C |>)"), "只讀快取，不檢查更新也不安裝");
+            T.Ok(OverviewView.FullCommand(full).Contains("timeout -s KILL 10 sh -c") && !System.Text.RegularExpressions.Regex.IsMatch(OverviewView.FullCommand(full), @"sudo (?!wheel admin \|)|apt(-get)? (update|upgrade|install)|(dnf|yum) (?!-q -C |>)"), "只讀快取，不檢查更新也不安裝");
 
             // 憑證：主機自己的 443 port，加上填的網址
             string Cert(int i, int days, string name) => $"cert {i} notAfter={DateTimeOffset.UtcNow.AddDays(days).AddHours(1).ToString("MMM d HH:mm:ss yyyy", System.Globalization.CultureInfo.InvariantCulture)} GMT subject=CN={name},O=Test\n";
@@ -822,6 +822,90 @@ static class ToolTests
             T.Eq(new DiskHistory(file).Of(full.Id, "/").Single().Percent, 50.0, "存檔後讀得回來");
             File.WriteAllText(file, "{broken");
             T.Eq(new DiskHistory(file).Of(full.Id, "/").Count, 0, "檔案壞掉就重新累積");
+
+            // 和上次相比的變化
+            T.Section("主機總覽：最近變化");
+            string Facts(string boot, string kernel, string listen, string passwd, string admins, string log, bool whole = true) => "omnihost-containers\nomnihost-engine docker\nabcdef123456|web|nginx:" + kernel + "|Up 2 days\nomnihost-facts\n" +
+                $"now {DateTimeOffset.UtcNow.ToUnixTimeSeconds()} {DateTime.Now.AddHours(-3):yyyy-MM-dd HH:mm:ss}\nboot {boot}\nkernel {kernel}\nPRETTY_NAME=\"Ubuntu 22.04.5 LTS\"\nrange 32768 60999\nState Recv-Q Send-Q Local Address:Port Peer Address:Port\n" +
+                string.Concat(listen.Split(' ').Select(a => $"LISTEN 0 128 {a} 0.0.0.0:*\n")) + "user root:0:/bin/bash\nuser daemon:1:/usr/sbin/nologin\n" + passwd + $"admin sudo:x:27:{admins}\n" + log + (whole ? "omnihost-facts-end\n" : "");
+            string Deb(double hoursAgo, string rest) => $"deb {DateTime.Now.AddHours(-3 - hoursAgo):yyyy-MM-dd HH:mm:ss} {rest}\n"; // 主機的時區慢 3 小時
+            string old = Deb(24 * 20, "upgrade tzdata:all 1 2") + Deb(30, "upgrade curl:amd64 7.81.0-1ubuntu1.32 7.81.0-1ubuntu1.33");
+            string listen = "0.0.0.0:22 127.0.0.1:5432 127.0.0.53%lo:53 [::1]:631 [::]:45123 [::]:80", alice = "user alice:1000:/bin/bash\n";
+            string changesFile = Path.Combine(T.Out, "host-changes.json");
+            var memory = new HostWatch(null, new HostChanges(changesFile));
+            commands.Clear();
+            async Task<OverviewView> Ask(HostWatch use, string facts, string usage = "")
+            {
+                MiniSsh.Exec = c => { lock (commands) commands.Add(c); return (usage.Length > 0 ? usage : Usage(12, 41, 41)) + facts; };
+                var v = new OverviewView([full], [], (TunnelManager)T.Fld(w, "_tunnelManager")!, path, use);
+                v.Show(w);
+                await T.Until(() => ((Button)T.Fld(v, "RefreshButton")!).IsEnabled, 30);
+                return v;
+            }
+            string[] Said() => [.. memory.Changes.Of(full.Id).Select(OverviewView.ChangeText)];
+            string Say(string key, string value) => T.Tr(key).Replace("{0}", value);
+            (await Ask(memory, Facts("b1", "5.15.0-208", listen, alice, "alice", old))).Close();
+            T.Eq(string.Join(";", Said()), Say("更新套件：{0}", "curl"), "第一次查：只列主機自己記過時間的，太久以前的不列");
+            T.Ok(Math.Abs((DateTime.UtcNow - memory.Changes.Of(full.Id)[0].At).TotalHours - 30) < 0.1, "主機的時區不同，時間也對");
+            (await Ask(memory, Facts("b1", "5.15.0-208", listen, alice, "alice", old))).Close();
+            T.Eq(Said().Length, 1, "沒有變化就不增加");
+            (await Ask(memory, Facts("b2", "9", "0.0.0.0:22", "", "", "", whole: false))).Close();
+            T.Eq(Said().Length, 1, "主機沒有回答完：整份不用，不會誤以為東西不見了");
+            string now = old + string.Concat(Enumerable.Range(1, 9).Select(i => Deb(1, $"upgrade lib{i}:amd64 1.{i} 2.{i}"))) + Deb(1, "install htop:amd64 <none> 3.0.5-7") + Deb(1, "upgrade same:amd64 1 1");
+            string rebooted = Usage(12, 41, 41).Replace("5443200.00", "600.00");
+            var after = await Ask(memory, Facts("b2", "5.15.0-217", listen.Replace("127.0.0.1:5432", "0.0.0.0:5432").Replace(" [::]:80", ""), alice + "user bob:1001:/bin/bash\nuser postgres:110:/usr/sbin/nologin\nuser toor:0:/bin/sh\n", "alice,bob", now), rebooted);
+            var said = Said();
+            File.WriteAllLines(Path.Combine(T.Out, "changes.txt"), said);
+            foreach (var (text, why) in new[]
+            {
+                (T.Tr("重新開機"), "重新開機"), (T.Tr("核心：") + "5.15.0-208 → 5.15.0-217", "換了核心"), (Say("新開放的 port：{0}", "5432"), "原本只給自己用的 port，變成別人連得到"), (Say("不再開放的 port：{0}", "80"), "關掉的 port；隨機分配的不算"),
+                (Say("新的登入帳號：{0}", "bob" + T.Tr("、") + "toor"), "新帳號；不能登入的不算"), (Say("新的管理員：{0}", "bob" + T.Tr("、") + "toor"), "新的管理員，包含 UID 是 0 的"), (Say("安裝套件：{0}", "htop"), "安裝的套件"),
+                (T.Tr("容器換了映像檔：") + T.Tr("{0}（{1}）").Replace("{0}", "web").Replace("{1}", "nginx:5.15.0-208 → nginx:5.15.0-217"), "容器換了映像檔"),
+            }) T.Ok(said.Contains(text), why + "：" + text);
+            T.Eq(said.Length, 10, "一次更新很多套件只算一項，重新安裝同一版不算");
+            T.Ok(Math.Abs((DateTime.UtcNow - memory.Changes.Of(full.Id).Single(c => c.Kind == "boot").At).TotalMinutes - 10) < 1 && memory.Changes.Of(full.Id).Single(c => c.Kind == "user+").Since != null, "重新開機寫確切時間；帳號只寫在哪次之後");
+            T.Eq(new HostChanges(changesFile).Of(full.Id).Count, 10, "存檔後讀得回來");
+            var changeNote = ((Grid)((StackPanel)T.Fld(after, "Rows")!).Children.OfType<Button>().Single().Content).Children.OfType<TextBlock>().Last();
+            T.Ok(OverviewView.Shown(changeNote).StartsWith(T.Tr("{0} 項變化（最近 {1} 天）").Split("||")[^1].Replace("{0}", "10").Replace("{1}", "7") + " · "), "這一台下面寫幾項，要確認的直接寫出來：" + OverviewView.Shown(changeNote));
+            commands.Clear();
+            LinkIn(changeNote).DoClick();
+            after.UpdateLayout();
+            T.Has(string.Join("|", Panels(after).SelectMany(All).OfType<TextBlock>().Select(OverviewView.Shown)), "5432", "按一下展開這一台的變化");
+            await Task.Delay(300);
+            T.Shot(Window.GetWindow(after)!, "overview-changes-host");
+            var toggle = (System.Windows.Controls.Primitives.ToggleButton)T.Fld(after, "ShowChanges")!;
+            void Toggle(bool on) { toggle.IsChecked = on; T.Inv(after, "Filter_Changed", null, null); after.UpdateLayout(); }
+            Toggle(true);
+            string Line() => string.Join("|", All((StackPanel)T.Fld(after, "Rows")!).OfType<TextBlock>().Select(OverviewView.Shown));
+            T.Ok(Line().Contains("備份主機") && Line().Contains(T.Tr("今天")) && Line().Contains("htop"), "「最近變化」列出全部主機的時間軸");
+            var versions = All((StackPanel)T.Fld(after, "Rows")!).OfType<TextBlock>().First(t => OverviewView.Shown(t).Contains("lib1"));
+            LinkIn(versions).DoClick();
+            after.UpdateLayout();
+            T.Has(Line(), "1.1 → 2.1", "看得到每個套件的版本");
+            T.Inv(after, "Show", (string)T.Fld(after, "_summary")!);
+            T.Has(Line(), "1.1 → 2.1", "沒有新變化時不重畫，展開的不會收起來");
+            await Task.Delay(300);
+            T.Shot(Window.GetWindow(after)!, "overview-changes");
+            Appearance.Set(new("dark"));
+            await Task.Delay(500);
+            T.Shot(Window.GetWindow(after)!, "overview-changes-dark");
+            Appearance.Set(new());
+            Toggle(false);
+            Toggle(true);
+            T.Ok(Line().Contains("htop") && Texts(after).Length == 0, "只有一台主機時，再切一次也會換");
+            Toggle(false);
+            T.Ok(Texts(after).Length == 1 && commands.Count == 0, "切回來還是主機清單，都不用再登入");
+            after.Close();
+            T.Ok(!System.Text.RegularExpressions.Regex.IsMatch(HostFacts.Command, @"sudo (?!wheel)|[!]| (rm|mv|kill|apt|dnf|yum|tee|chmod|useradd|usermod) ") && HostFacts.Command.Count(c => c == '\'') == 2, "只讀取，不用 sudo，也不更改主機");
+            string moved = full.Host;
+            full.Host = "127.1";
+            memory.Changes.Add([new(full, false) { Status = HostStatus.Parse(Usage(1, 1, 1)), Facts = HostFacts.Parse(Facts("x", "x", "0.0.0.0:1", "", "", ""), DateTime.UtcNow) }]);
+            T.Eq(Said().Length, 0, "改成連到別台主機：重新開始，不拿兩台來比");
+            full.Host = moved;
+            var rpm = HostFacts.Parse($"now {DateTimeOffset.UtcNow.ToUnixTimeSeconds()} 2026-01-01 00:00:00\nrpm {DateTimeOffset.UtcNow.AddHours(-2).ToUnixTimeSeconds()} curl 7.76.1-29.el9\nomnihost-facts-end\n", DateTime.UtcNow)!;
+            T.Ok(rpm.Ports == null && rpm.Users == null && OverviewView.ChangeText(HostChanges.Compare(null, rpm, 9e9).Single()) == Say("安裝或更新套件：{0}", "curl"), "RHEL 系列也列得出套件；讀不到的項目不比");
+            File.WriteAllText(changesFile, "{broken");
+            T.Eq(new HostChanges(changesFile).Of(full.Id).Count, 0, "記錄檔壞掉就重新開始");
 
             // 依連線先後給用量：哪一台拿到哪一份不固定，所以只看排序
             int n = 0;

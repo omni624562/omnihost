@@ -1,10 +1,12 @@
 namespace OmniHost;
 
 /// <summary>主機總覽的自動更新設定，以及哪些狀況該通知。</summary>
-sealed class HostWatch(DiskHistory? history = null)
+sealed class HostWatch(DiskHistory? history = null, HostChanges? changes = null)
 {
     /// <summary>每天的磁碟用量，查完一輪就記下。</summary>
     public DiskHistory History { get; } = history ?? new();
+    /// <summary>每台主機和上次相比的變化。</summary>
+    public HostChanges Changes { get; } = changes ?? new();
     /// <summary>可以選的間隔（分鐘），0 = 不自動更新。</summary>
     public static readonly int[] Choices = [0, 1, 5, 15, 30];
     const int Clear = 85; // 降到這個以下才算恢復，免得在 90% 上下時一直通知
@@ -40,6 +42,7 @@ sealed class HostWatch(DiskHistory? history = null)
     public void Report(IReadOnlyCollection<OverviewView.Row> rows, bool watched)
     {
         History.Add(rows, DateOnly.FromDateTime(DateTime.Now));
+        Changes.Add(rows);
         var found = new List<(string Name, string Text)>();
         bool online = Online();
         foreach (var row in rows)
