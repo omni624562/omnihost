@@ -150,10 +150,13 @@ static class Appearance
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 
+    /// <summary>Windows 的應用程式是不是深色。Windows 10 1809 沒改過就沒有這個值，那時是淺色（ThemeMode.System 會當成深色，所以自己判斷）。</summary>
+    static bool WindowsIsDark => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", null) is 0;
+
     static void ApplyTheme()
     {
         ApplyFonts();
-        var mode = Current.Theme switch { "light" => ThemeMode.Light, "dark" => ThemeMode.Dark, _ => ThemeMode.System };
+        var mode = Current.Theme == "dark" || Current.Theme == "" && WindowsIsDark ? ThemeMode.Dark : ThemeMode.Light;
         if (Application.Current.ThemeMode != mode) Application.Current.ThemeMode = mode;
         var merged = Application.Current.Resources.MergedDictionaries;
         var overrides = Fluent is { } fluent ? Overrides(fluent, IsDark) : null;

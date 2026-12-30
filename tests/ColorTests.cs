@@ -1,7 +1,10 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 using OmniHost;
 
 /// <summary>「顏色」設定：標題列跟著程式外觀與配色，每種組合的文字都看得清楚。</summary>
@@ -19,6 +22,38 @@ static class ColorTests
         byte Mix(byte a, byte b) => (byte)((a * f.A + b * (255 - f.A)) / 255);
         double x = Light(Color.FromRgb(Mix(f.R, back.R), Mix(f.G, back.G), Mix(f.B, back.B))), y = Light(back);
         return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegLoadAppKey(string file, out SafeRegistryHandle key, int access, int options, int reserved);
+    [DllImport("advapi32.dll")] static extern int RegOverridePredefKey(nint key, SafeRegistryHandle replacement);
+
+    /// <summary>跟隨 Windows：底色和文字要是同一套深淺。用暫存檔當這個程式的 HKCU，不碰使用者的登錄檔。</summary>
+    static async Task FollowWindows(MainWindow w)
+    {
+        nint currentUser = unchecked((int)0x80000001);
+        T.Eq(RegLoadAppKey(Path.Combine(T.Data, "theme.hiv"), out var hive, 0xF003F, 0, 0), 0, "（準備）用暫存檔當登錄檔");
+        using var root = RegistryKey.FromHandle(hive);
+        // Windows 10 LTSC 1809 沒有這個值，Windows 是淺色的
+        foreach (var (value, dark, name) in new[] { ((int?)null, false, "沒有記錄深淺（Windows 10 1809）"), (1, false, "Windows 是淺色"), (0, true, "Windows 是深色") })
+        {
+            using (var key = root.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                if (value is { } v) key.SetValue("AppsUseLightTheme", v);
+            Appearance.Set(new(dark ? "light" : "dark"));
+            RegOverridePredefKey(currentUser, hive);
+            try { Appearance.Set(new()); }
+            finally { RegOverridePredefKey(currentUser, new SafeRegistryHandle(0, false)); }
+            T.Eq(Appearance.IsDark, dark, $"跟隨 Windows，{name}：{(dark ? "深色" : "淺色")}");
+            var d = new SettingsWindow { Owner = w, ShowActivated = false };
+            d.Show();
+            await Task.Delay(300);
+            Color Back(string key) => Of((Brush)d.FindResource(key));
+            var faint = new[] { (Ink: "TextFillColorPrimaryBrush", On: "SettingsPageBrush"), (Ink: "TextFillColorSecondaryBrush", On: "SettingsPageBrush"), (Ink: "TextFillColorSecondaryBrush", On: "SettingsNavBrush") }
+                .Where(p => Contrast((Brush)d.FindResource(p.Ink), Back(p.On)) < 4.4).ToArray();
+            T.Ok(faint.Length == 0, $"跟隨 Windows，{name}：設定視窗的字看得清楚" + string.Concat(faint.Select(p => $"（{p.Ink}）")));
+            T.Shot(d, $"follow-{value?.ToString() ?? "none"}");
+            d.Close();
+        }
+        Appearance.Set(new("light"));
     }
 
     public static async Task Run(MainWindow w)
@@ -72,6 +107,7 @@ static class ColorTests
         T.Eq(Of(((Grid)T.Fld(detached, "TitleBar")!).Background).ToString(), "#FFDADADA", "換回淺色也是");
         T.Lacks(File.ReadAllText(file), "\"Title\"", "設定檔不再有標題列顏色");
         detached.Dismiss();
+        await FollowWindows(w);
 
         var d = new SettingsWindow { Owner = w };
         d.Sections.SelectedIndex = 1;
