@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Media;
 
 namespace OmniHost;
@@ -22,29 +21,6 @@ public partial class MainWindow
 {
     readonly Option ClipboardSync = new(true), FollowWindowSize = new(true), ShowHostStatus = new(false), TabAlerts = new(true), TerminalMenuOn = new(true),
                     RestoreTabs = new(false), CloseToTray = new(false), RequireHello = new(false), IdleLock = new(false);
-
-    /// <summary>齒輪面板的開關磚：和設定視窗是同一份設定，一邊改了另一邊跟著變。</summary>
-    void BindQuickPanel()
-    {
-        UseOpaqueMenuWindow(SettingsButton.ContextMenu);
-        static void Bind(MenuItem tile, Option option, RoutedEventHandler changed)
-        {
-            tile.SetBinding(MenuItem.IsCheckedProperty, new Binding(nameof(Option.IsChecked)) { Source = option, Mode = BindingMode.TwoWay });
-            tile.Click += changed;
-        }
-        Bind(QuickAlerts, TabAlerts, TabAlerts_Click);
-        Bind(QuickStatus, ShowHostStatus, ShowHostStatus_Click);
-        Bind(QuickFollow, FollowWindowSize, FollowWindowSize_Click);
-        Bind(QuickClipboard, ClipboardSync, (_, _) => SaveSettings());
-        Bind(QuickLock, IdleLock, IdleLock_Click);
-        QuickDark.Click += (_, _) =>
-        {
-            Appearance.Set(Appearance.Current with { Theme = QuickDark.IsChecked ? "dark" : "light" });
-            _settings?.Refresh();
-        };
-    }
-
-    void QuickPanel_Opened(object sender, RoutedEventArgs e) => QuickDark.IsChecked = Appearance.IsDark; // 跟隨 Windows 時看實際的樣子
 
     SettingsWindow? _settings;
     /// <summary>從設定視窗打開的對話框要在它上面，不是在主視窗上面。</summary>

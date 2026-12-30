@@ -149,7 +149,7 @@ static class LookTests
         T.Inv(w, "OpenHandleMenu");
         await T.Until(() => round != null, 5);
         var settings = round.Items.OfType<MenuItem>().Single(m => m.Items.Count > 0);
-        T.Ok(settings.Items.OfType<MenuItem>().Select(m => m.Header is TextBlock t ? t.Text : (string)m.Header).SequenceEqual(((Button)T.Fld(w, "SettingsButton")!).ContextMenu!.Items.OfType<MenuItem>().Where(m => !m.IsCheckable).Select(m => (string)m.Header)), "圓鈕選單的「設定」和齒輪面板的項目相同（開關磚除外）");
+        T.Ok(settings.Items.OfType<MenuItem>().Select(m => m.Header is TextBlock t ? t.Text : (string)m.Header).SequenceEqual(((Button)T.Fld(w, "SettingsButton")!).ContextMenu!.Items.OfType<MenuItem>().Select(m => (string)m.Header)), "圓鈕選單的「設定」和齒輪選單的項目相同");
         T.Ok(settings.Items[0] is MenuItem && settings.Items.OfType<Separator>().Count() == 1, "子選單沒有多出來的分隔線");
         // 分頁名稱和其他項目對齊、目前分頁的標記、分組與順序
         double X(MenuItem m) => ((FrameworkElement)m.Header).TranslatePoint(new Point(), round).X;
@@ -328,55 +328,15 @@ static class LookTests
         T.Inv(view, "Stop");
         watch.Set(0, true);
         T.Ok(notify.IsChecked == false && d.WatchNotify.IsChecked == true, "關掉的總覽分頁不再跟著變");
-        T.Section("齒輪快速面板");
-        Task Press(MenuItem m) { typeof(MenuItem).GetMethod("OnClick", T.F, [])!.Invoke(m, null); return Task.Delay(100); } // 選單項目的 Click 在畫面更新之後才送出
-        MenuItem Tile(string name) => (MenuItem)T.Fld(w, name)!;
-        foreach (var (name, line, toggle) in new[] { ("QuickClipboard", 1, d.ClipboardSync), ("QuickFollow", 2, d.FollowWindowSize), ("QuickStatus", 13, d.ShowHostStatus), ("QuickAlerts", 14, d.TabAlerts) })
-        {
-            bool before = saved()[line] == "1";
-            T.Ok(Tile(name).IsChecked == before, name + "：顯示目前的設定");
-            await Press(Tile(name));
-            T.Ok(saved()[line] == (before ? "0" : "1") && toggle.IsChecked == !before, name + "：立刻存檔，開著的設定視窗跟著變");
-            await Press(Tile(name));
-            T.Ok(saved()[line] == (before ? "1" : "0") && Tile(name).IsChecked == before, name + "：再按一次還原");
-        }
-        ((Option)T.Fld(w, "IdleLock")!).IsChecked = true;
-        T.Ok(Tile("QuickLock").IsChecked, "閒置自動鎖定：跟著設定");
-        await Press(Tile("QuickLock"));
-        T.Ok(!Tile("QuickLock").IsChecked && saved()[10] == "0", "關掉閒置自動鎖定");
+        T.Section("齒輪選單");
         foreach (string theme in new[] { "light", "dark" })
         {
             Appearance.Set(new(theme, Palette: theme == "dark" ? "" : "forest"));
             await ShotMenu(menu, "panel-" + theme);
-            T.Eq(Tile("QuickDark").IsChecked, theme == "dark", "深色磚顯示目前的外觀：" + theme);
         }
-        menu.PlacementTarget = (Button)T.Fld(w, "SettingsButton")!;
-        for (int i = 0; i < 5 && !menu.IsOpen; i++) { menu.IsOpen = true; await Task.Delay(300); }
-        var tiles = menu.Items.OfType<MenuItem>().Where(m => m.IsCheckable).ToList();
-        T.Ok(tiles.Select(m => Math.Round(m.TranslatePoint(new Point(), menu).Y)).Distinct().Count() == 2 && tiles.All(m => m.ActualWidth == 110), "六個開關排成兩列、每列三個");
-        foreach (var t in tiles.Select(m => (Tile: m, Text: Inside(m).OfType<TextBlock>().Last())))
-        {
-            var need = new TextBlock { Text = t.Text.Text, FontSize = 12, FontFamily = t.Text.FontFamily, TextWrapping = TextWrapping.Wrap };
-            need.Measure(new Size(t.Text.ActualWidth + 0.5, double.PositiveInfinity));
-            T.Ok(need.DesiredSize.Height <= 34, $"磚的文字最多兩行（{t.Text.Text}：{need.DesiredSize.Height:0}）");
-        }
-        await Press(Tile("QuickDark"));
-        T.Ok(Appearance.Current.Theme == "light" && !Appearance.IsDark && (string)((ComboBoxItem)d.Themes.SelectedItem).Tag == "light", "按深色磚：換成淺色，設定視窗跟著變");
-        await Press(Tile("QuickDark"));
-        T.Ok(Appearance.Current.Theme == "dark" && Appearance.IsDark, "再按一次換成深色");
         T.Eq(menu.Items.OfType<MenuItem>().Last().InputGestureText, AboutDialog.Version, "「關於」右邊是版本號");
         menu.IsOpen = false;
         Appearance.Set(new());
-    }
-
-    static IEnumerable<DependencyObject> Inside(DependencyObject o)
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
-        {
-            var c = VisualTreeHelper.GetChild(o, i);
-            yield return c;
-            foreach (var x in Inside(c)) yield return x;
-        }
     }
 
     static async Task Settings(MainWindow w)
@@ -392,7 +352,7 @@ static class LookTests
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
         menu.Items.OfType<MenuItem>().Single(m => (string)m.Header == T.Tr("所有設定…")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         var d = Window()!;
-        T.Ok(d is { IsVisible: true }, "齒輪面板的「所有設定…」打開設定視窗");
+        T.Ok(d is { IsVisible: true }, "齒輪選單的「所有設定…」打開設定視窗");
         T.Inv(w, "Settings_Click", null, null);
         T.Ok(Application.Current.Windows.OfType<SettingsWindow>().Count() == 1, "再按一次不會多開一個");
         T.Eq(d.Pages.Children.Count, d.Sections.Items.Count, "每個分區都有一頁");

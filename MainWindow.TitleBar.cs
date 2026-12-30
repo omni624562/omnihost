@@ -337,11 +337,10 @@ public partial class MainWindow
         }
         if (AiSettings.Current.Enabled && v is SshView { State: SessionState.Connected } terminal)
             Item("\uE8BD", L.T("AI 助理"), () => Dispatcher.BeginInvoke(terminal.ToggleAi));
-        // 設定：照齒輪面板的項目（開關磚除外）做成子選單，點了就交給原本的項目處理
+        // 設定：照齒輪選單的項目做成子選單，點了就交給原本的項目處理
         var settings = Item("\uE713", L.T("設定"), null);
         foreach (var src in SettingsButton.ContextMenu.Items)
         {
-            if (src is MenuItem { IsCheckable: true }) continue;
             if (src is MenuItem m) Item((string)((FrameworkElement)m.Icon).Tag, (string)m.Header, () => m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, m)), settings);
             else if (settings.Items.Count > 0) settings.Items.Add(new Separator());
         }

@@ -61,7 +61,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        BindQuickPanel();
+        UseOpaqueMenuWindow(SettingsButton.ContextMenu);
         TabStrip.OverflowChanged += () => TabListButton.Visibility = TabStrip.Overflow ? Visibility.Visible : Visibility.Collapsed;
 
         // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗、視窗位置大小、磚的排序（後兩項可省略）。伺服器清單另存 servers.json

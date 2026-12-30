@@ -484,40 +484,6 @@
                 <TextBlock Text="{TemplateBinding Tag}" FontSize="12" FontWeight="SemiBold" Margin="12,6,12,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </ControlTemplate></Setter.Value></Setter>
         </Style>
-        <!-- 齒輪面板的開關磚：開著是強調色。用可勾選的選單項目做，按了不會關掉面板；Tag 是圖示 -->
-        <Style x:Key="QuickTile" TargetType="MenuItem">
-            <Setter Property="OverridesDefaultStyle" Value="True"/>
-            <Setter Property="IsCheckable" Value="True"/>
-            <Setter Property="StaysOpenOnClick" Value="True"/>
-            <Setter Property="Width" Value="110"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
-            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Bd" Height="72" Margin="3" Padding="6,10,6,4" CornerRadius="8" BorderThickness="1"
-                                Background="{DynamicResource ControlFillColorDefaultBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Text="{TemplateBinding Tag}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"/>
-                            </DockPanel>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/></Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
-                            </Trigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsHighlighted" Value="True"/></MultiTrigger.Conditions>
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentFillColorSecondaryBrush}"/>
-                            </MultiTrigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <Style x:Key="TitleIconButton" TargetType="Button" BasedOn="{StaticResource TitleButton}">
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
             <Setter Property="FontSize" Value="14"/>
@@ -608,40 +574,15 @@
                 <Button x:Name="SettingsButton" Style="{StaticResource TitleIconButton}" Content="&#xE713;"
                         ToolTip="{local:T '設定'}" AutomationProperties.Name="{local:T '設定'}" Click="SettingsButton_Click">
                     <Button.ContextMenu>
-                        <!-- 齒輪面板：上面是常用的開關，下面是工具。仍然是選單，方向鍵、Esc 和點外面關閉都和其他選單相同。
-                             選單會沿用按鈕的圖示字型，需改回系統字型才能顯示中文 -->
-                        <ContextMenu FontFamily="{DynamicResource UiFont}" FontSize="14" Opened="QuickPanel_Opened">
-                            <ContextMenu.Template>
-                                <ControlTemplate TargetType="ContextMenu">
-                                    <Border x:Name="Border" CornerRadius="8" Padding="8,4,8,8" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
-                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                            <WrapPanel Width="330" IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
-                                        </ScrollViewer>
-                                    </Border>
-                                </ControlTemplate>
-                            </ContextMenu.Template>
-                            <Separator Width="330">
-                                <Separator.Template><ControlTemplate TargetType="Separator">
-                                    <TextBlock Text="{local:T '快速開關'}" FontSize="12" FontWeight="SemiBold" Margin="8,6,0,6" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                                </ControlTemplate></Separator.Template>
-                            </Separator>
-                            <MenuItem x:Name="QuickDark" Style="{StaticResource QuickTile}" Header="{local:T '深色'}" Tag="&#xE708;" ToolTip="{local:T '程式外觀換成深色或淺色'}"/>
-                            <MenuItem x:Name="QuickAlerts" Style="{StaticResource QuickTile}" Header="{local:T '分頁提醒'}" Tag="&#xEA8F;" ToolTip="{local:T '背景分頁提醒'}"/>
-                            <MenuItem x:Name="QuickStatus" Style="{StaticResource QuickTile}" Header="{local:T '主機狀態'}" Tag="&#xE9D9;" ToolTip="{local:T '在終端機底部顯示 CPU、記憶體、磁碟用量（每 5 秒向主機查一次，只支援 Linux）'}"/>
-                            <MenuItem x:Name="QuickFollow" Style="{StaticResource QuickTile}" Header="{local:T '解析度跟隨視窗'}" Tag="&#xE740;" ToolTip="{local:T '遠端桌面改成視窗的解析度；關閉時縮放畫面'}"/>
-                            <MenuItem x:Name="QuickClipboard" Style="{StaticResource QuickTile}" Header="{local:T '剪貼簿（VNC）'}" Tag="&#xE77F;" ToolTip="{local:T '同步剪貼簿（VNC）'}"/>
-                            <MenuItem x:Name="QuickLock" Style="{StaticResource QuickTile}" Header="{local:T '閒置自動鎖定'}" Tag="&#xE72E;" ToolTip="{local:T '閒置 10 分鐘自動鎖定'}"/>
-                            <Separator Width="330">
-                                <Separator.Template><ControlTemplate TargetType="Separator">
-                                    <TextBlock Text="{local:T '工具'}" FontSize="12" FontWeight="SemiBold" Margin="8,6,0,6" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                                </ControlTemplate></Separator.Template>
-                            </Separator>
-                            <MenuItem Width="330" Header="{local:T '對多台主機執行指令…'}" Click="MultiRun_Click" Icon="{local:MenuIcon &#xE756;}"/>
-                            <MenuItem Width="330" Header="{local:T '連線記錄…'}" Click="ConnectionLog_Click" Icon="{local:MenuIcon &#xE81C;}"/>
-                            <MenuItem Width="330" Header="{local:T '搜尋工作階段記錄…'}" Click="SearchLogs_Click" Icon="{local:MenuIcon &#xE721;}"/>
-                            <Separator Width="330"/>
-                            <MenuItem Width="330" Header="{local:T '所有設定…'}" Click="Settings_Click" Icon="{local:MenuIcon &#xE713;}"/>
-                            <MenuItem Width="330" Header="{local:T '關於 OmniHost…'}" Click="About_Click" Icon="{local:MenuIcon &#xE946;}" InputGestureText="{x:Static local:AboutDialog.Version}"/>
+                        <!-- 選單會沿用按鈕的圖示字型，需改回系統字型才能顯示中文 -->
+                        <ContextMenu FontFamily="{DynamicResource UiFont}" FontSize="14" MinWidth="200">
+                            <Separator Style="{StaticResource MenuTitle}" Tag="{local:T '工具'}"/>
+                            <MenuItem Header="{local:T '對多台主機執行指令…'}" Click="MultiRun_Click" Icon="{local:MenuIcon &#xE756;}"/>
+                            <MenuItem Header="{local:T '連線記錄…'}" Click="ConnectionLog_Click" Icon="{local:MenuIcon &#xE81C;}"/>
+                            <MenuItem Header="{local:T '搜尋工作階段記錄…'}" Click="SearchLogs_Click" Icon="{local:MenuIcon &#xE721;}"/>
+                            <Separator/>
+                            <MenuItem Header="{local:T '所有設定…'}" Click="Settings_Click" Icon="{local:MenuIcon &#xE713;}"/>
+                            <MenuItem Header="{local:T '關於 OmniHost…'}" Click="About_Click" Icon="{local:MenuIcon &#xE946;}" InputGestureText="{x:Static local:AboutDialog.Version}"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
