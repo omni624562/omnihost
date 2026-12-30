@@ -478,6 +478,12 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- 選單裡的小標題（文字放在 Tag） -->
+        <Style x:Key="MenuTitle" TargetType="Separator">
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator">
+                <TextBlock Text="{TemplateBinding Tag}" FontSize="12" FontWeight="SemiBold" Margin="12,6,12,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
         <!-- 齒輪面板的開關磚：開著是強調色。用可勾選的選單項目做，按了不會關掉面板；Tag 是圖示 -->
         <Style x:Key="QuickTile" TargetType="MenuItem">
             <Setter Property="OverridesDefaultStyle" Value="True"/>

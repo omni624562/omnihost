@@ -116,7 +116,7 @@ static class T
                 case "unit": Start(null); UnitTests.Run(); DiffTests.Unit(); break;
                 case "import": Start(null); RunUi(UiTests.Import); break;
                 case "titlebar": Start(null); RunUi(async w => { await UiTests.TitleBar(w); await ColorTests.Run(w); }); break;
-                case "paste": Start(MiniSsh.Start(Log)); RunUi(UiTests.Paste); break;
+                case "paste": Start(MiniSsh.Start(Log)); RunUi(async w => { await UiTests.Paste(w); await TrayTests.Run(w); }); break;
                 case "status": Start(MiniSsh.Start(Log), hostStatus: true); RunUi(UiTests.Status); break;
                 case "about": Start(null); RunUi(async w => { await UiTests.About(w); await LogTests.Run(w); }); break;
                 case "ux": Start(MiniSsh.Start(Log)); RunUi(UxTests.Run); break;

@@ -258,11 +258,7 @@ public partial class MainWindow : Window
         }
     }
 
-    TrayIcon NewTrayIcon() => new(
-        () => _servers.OrderByDescending(s => s.LastConnected ?? DateTime.MinValue).Take(12),
-        ShowFromTray,
-        p => { ShowFromTray(); ConnectServer(p); },
-        () => { _exiting = true; Close(); });
+    TrayIcon NewTrayIcon() => new(ShowFromTray, OpenTrayMenu);
 
     void CloseToTray_Click(object sender, RoutedEventArgs e)
     {

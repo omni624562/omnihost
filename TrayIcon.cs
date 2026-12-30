@@ -4,31 +4,19 @@ namespace OmniHost;
 
 /// <summary>
 /// 通知區（系統匣）圖示：關閉視窗時縮到這裡，連線在背景繼續。
-/// 按兩下開回視窗；右鍵選單列出最近連線的伺服器，點一下就連線。
+/// 按兩下開回視窗；右鍵選單見 MainWindow.Tray.cs。
 /// </summary>
 sealed class TrayIcon : IDisposable
 {
     readonly WinForms.NotifyIcon _icon;
-    readonly Func<IEnumerable<ServerProfile>> _servers;
 
-    /// <param name="servers">右鍵選單要列的伺服器（已排好順序）。</param>
-    public TrayIcon(Func<IEnumerable<ServerProfile>> servers, Action show, Action<ServerProfile> connect, Action exit)
+    /// <param name="openMenu">打開右鍵選單（和程式其他選單同一種樣式，由主視窗建立）。</param>
+    public TrayIcon(Action show, Action openMenu)
     {
-        _servers = servers;
+        // 系統的選單只用來得知「要打開選單」（滑鼠右鍵和鍵盤都會），不顯示
         var menu = new WinForms.ContextMenuStrip();
-        // 每次打開才重建，伺服器清單永遠是最新的
-        menu.Opening += (_, _) =>
-        {
-            menu.Items.Clear();
-            menu.Items.Add(L.T("開啟 OmniHost"), null, (_, _) => show()).Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
-            var list = _servers().ToList();
-            if (list.Count > 0) menu.Items.Add(new WinForms.ToolStripSeparator());
-            foreach (var p in list)
-                menu.Items.Add(L.F($"{p.DisplayName}（{p.KindText}）"), null, (_, _) => connect(p));
-            menu.Items.Add(new WinForms.ToolStripSeparator());
-            menu.Items.Add(L.T("結束"), null, (_, _) => exit());
-        };
         menu.Items.Add("…"); // 至少要有一項，Opening 才會觸發
+        menu.Opening += (_, e) => { e.Cancel = true; openMenu(); };
 
         using var stream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/AppIcon.ico")).Stream;
         _icon = new WinForms.NotifyIcon
