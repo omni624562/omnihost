@@ -23,8 +23,14 @@ static class VncTests
         public int Count(byte type) { lock (_got) return _got.Count(t => t == type); }
         public string? Error;
 
-        public MiniVnc()
+        readonly byte[] _extra;
+        readonly uint _nameLength;
+
+        /// <param name="extra">登入後多送的資料。</param>
+        /// <param name="nameLength">宣稱的桌面名稱長度（實際只送 4 個位元組）。</param>
+        public MiniVnc(byte[]? extra = null, uint nameLength = 4)
         {
+            (_extra, _nameLength) = (extra ?? [], nameLength);
             _listener.Start();
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
             _ = Task.Run(async () => { try { await Serve(); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } catch (Exception e) { Error = e.ToString(); } });
@@ -49,8 +55,9 @@ static class VncTests
             await s.WriteAsync(new byte[4]); await Read(1);
             var init = new byte[28];
             BinaryPrimitives.WriteUInt16BigEndian(init, 640); BinaryPrimitives.WriteUInt16BigEndian(init.AsSpan(2), 480);
-            init[23] = 4; "test"u8.CopyTo(init.AsSpan(24));
+            BinaryPrimitives.WriteUInt32BigEndian(init.AsSpan(20), _nameLength); "test"u8.CopyTo(init.AsSpan(24));
             await s.WriteAsync(init);
+            await s.WriteAsync(_extra);
             while (true)
             {
                 byte type = (await Read(1))[0];
@@ -69,8 +76,51 @@ static class VncTests
         }
     }
 
+    /// <summary>伺服器亂報大小時要中斷，不能照著配置記憶體。</summary>
+    static async Task Sizes()
+    {
+        T.Section("VNC 伺服器亂報大小");
+        static byte[] Be(params uint[] values) => [.. values.SelectMany(v => new[] { (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v })];
+        static byte[] Rect(uint size, int encoding, params byte[] more) => [0, 0, 0, 1, .. Be(0, size, (uint)encoding), .. more];
+        async Task<(Exception? Error, List<string> Clips)> Try(byte[] extra, uint name = 4, int clips = 0)
+        {
+            var server = new MiniVnc(extra, name);
+            using var client = new RfbClient { VerifyCertificate = _ => true };
+            var got = new List<string>();
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            client.ClipboardReceived += t => { got.Add(t); if (got.Count == clips) stop.Cancel(); };
+            try
+            {
+                await Task.Run(() => client.ConnectAsync("127.0.0.1", server.Port, "u", "test", stop.Token));
+                await Task.Run(() => client.RunAsync(stop.Token));
+            }
+            catch (Exception e) { return (e, got); }
+            return (null, got);
+        }
+        string expected = T.Tr("伺服器傳來的資料大小不合理，已中斷連線");
+        foreach (var (what, extra, name) in new (string, byte[], uint)[]
+        {
+            ("桌面名稱 2 GB", [], 0x7FFFFFC7), ("桌面名稱長度是負的", [], 0xFFFFFFFF),
+            ("一塊 65535×65535 的畫面", Rect(0xFFFFFFFF, 0), 4), ("32768×32768（乘起來剛好溢位成 0）", Rect(0x80008000, 16), 4),
+            ("桌面改成 65535×65535", Rect(0xFFFFFFFF, -223), 4), ("ZRLE 資料 2 GB", Rect(0x00100010, 16, Be(0x7FFFFFC7)), 4),
+        })
+        {
+            var (error, _) = await Try(extra, name);
+            T.Ok(error is IOException && error.Message == expected, $"{what}：{error?.GetType().Name} {T.OneLine(error?.Message ?? "")}");
+        }
+
+        static byte[] Cut(int length, byte[] data) => [3, 0, 0, 0, .. Be((uint)length), .. data];
+        var bomb = new MemoryStream();
+        bomb.Write(Be(1 | 1u << 28));
+        using (var z = new System.IO.Compression.ZLibStream(bomb, System.IO.Compression.CompressionLevel.Fastest, true)) z.Write(Be(0x7FFFFFC7));
+        byte[] big = new byte[11 * 1024 * 1024];
+        var (_, texts) = await Try([.. Cut(big.Length, big), .. Cut(-(int)bomb.Length, bomb.ToArray()), .. Cut(2, "ok"u8.ToArray())], clips: 1);
+        T.Ok(texts.SequenceEqual(["ok"]), "太大的剪貼簿不收，後面的照常：" + string.Join("、", texts.Select(t => t.Length)));
+    }
+
     public static async Task Run(MainWindow w)
     {
+        await Sizes();
         T.Section("VNC 唯讀");
         var server = new MiniVnc();
         var p = new ServerProfile { Kind = ServerKind.Vnc, Name = "Pi", Host = "127.0.0.1", Port = server.Port, User = "u" };

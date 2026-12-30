@@ -41,6 +41,11 @@ public sealed class RfbClient : IDisposable
     uint _serverClipActions;     // 伺服器宣告支援的動作
     volatile string? _localClipboard;
 
+    // 大小都是伺服器說了算，超過合理的範圍就不收，免得被塞爆記憶體
+    const int MaxPixels = 64 * 1024 * 1024, MaxClipboard = 10 * 1024 * 1024, MaxText = 64 * 1024; // 8K 螢幕約 33M 像素
+    static IOException TooBig() => new(L.T("伺服器傳來的資料大小不合理，已中斷連線"));
+    static void CheckSize(int w, int h) { if ((long)w * h > MaxPixels) throw TooBig(); }
+
     TcpClient? _tcp;
     SslStream? _ssl;
     readonly object _writeLock = new();
@@ -150,8 +155,8 @@ public sealed class RfbClient : IDisposable
         var init = await ReadAsync(_ssl, 24, ct);
         Width = BinaryPrimitives.ReadUInt16BigEndian(init);
         Height = BinaryPrimitives.ReadUInt16BigEndian(init.AsSpan(2));
-        int nameLen = (int)BinaryPrimitives.ReadUInt32BigEndian(init.AsSpan(20));
-        DesktopName = Encoding.UTF8.GetString(await ReadAsync(_ssl, nameLen, ct));
+        CheckSize(Width, Height);
+        DesktopName = Encoding.UTF8.GetString(await ReadAsync(_ssl, (int)BinaryPrimitives.ReadUInt32BigEndian(init.AsSpan(20)), ct, MaxText));
 
         // 7. SetPixelFormat：32 bpp、little-endian、R/G/B shift 16/8/0，即 WPF 的 Bgr32
         var pf = new byte[20];
@@ -225,6 +230,7 @@ public sealed class RfbClient : IDisposable
                     var hdr = await ReadAsync(s, 3, ct);
                     int rects = BinaryPrimitives.ReadUInt16BigEndian(hdr.AsSpan(1));
                     bool resized = false;
+                    long pending = 0; // 還沒畫的像素
                     var batch = new List<(int x, int y, int w, int h, Task<byte[]> px)>(rects);
                     // 一收到就先要求下一張，讓 Pi 在這邊解碼的同時準備下一張畫面
                     RequestUpdate(incremental: true);
@@ -237,6 +243,7 @@ public sealed class RfbClient : IDisposable
                         int h = BinaryPrimitives.ReadUInt16BigEndian(r.AsSpan(6));
                         int enc = BinaryPrimitives.ReadInt32BigEndian(r.AsSpan(8));
 
+                        CheckSize(w, h);
                         if (enc is EncDesktopSize or EncExtendedDesktopSize)
                         {
                             if (enc == EncExtendedDesktopSize)
@@ -271,6 +278,11 @@ public sealed class RfbClient : IDisposable
                             continue;
                         }
 
+                        if ((pending += w * h) > MaxPixels) // 先畫完手上的，不一次堆太多
+                        {
+                            await FlushAsync(batch);
+                            pending = w * h;
+                        }
                         Task<byte[]> px;
                         if (enc == 0)
                             px = Task.FromResult(await ReadAsync(s, w * h * 4, ct));
@@ -303,7 +315,9 @@ public sealed class RfbClient : IDisposable
                 case 3: // ServerCutText：長度為負代表 Extended Clipboard 訊息
                     var ctHdr = await ReadAsync(s, 7, ct);
                     int ctLen = BinaryPrimitives.ReadInt32BigEndian(ctHdr.AsSpan(3));
-                    if (ctLen >= 0)
+                    if (Math.Abs((long)ctLen) > MaxClipboard) // 太大的剪貼簿：讀掉不用，連線照常
+                        for (long left = Math.Abs((long)ctLen); left > 0; left -= 65536) await ReadAsync(s, (int)Math.Min(left, 65536), ct);
+                    else if (ctLen >= 0)
                         ClipboardReceived?.Invoke(ToCrLf(Encoding.Latin1.GetString(await ReadAsync(s, ctLen, ct))));
                     else
                         HandleExtClipboard(await ReadAsync(s, -ctLen, ct));
@@ -578,7 +592,7 @@ public sealed class RfbClient : IDisposable
             _serverClipActions = flags & 0xFF000000;
             // 回報自己的能力：支援文字，上限 10 MB
             var sizes = new byte[4];
-            BinaryPrimitives.WriteUInt32BigEndian(sizes, 10 * 1024 * 1024);
+            BinaryPrimitives.WriteUInt32BigEndian(sizes, MaxClipboard);
             SendExtClipboard(ClipCaps | ClipRequest | ClipPeek | ClipNotify | ClipProvide | ClipText, sizes);
         }
         else if ((flags & ClipRequest) != 0)
@@ -599,6 +613,7 @@ public sealed class RfbClient : IDisposable
             using var z = new ZLibStream(new MemoryStream(payload, 4, payload.Length - 4), CompressionMode.Decompress);
             var size = new byte[4];
             z.ReadExactly(size);
+            if (BinaryPrimitives.ReadUInt32BigEndian(size) > MaxClipboard) return; // 解壓縮後太大
             var text = new byte[BinaryPrimitives.ReadUInt32BigEndian(size)];
             z.ReadExactly(text);
             ClipboardReceived?.Invoke(ToCrLf(Encoding.UTF8.GetString(text).TrimEnd('\0')));
@@ -707,8 +722,9 @@ public sealed class RfbClient : IDisposable
         }
     }
 
-    static async Task<byte[]> ReadAsync(Stream s, int n, CancellationToken ct)
+    static async Task<byte[]> ReadAsync(Stream s, int n, CancellationToken ct, int max = MaxPixels * 4)
     {
+        if (n < 0 || n > max) throw TooBig();
         var buf = new byte[n];
         await s.ReadExactlyAsync(buf, ct);
         return buf;
@@ -717,7 +733,7 @@ public sealed class RfbClient : IDisposable
     static async Task<string> ReadReasonAsync(Stream s, CancellationToken ct)
     {
         var len = await ReadAsync(s, 4, ct);
-        return Encoding.UTF8.GetString(await ReadAsync(s, (int)BinaryPrimitives.ReadUInt32BigEndian(len), ct));
+        return Encoding.UTF8.GetString(await ReadAsync(s, (int)BinaryPrimitives.ReadUInt32BigEndian(len), ct, MaxText));
     }
 
     public static string Fingerprint(X509Certificate cert) =>
@@ -775,6 +791,7 @@ public sealed class RfbClient : IDisposable
         {
             int left = _buf.Length - _pos;
             if (left == 0) { _buf = data; _pos = 0; return; }
+            if (left > MaxPixels) throw TooBig(); // 正常每次都會用完，只剩幾個位元組
             var merged = new byte[left + data.Length];
             Array.Copy(_buf, _pos, merged, 0, left);
             data.CopyTo(merged, left);

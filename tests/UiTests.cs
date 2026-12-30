@@ -122,6 +122,22 @@ static class UiTests
         texts = await bot.Done();
         T.Ok(texts.Count == 1 && texts[0].Contains(T.Tr("這個檔案裡沒有伺服器。")) && servers.Count == before, "清單裡的 null 不算一台");
 
+        T.Section("匯入 .json：主機夾帶換行");
+        string known = AppPaths.File("known_hosts.txt");
+        string knownBefore = File.Exists(known) ? File.ReadAllText(known) : "";
+        foreach (string json2 in new[] { """{"Version":1,"Servers":[{"Kind":2,"Name":"imp-nl","Host":"a\nssh:127.0.0.9:22 SHA256:x\nb","Port":1,"User":"u"}]}""",
+                                         """{"Version":1,"Tunnels":[{"Name":"imp-nl","Host":"a\nb","Port":1,"User":"u"}],"Servers":[{"Kind":2,"Name":"imp-ok","Host":"127.0.0.15","Port":1,"User":"u"}]}""" })
+        {
+            File.WriteAllText(bad, json2);
+            bot = new DialogBot(w, "json-newline", T.IdOk);
+            T.Inv(w, "ImportJsonFile", bad);
+            texts = await bot.Done();
+            T.Ok(texts.Count == 1 && texts[0].Contains(T.Tr("主機或帳號裡有換行或看不見的字元。")) && servers.Count == before, "說明原因，不匯入");
+        }
+        bot = new DialogBot(w, "known-newline", T.IdYes);
+        T.Eq(T.Inv(w, "CheckFingerprint", "ssh:a\nssh:127.0.0.9:22 SHA256:x\nb:22", "SHA256:y", null, null), false, "就算有這種主機也不信任");
+        T.Ok((await bot.Done(1)).Count == 0 && (File.Exists(known) ? File.ReadAllText(known) : "") == knownBefore, "不詢問，也不寫進信任的主機");
+
         T.Section("加密匯出與匯入");
         // 測試用的認證管理員項目有自己的前綴（見 AppPaths），最後會刪掉
         var tun2 = new TunnelProfile { Name = "imp-hop", Host = "127.0.0.42", Port = 1, User = "h", RememberPassword = true };
@@ -565,6 +581,13 @@ static class UiTests
         T.Eq((await bot.Done(1)).Count, 0, "不用確認");
         T.Ok(MiniSsh.TypedText.EndsWith("echo one"), "文字送到伺服器");
 
+        T.Section("貼上夾帶控制字元");
+        bot = new DialogBot(w, "paste-control");
+        T.Inv(view, "PasteText", "ls\u000f \u001b[A\u0003-l\u007f\t#");
+        await T.Until(() => MiniSsh.TypedText.EndsWith("#"), 5);
+        T.Eq((await bot.Done(1)).Count, 0, "一行：不用確認");
+        T.Ok(MiniSsh.TypedText.EndsWith("ls [A-l\t#"), "Ctrl+O、Esc 等拿掉才送，Tab 留著");
+
         T.Section("貼上多行：否");
         string sent = MiniSsh.TypedText;
         bot = new DialogBot(w, "paste-no", T.IdNo);
@@ -593,8 +616,19 @@ static class UiTests
         // 瀏覽器自己的貼上（Shift+Insert）與 Ctrl+Shift+V：都要交給主程式（由它確認），不能由頁面直接送進終端機。
         // 這裡用假的貼上事件，內容是測試自己給的；頁面送給主程式的訊息先攔下來只記錄，
         // 所以主程式不會去讀剪貼簿（不碰使用者的剪貼簿）。攔不下來就不測。
-        T.Section("頁面上的貼上");
+        T.Section("終端機頁面的限制");
         dynamic web = T.Fld(view, "Web")!;
+        await web.CoreWebView2.ExecuteScriptAsync("""
+            window.blocked = []; document.addEventListener('securitypolicyviolation', e => blocked.push(e.effectiveDirective));
+            { const s = document.createElement('script'); s.textContent = 'window.ran = 1'; document.body.append(s); }
+            fetch('https://127.0.0.1:1/').catch(() => {});
+            location.href = 'https://127.0.0.1:1/';
+            """);
+        await Task.Delay(500);
+        string limits = System.Text.Json.JsonSerializer.Deserialize<string>((string)await web.CoreWebView2.ExecuteScriptAsync("[window.ran, blocked.sort().join(), location.pathname].join('|')")) ?? "";
+        T.Eq(limits, "|connect-src,script-src-elem|/terminal.html", "插進來的程式不執行、連不到外面、不會換到別的頁面");
+
+        T.Section("頁面上的貼上");
         sent = MiniSsh.TypedText;
         string result = System.Text.Json.JsonSerializer.Deserialize<string>((string)await web.CoreWebView2.ExecuteScriptAsync("""
             (() => {

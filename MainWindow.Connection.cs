@@ -469,6 +469,9 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>寫完整路徑：只寫檔名時，Windows 會先執行 OmniHost.exe 旁邊的同名檔案。</summary>
+    internal static readonly string PowerShellPath = System.IO.Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
     /// <summary>
     /// 把文字安全地放進 PowerShell 指令：編成 Base64，執行時再解開，內容不會被當成指令。
     /// 只把單引號變兩個不夠，PowerShell 也把彎引號（‘ ’ ‚ ‛）當成單引號；名稱可能來自匯入的檔案。
@@ -488,7 +491,7 @@ public partial class MainWindow
                         $"Get-VM {(list.Length > 0 ? "-Name " + list : "")} -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Name + \"`t\" + $_.State }}";
         try
         {
-            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe",
+            var psi = new System.Diagnostics.ProcessStartInfo(PowerShellPath,
                 "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script)))
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
@@ -522,7 +525,7 @@ public partial class MainWindow
 
         static async Task<int> Run(string args, bool elevated)
         {
-            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", args)
+            var psi = new System.Diagnostics.ProcessStartInfo(PowerShellPath, args)
             {
                 UseShellExecute = elevated, CreateNoWindow = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
             };
@@ -549,6 +552,7 @@ public partial class MainWindow
     /// </summary>
     bool CheckFingerprint(string key, string fp, string? what = null, string? label = null)
     {
+        if (key.Any(char.IsControl)) return false; // 主機名稱夾帶換行會多寫一筆信任的主機
         what ??= L.T("伺服器憑證");
         label ??= key;
         var known = File.Exists(KnownHostsPath)

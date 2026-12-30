@@ -19,7 +19,7 @@ static class Appearance
     // ── 字型 ─────────────────────────────────────────────
 
     public const string DefaultCodeFont = "Cascadia Mono";
-    public const int DefaultSize = 14, MinSize = 8, MaxSize = 32; // 範圍和 terminal.html 相同
+    public const int DefaultSize = 14, MinSize = 8, MaxSize = 32; // 範圍和 terminal.js 相同
 
     /// <summary>介面文字的字型；選的字型缺字或這台電腦沒有時，用 Windows 的字型補上。</summary>
     public static FontFamily UiFont => Current.UiFont.Length > 0 ? new($"{Current.UiFont}, {SystemFonts.MessageFontFamily.Source}, Microsoft JhengHei UI") : SystemFonts.MessageFontFamily;

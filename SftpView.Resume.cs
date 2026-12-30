@@ -215,6 +215,13 @@ public partial class SftpView
         }
     }
 
+    /// <summary>標上「來自網路」（和瀏覽器下載的一樣），Windows 打開程式或 Office 檔時才會先警告。</summary>
+    internal static void MarkDownloaded(string file)
+    {
+        try { File.WriteAllText(file + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // FAT 隨身碟等存不了標記
+    }
+
     /// <summary>下載一個檔案到暫存檔，完成才換掉原本的檔案；上次下載到一半的從暫存檔的結尾繼續。</summary>
     async Task DownloadFileAsync(FileItem item, string local, string key, IProgress<long> progress, CancellationToken ct)
     {
@@ -242,6 +249,7 @@ public partial class SftpView
             }
             else await sftp.DownloadFileAsync(item.FullPath, output, new Progress<DownloadFileProgressReport>(r => progress.Report((long)r.TotalBytesDownloaded)), ct);
         }
+        MarkDownloaded(part); // 會改到修改時間，要在下一行之前
         if (item.Modified is { Year: > 1970 } time)
             try { File.SetLastWriteTime(part, time); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // 有些隨身碟和網路磁碟改不了，檔案已經下載好

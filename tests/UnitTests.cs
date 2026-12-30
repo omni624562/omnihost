@@ -212,6 +212,8 @@ static class UnitTests
         RdpFiles();
         ImportReview();
         PasteWarning();
+        Leftovers();
+        TerminalPage();
         PowerShellStrings();
         FileNames();
         Forwards();
@@ -400,6 +402,39 @@ static class UnitTests
         ps.WaitForExit(20000);
         T.Ok(output.Split('\u001f').SequenceEqual(inputs), "PowerShell 讀到的內容和原本一樣");
         T.Ok(!File.Exists(mark), "名稱裡的指令沒有被執行（含彎引號 ‘ ’ ‚ ‛）");
+    }
+
+    static void Leftovers()
+    {
+        T.Section("清掉當掉時留下的遠端檔案");
+        T.Ok(File.Exists(MainWindow.PowerShellPath) && Path.IsPathFullyQualified(MainWindow.PowerShellPath), "PowerShell 用完整路徑啟動");
+        string root = Path.Combine(T.Out, "left"), run = Path.Combine(root, "run1"), used = Path.Combine(root, "run2");
+        string Make(string where, string name, string text, string? saved)
+        {
+            string file = Path.Combine(Directory.CreateDirectory(Path.Combine(where, name)).FullName, "a.conf");
+            File.WriteAllText(file, text);
+            if (saved != null) RemoteEdits.WriteHash(file, System.Text.Encoding.UTF8.GetBytes(saved));
+            return file;
+        }
+        string same = Make(run, "same", "x=1", "x=1"), changed = Make(run, "changed", "x=2", "x=1"), unknown = Make(run, "unknown", "x=1", null);
+        string old = Make(run, "old", "x=2", "x=1"), read = Make(run, "read", "x", null), open = Make(used, "open", "x=1", "x=1");
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-31));
+        File.SetAttributes(read, FileAttributes.ReadOnly);
+        File.WriteAllText(Path.Combine(run, "lock"), "");
+        using (new FileStream(Path.Combine(used, "lock"), FileMode.Create, FileAccess.Write, FileShare.None)) RemoteEdits.CleanLeftovers(root);
+        T.Ok(!File.Exists(same) && !File.Exists(read) && !File.Exists(old), "和伺服器一致的、唯讀的、超過 30 天的都刪掉");
+        T.Ok(File.Exists(changed) && File.Exists(unknown), "可能有還沒存回的修改就留著");
+        T.Ok(File.Exists(open), "還在執行的 OmniHost 用的不動");
+        RemoteEdits.CleanLeftovers(root);
+        T.Ok(!Directory.Exists(used), "那個程式結束後就清掉");
+    }
+
+    static void TerminalPage()
+    {
+        T.Section("終端機頁面的限制");
+        string html = File.ReadAllText(Path.Combine(T.Repo, "Assets", "terminal", "terminal.html"));
+        T.Has(html, "default-src 'none'; script-src 'self';", "只能執行附帶的 .js，不能連到外面");
+        T.Ok(!Regex.IsMatch(html, @"<script(?![^>]*\bsrc=)"), "頁面裡沒有直接寫程式（寫了也不會執行）");
     }
 
     static void FileNames()
@@ -608,8 +643,8 @@ static class UnitTests
         foreach (string file in Directory.GetFiles(T.Repo, "*.xaml"))
             used.AddRange(Regex.Matches(File.ReadAllText(file), @"\{local:T '((?:[^'\\]|\\.)*)'\}")
                 .Select(m => (System.Net.WebUtility.HtmlDecode(Unescape(m.Groups[1].Value)), Path.GetFileName(file))));
-        string html = Path.Combine(T.Repo, "Assets", "terminal", "terminal.html");
-        used.AddRange(Regex.Matches(File.ReadAllText(html), @"\bT\('((?:[^'\\]|\\.)*)'\)").Select(m => (Unescape(m.Groups[1].Value), "terminal.html")));
+        string html = Path.Combine(T.Repo, "Assets", "terminal", "terminal.js");
+        used.AddRange(Regex.Matches(File.ReadAllText(html), @"\bT\('((?:[^'\\]|\\.)*)'\)").Select(m => (Unescape(m.Groups[1].Value), "terminal.js")));
 
         T.Ok(used.Count > 300, $"在程式裡找到 {used.Count} 句要翻譯的文字");
         var missing = used.Where(u => !map.ContainsKey(u.Key)).DistinctBy(u => u.Key).ToList();

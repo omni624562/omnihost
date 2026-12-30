@@ -12,7 +12,7 @@ sealed class RemoteEdit
     public required string RemotePath { get; init; }
     public required string LocalPath { get; init; }
     /// <summary>最後一次和伺服器一致的內容。</summary>
-    public byte[] Saved { get; set; } = [];
+    public byte[] Saved { get; set { field = value; RemoteEdits.WriteHash(LocalPath, value); } } = [];
     /// <summary>當時遠端檔案的時間與大小；存回前比對，不同就表示別人改過。</summary>
     public (DateTime time, long size) Remote { get; set; }
     /// <summary>正在存回，或正在詢問使用者。</summary>
@@ -52,7 +52,9 @@ static class RemoteEdits
 {
     static readonly List<RemoteEdit> All = [];
     static readonly List<SftpView> Views = []; // 目前連線中的檔案分頁
-    static readonly string Root = Path.Combine(Path.GetTempPath(), "OmniHost", Guid.NewGuid().ToString("N")[..8]);
+    static readonly string Base = Path.Combine(Path.GetTempPath(), "OmniHost"), Root = Path.Combine(Base, Guid.NewGuid().ToString("N")[..8]);
+    const string LockName = "lock", HashSuffix = ".sha256";
+    static FileStream? _lock; // 開著時表示這個資料夾還在用
     static DispatcherTimer? _timer;
 
     public static RemoteEdit? Find(string server, string path) => All.Find(e => e.Server == server && e.RemotePath == path);
@@ -73,6 +75,7 @@ static class RemoteEdits
     {
         string dir = Path.Combine(Root, Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
+        _lock ??= new FileStream(Path.Combine(Root, LockName), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
         return Path.Combine(dir, SafeName(name));
     }
 
@@ -93,7 +96,7 @@ static class RemoteEdits
     {
         All.Remove(edit);
         if (All.Count == 0) _timer?.Stop();
-        DeleteDir(Path.GetDirectoryName(edit.LocalPath)!);
+        DeleteEdit(Path.GetDirectoryName(edit.LocalPath)!);
         Mark();
     }
 
@@ -148,11 +151,54 @@ static class RemoteEdits
     public static void CleanUp()
     {
         _timer?.Stop();
+        _lock?.Dispose();
+        _lock = null;
         var keep = Unsent().Select(e => Path.GetDirectoryName(e.LocalPath)!).ToHashSet();
         if (!Directory.Exists(Root)) return;
         foreach (var dir in Directory.GetDirectories(Root))
-            if (!keep.Contains(dir)) DeleteDir(dir);
+            if (!keep.Contains(dir)) DeleteEdit(dir);
         if (keep.Count == 0) DeleteDir(Root);
+    }
+
+    /// <summary>記下和伺服器一致時的內容（只存雜湊），當掉之後才知道留下來的檔案有沒有還沒存回的修改。</summary>
+    public static void WriteHash(string local, byte[] data)
+    {
+        try { File.WriteAllText(Path.GetDirectoryName(local) + HashSuffix, Hash(data)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static string Hash(byte[] data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+
+    /// <summary>
+    /// 清掉以前留下的暫存檔（程式當掉時來不及清）。和伺服器一致的、唯讀開啟的馬上刪；
+    /// 可能有還沒存回的修改就留 30 天。還在執行的 OmniHost 用的資料夾不動。
+    /// </summary>
+    public static void CleanLeftovers(string? root = null)
+    {
+        try
+        {
+            if (!Directory.Exists(root ??= Base)) return;
+            foreach (string run in Directory.GetDirectories(root).Where(d => d != Root))
+                try
+                {
+                    File.Delete(Path.Combine(run, LockName)); // 還在用的刪不掉，會丟出例外
+                    foreach (string dir in Directory.GetDirectories(run))
+                        if (Directory.GetFiles(dir, "*", SearchOption.AllDirectories).All(f => Expendable(f, dir + HashSuffix))) DeleteEdit(dir);
+                    if (Directory.GetDirectories(run).Length == 0) DeleteDir(run);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static bool Expendable(string file, string hash) =>
+        File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly) || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(30) ||
+        File.Exists(hash) && File.ReadAllText(hash) == Hash(File.ReadAllBytes(file));
+
+    static void DeleteEdit(string dir)
+    {
+        DeleteDir(dir);
+        try { File.Delete(dir + HashSuffix); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static void DeleteDir(string dir)

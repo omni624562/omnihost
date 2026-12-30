@@ -178,6 +178,7 @@ public partial class MainWindow : Window
 
         // 自動更新：清掉上次更新留下的舊檔；到了該檢查的時間就在背景查一次
         Updater.CleanUp();
+        if (!AppPaths.IsOverridden) _ = Task.Run(() => RemoteEdits.CleanLeftovers()); // 測試不動使用者的暫存檔
         ContentRendered += (_, _) => { if (!AppPaths.IsOverridden) ShowUpdatedNotes(); _ = AutoUpdateCheckAsync(); };
     }
 

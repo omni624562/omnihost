@@ -170,6 +170,7 @@ static class SftpTests
         T.Ok(File.ReadAllBytes(Path.Combine(local, "big.bin")).AsSpan().SequenceEqual(big) && !File.Exists(Path.Combine(local, "big.bin.part")), "接續後內容正確，暫存檔不見了");
         long Seconds(string file) => new DateTimeOffset(File.GetLastWriteTimeUtc(file)).ToUnixTimeSeconds();
         T.Ok(Seconds(Path.Combine(local, "a.bin")) == 1_700_000_000 && Seconds(Path.Combine(local, "big.bin")) == 1_600_000_123, "下載和接續後，修改時間和遠端一樣");
+        T.Ok(new[] { "a.bin", "big.bin" }.All(n => File.ReadAllText(Path.Combine(local, n) + ":Zone.Identifier").Contains("ZoneId=3")), "下載的檔案標上「來自網路」");
         T.Ok(have > MB && MiniSftp.ReadBytes <= big.Length - have + MB, $"只下載剩下的部分（{MiniSftp.ReadBytes} 位元組）");
         T.Eq(Resume().Visibility, Visibility.Collapsed, "完成後按鈕收起來");
 

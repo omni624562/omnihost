@@ -283,6 +283,8 @@ public partial class SshView : UserControl, ISessionView
         return CoreWebView2Environment.CreateAsync(null, AppPaths.File("Terminal2"), new() { AdditionalBrowserArguments = "--disable-background-timer-throttling --disable-features=HideCursorWhileTyping,IntensiveWakeUpThrottling" });
     }
 
+    const string TerminalPage = "https://omnihost.terminal/terminal.html";
+
     /// <summary>建立 WebView2、載入終端機頁面，等頁面回報欄列數。</summary>
     async Task<(int, int)> InitTerminalAsync()
     {
@@ -305,7 +307,8 @@ public partial class SshView : UserControl, ISessionView
         _statusReserved = ShowsStatus;
         if (_statusReserved) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.HOST_STATUS = true"); // 頁面先留狀態列的位置
         if (FollowsApp) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.COLORS = " + JsonSerializer.Serialize(Appearance.TerminalColors)); // 一開始就是這個顏色，不會先閃一下黑底
-        core.Navigate("https://omnihost.terminal/terminal.html");
+        core.NavigationStarting += (_, e) => e.Cancel = e.Uri != TerminalPage; // 只顯示自己的頁面
+        core.Navigate(TerminalPage);
         return await _ready.Task;
     }
 
@@ -322,6 +325,7 @@ public partial class SshView : UserControl, ISessionView
 
     void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
+        if (e.Source != TerminalPage) return;
         using var doc = JsonDocument.Parse(e.WebMessageAsJson);
         var m = doc.RootElement;
         switch (m.GetProperty("type").GetString())
@@ -521,6 +525,8 @@ public partial class SshView : UserControl, ISessionView
     void PasteText(string? text)
     {
         text = text?.Replace("\r\n", "\r").Replace('\n', '\r'); // 終端機的換行是 CR
+        // 看不見的控制字元不送：Ctrl+O 之類的在 shell 裡等於按 Enter，會跳過下面的確認
+        if (text != null) text = string.Concat(text.Where(c => c is '\r' or '\t' || !char.IsControl(c)));
         if (string.IsNullOrEmpty(text)) return;
         if (text.Contains('\r'))
         {
