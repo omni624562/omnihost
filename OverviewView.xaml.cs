@@ -73,11 +73,12 @@ public partial class OverviewView : UserControl
         InitializeComponent();
         _watch = watch ?? new HostWatch();
         foreach (int minutes in HostWatch.Choices)
-            Interval.Items.Add(new ComboBoxItem { Content = minutes == 0 ? L.T("不自動更新") : L.F($"每 {minutes} 分鐘更新"), Tag = minutes, IsSelected = minutes == _watch.Minutes });
+            Interval.Items.Add(new ComboBoxItem { Content = HostWatch.Name(minutes), Tag = minutes, IsSelected = minutes == _watch.Minutes });
         Notify.IsChecked = _watch.Notify;
         ShowWatch();
         Interval.SelectionChanged += (_, _) => SaveWatch();
         Notify.Click += (_, _) => SaveWatch();
+        _watch.Changed += ShowWatch; // 設定視窗也能改
         (_all, _tunnels, _manager, _knownHosts) = (servers, tunnels, manager, knownHosts);
         Fill(Header, [L.T("主機"), "CPU", L.T("記憶體"), L.T("磁碟"), L.T("開機")]);
         foreach (TextBlock t in Header.Children) { t.FontSize = 12; Color(t, "TextFillColorSecondaryBrush"); }
@@ -96,6 +97,7 @@ public partial class OverviewView : UserControl
     /// <summary>關閉分頁：停掉還在進行的查詢。</summary>
     internal void Stop()
     {
+        _watch.Changed -= ShowWatch;
         _cts?.Cancel();
         foreach (var d in _details.Values) d.Cts.Cancel();
     }
@@ -104,11 +106,16 @@ public partial class OverviewView : UserControl
 
     void SaveWatch()
     {
-        _watch.Set((int)((ComboBoxItem)Interval.SelectedItem).Tag, Notify.IsChecked == true);
-        ShowWatch();
+        int minutes = (int)((ComboBoxItem)Interval.SelectedItem).Tag;
+        if (minutes != _watch.Minutes || Notify.IsChecked != _watch.Notify) _watch.Set(minutes, Notify.IsChecked == true);
     }
 
-    void ShowWatch() => Notify.IsEnabled = WatchNote.IsEnabled = _watch.Minutes > 0;
+    void ShowWatch()
+    {
+        Notify.IsChecked = _watch.Notify; // 先改通知：改間隔會觸發 SaveWatch
+        Interval.SelectedIndex = Array.IndexOf(HostWatch.Choices, _watch.Minutes);
+        Notify.IsEnabled = WatchNote.IsEnabled = _watch.Minutes > 0;
+    }
 
     /// <param name="auto">時間到了自動更新：查完才換掉畫面上的結果。</param>
     internal async Task QueryAsync(bool auto = false)

@@ -150,15 +150,15 @@ static class AiTests
         File.WriteAllLines(Path.Combine(T.Out, "query-commands.sh"), new[] { "ls -la", "ls 'it is; touch pwned'", "date '+%F %T'", "cat 'a b.txt'", "find . -name '*.txt'", "df -h /", "uname -s" }.Select(x => AiQuery.Command("/tmp/ai q's", AiQuery.Parse(x)!)));
 
         T.Section("設定視窗");
-        async Task Settings(Func<AiSettingsDialog, Task> act)
+        async Task Settings(Func<AiSettingsForm, Task> act)
         {
             var d = new AiSettingsDialog { Owner = w, ShowActivated = false };
-            d.Loaded += async (_, _) => { await Task.Delay(200); await act(d); if (d.IsVisible) d.Close(); };
+            d.Loaded += async (_, _) => { await Task.Delay(200); await act((AiSettingsForm)T.Fld(d, "Form")!); if (d.IsVisible) d.Close(); };
             d.ShowDialog();
             await Task.Delay(50);
         }
-        string Error(AiSettingsDialog d) => ((TextBlock)T.Fld(d, "ErrorText")!).Text;
-        void Save(AiSettingsDialog d) => T.Inv(d, "Save_Click", d, new RoutedEventArgs());
+        string Error(AiSettingsForm d) => ((TextBlock)T.Fld(d, "ErrorText")!).Text;
+        void Save(AiSettingsForm d) => T.Inv(Window.GetWindow(d)!, "Save_Click", d, new RoutedEventArgs());
         await Settings(async d =>
         {
             ((CheckBox)T.Fld(d, "ClaudeOn")!).IsChecked = true;
@@ -181,7 +181,7 @@ static class AiTests
             T.Eq(Fake.Sent[^1].Request.RequestUri!.ToString(), "http://127.0.0.1:11434/v1/models", "問的是 /v1/models");
             ((TextBlock)T.Fld(d, "ErrorText")!).Visibility = Visibility.Collapsed;
             await Task.Delay(200);
-            T.Shot(d, "ai-settings");
+            T.Shot(Window.GetWindow(d)!, "ai-settings");
             Save(d);
         });
         T.Ok(s.ClaudeOn && s.LocalOn && s.LocalModel == "qwen3:8b" && s.LocalUrl == "http://127.0.0.1:11434/v1", "設定存起來了");
@@ -259,15 +259,22 @@ static class AiTests
         Fake.Status = HttpStatusCode.OK;
 
         T.Section("存好設定後知道怎麼用");
-        async Task SaveFromMenu()
+        async Task SaveFromSettings()
         {
-            _ = w.Dispatcher.BeginInvoke(() => T.Inv(w, "AiSettings_Click", w, new RoutedEventArgs()));
-            AiSettingsDialog? open = null;
-            await T.Until(() => (open = Application.Current.Windows.OfType<AiSettingsDialog>().FirstOrDefault(d => d.IsLoaded)) != null, 5);
-            Save(open!);
+            T.Inv(w, "Settings_Click", null, null);
+            var open = (SettingsWindow)T.Fld(w, "_settings")!;
+            open.Sections.SelectedIndex = 7;
+            ((TextBox)T.Fld(open.AiForm, "LimitBox")!).Text = "x";
+            T.Inv(w, "SaveAi_Click", null, null);
+            T.Eq(Error(open.AiForm), T.Tr("每月上限要填大於 0 的數字"), "填錯時在頁面上說明，不存檔");
+            ((TextBox)T.Fld(open.AiForm, "LimitBox")!).Text = "25";
+            T.Inv(w, "SaveAi_Click", null, null);
+            T.Ok(s.MonthlyLimit == 25 && Error(open.AiForm) != "" && !((TextBlock)T.Fld(open.AiForm, "ErrorText")!).IsVisible && open.StatusText.IsVisible, "在設定頁按「儲存」就生效，並說明已儲存");
             await Task.Delay(300);
+            T.Shot(open, "ai-settings-page");
+            open.Close();
         }
-        await SaveFromMenu();
+        await SaveFromSettings();
         T.Eq(((TextBlock)T.Fld(w, "StatusText")!).Text, T.Tr("AI 助理已開啟：連上 SSH 後，在分頁按右鍵選「AI 助理」"), "在首頁存好後，標題列說明在哪裡使用");
 
         var view = await UiTests.ConnectSsh(w);
@@ -278,7 +285,7 @@ static class AiTests
         void ToggleAi() => T.PickTab(w, T.Fld(w, "_active")!, "AI 助理");
         T.Ok(T.TabMenu(w, T.Fld(w, "_active")!).Any(m => (string)m.Header == T.Tr("AI 助理")), "開啟後分頁選單有「AI 助理」");
         s.UseLocal = false;
-        await SaveFromMenu();
+        await SaveFromSettings();
         T.Ok(await T.Until(() => ((ContentControl)T.Fld(view, "AiHost")!).Visibility == Visibility.Visible, 5), "在 SSH 分頁存好後直接打開面板");
         ToggleAi();
         T.Ok(await T.Until(() => ((ContentControl)T.Fld(view, "AiHost")!).Visibility == Visibility.Collapsed, 5), "再按一次收起來");

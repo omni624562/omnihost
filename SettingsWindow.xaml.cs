@@ -13,7 +13,16 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         BuildColors();
         BuildShortcuts();
+        foreach (int minutes in HostWatch.Choices) WatchInterval.Items.Add(HostWatch.Name(minutes));
+        ShowEditor();
+        Editor.Click += (_, _) => { if (new EditorDialog { Owner = this }.ShowDialog() == true) ShowEditor(); };
+        OpenSettings.Click += (_, _) => AboutDialog.OpenFolder(AppPaths.DataDir);
+        OpenLogs.Click += (_, _) => AboutDialog.OpenFolder(SshView.LogFolder);
+        AiSettings.Changed += AiForm.Load; // 從 AI 面板打開的設定視窗改過
+        Closed += (_, _) => AiSettings.Changed -= AiForm.Load;
     }
+
+    void ShowEditor() => EditorRow.Tag = EditorStore.Load() is { } path ? EditorStore.Name(path) : L.T("還沒選；第一次編輯時會問");
 
     /// <summary>快速鍵一覽；按鍵用空白分開，單獨的「～」「／」不畫框。</summary>
     void BuildShortcuts()
@@ -63,15 +72,29 @@ public partial class SettingsWindow : Window
 
     void Sections_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.OriginalSource != Sections || Pages == null) return; // 畫面還沒建好
+        if (e.OriginalSource != Sections || Pages == null || Sections.SelectedIndex < 0) return; // 畫面還沒建好，或正在搜尋
+        if (SearchBox.Text.Length > 0) SearchBox.Clear(); // 會放回原樣並顯示這一頁
+        else ShowPage();
+    }
+
+    void ShowPage()
+    {
         for (int i = 0; i < Pages.Children.Count; i++) Pages.Children[i].Visibility = i == Sections.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
         PageScroll.ScrollToTop();
     }
 
     void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || new[] { Languages, Themes, UiFonts, CodeFonts, TerminalSizes }.Any(b => b.IsDropDownOpen)) return;
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            return;
+        }
+        if (e.Key != Key.Escape || new[] { Languages, Themes, UiFonts, CodeFonts, TerminalSizes, WatchInterval }.Any(b => b.IsDropDownOpen) || AiForm.IsDropDownOpen) return;
         e.Handled = true;
-        Close();
+        if (SearchBox.Text.Length > 0) SearchBox.Clear(); // 先清掉搜尋，再按一次才關閉
+        else Close();
     }
 }

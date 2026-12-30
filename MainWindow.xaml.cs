@@ -61,6 +61,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        BindQuickPanel();
         TabStrip.OverflowChanged += () => TabListButton.Visibility = TabStrip.Overflow ? Visibility.Visible : Visibility.Collapsed;
 
         // 設定檔（v2）：第 1 行 "v2"、同步剪貼簿、解析度跟隨視窗、視窗位置大小、磚的排序（後兩項可省略）。伺服器清單另存 servers.json
@@ -269,10 +270,13 @@ public partial class MainWindow : Window
         SaveSettings();
     }
 
-    /// <summary>AI 設定；存好後直接打開目前 SSH 分頁的 AI 面板，不在 SSH 分頁時說明在哪裡使用。</summary>
-    void AiSettings_Click(object sender, RoutedEventArgs e)
+    /// <summary>設定的「AI 助理」按儲存；存好後直接打開目前 SSH 分頁的 AI 面板，不在 SSH 分頁時說明在哪裡使用。</summary>
+    void SaveAi_Click(object sender, RoutedEventArgs e)
     {
-        if (!AiSettingsDialog.Open(DialogOwner) || !AiSettings.Current.Enabled) return;
+        if (!_settings!.AiForm.Save()) return;
+        AiSettings.NotifyChanged();
+        SetSettingsStatus(L.T("AI 助理的設定已儲存。"), DotOk);
+        if (!AiSettings.Current.Enabled) return;
         if (_active.View is SshView { State: SessionState.Connected } ssh) ssh.OpenAi();
         else SetSettingsStatus(L.T("AI 助理已開啟：連上 SSH 後，在分頁按右鍵選「AI 助理」"), Brushes.LimeGreen);
     }

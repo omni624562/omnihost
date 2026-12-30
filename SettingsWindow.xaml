@@ -49,8 +49,8 @@
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
-                                    <TextBlock Text="{TemplateBinding Header}" FontWeight="Medium" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="Note" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                    <TextBlock local:SettingSearch.Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" FontWeight="Medium" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Note" local:SettingSearch.Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>
                                 <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
@@ -125,8 +125,14 @@
         </Style>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Left" Width="200" Background="{DynamicResource SettingsNavBrush}" BorderThickness="0,1,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
-            <ListBox x:Name="Sections" Margin="10,14" Background="Transparent" BorderThickness="0" SelectedIndex="0"
+        <Border DockPanel.Dock="Left" Width="212" Background="{DynamicResource SettingsNavBrush}" BorderThickness="0,1,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+            <DockPanel Margin="10,14">
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                <TextBox x:Name="SearchBox" Padding="30,5,10,5" TextChanged="SearchBox_TextChanged" ToolTip="{local:T 'Ctrl+F 搜尋，Esc 清除'}" AutomationProperties.Name="{local:T '搜尋設定'}"/>
+                <TextBlock Text="&#xE721;" Style="{StaticResource NavIcon}" FontSize="12" Margin="11,0,0,0" IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="SearchHint" Text="{local:T '搜尋設定'}" Margin="31,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </Grid>
+            <ListBox x:Name="Sections" Background="Transparent" BorderThickness="0" SelectedIndex="0"
                      AutomationProperties.Name="{local:T '設定分區'}" SelectionChanged="Sections_SelectionChanged">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
@@ -137,8 +143,13 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Bd" CornerRadius="8" Padding="12,9" Background="Transparent"><ContentPresenter/></Border>
+                                    <!-- 每一群的第一項上面有群組名稱（Tag）；沒有底色，點名稱不會選到這一項 -->
+                                    <StackPanel>
+                                        <TextBlock x:Name="Group" Text="{TemplateBinding Tag}" FontSize="12" FontWeight="SemiBold" Margin="12,10,0,4" IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        <Border x:Name="Bd" CornerRadius="8" Padding="12,7" Background="Transparent"><ContentPresenter/></Border>
+                                    </StackPanel>
                                     <ControlTemplate.Triggers>
+                                        <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Group" Property="Visibility" Value="Collapsed"/></Trigger>
                                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/></Trigger>
                                         <Trigger Property="IsSelected" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MenuBarItemBackgroundSelected}"/>
@@ -151,14 +162,18 @@
                         </Setter>
                     </Style>
                 </ListBox.ItemContainerStyle>
-                <ListBoxItem AutomationProperties.Name="{local:T '一般'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '一般'}"/></StackPanel></ListBoxItem>
+                <ListBoxItem Tag="{local:T '程式@@分區'}" AutomationProperties.Name="{local:T '一般'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '一般'}"/></StackPanel></ListBoxItem>
                 <ListBoxItem AutomationProperties.Name="{local:T '外觀'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE790;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '外觀'}"/></StackPanel></ListBoxItem>
-                <ListBoxItem AutomationProperties.Name="{local:T '連線@@分區'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8AF;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '連線@@分區'}"/></StackPanel></ListBoxItem>
-                <ListBoxItem AutomationProperties.Name="{local:T '安全'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '安全'}"/></StackPanel></ListBoxItem>
-                <ListBoxItem AutomationProperties.Name="{local:T '匯入與匯出'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8AB;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '匯入與匯出'}"/></StackPanel></ListBoxItem>
+                <ListBoxItem AutomationProperties.Name="{local:T '通知與監看'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEA8F;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '通知與監看'}"/></StackPanel></ListBoxItem>
+                <ListBoxItem Tag="{local:T '連線@@分區'}" AutomationProperties.Name="{local:T '終端機'}"><StackPanel Orientation="Horizontal"><local:TerminalIcon Width="16" Height="16" StrokeThickness="1" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock Text="{local:T '終端機'}"/></StackPanel></ListBoxItem>
+                <ListBoxItem AutomationProperties.Name="{local:T '遠端桌面'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '遠端桌面'}"/></StackPanel></ListBoxItem>
+                <ListBoxItem AutomationProperties.Name="{local:T '檔案傳輸'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8AB;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '檔案傳輸'}"/></StackPanel></ListBoxItem>
+                <ListBoxItem Tag="{local:T '管理@@分區'}" AutomationProperties.Name="{local:T '安全'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '安全'}"/></StackPanel></ListBoxItem>
                 <ListBoxItem AutomationProperties.Name="{local:T 'AI 助理'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8BD;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T 'AI 助理'}"/></StackPanel></ListBoxItem>
+                <ListBoxItem AutomationProperties.Name="{local:T '資料與備份'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74E;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '資料與備份'}"/></StackPanel></ListBoxItem>
                 <ListBoxItem AutomationProperties.Name="{local:T '快速鍵'}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE765;" Style="{StaticResource NavIcon}"/><TextBlock Text="{local:T '快速鍵'}"/></StackPanel></ListBoxItem>
             </ListBox>
+            </DockPanel>
         </Border>
         <Border Background="{DynamicResource SettingsPageBrush}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
         <DockPanel>
@@ -166,12 +181,15 @@
         <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="30,8,30,12" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
             <!-- 順序和左邊的分區相同 -->
-            <Grid x:Name="Pages" Margin="30,24,30,18" MaxWidth="680" VerticalAlignment="Top">
+            <StackPanel Margin="30,24,30,18" MaxWidth="680" VerticalAlignment="Top">
+            <TextBlock x:Name="Found" Style="{StaticResource Heading}" Margin="0,0,0,12" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="Pages">
             <StackPanel>
                 <TextBlock Text="{local:T '一般'}" Style="{StaticResource Heading}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="語言 / Language"
-                                               Tag="{local:T '重新啟動後套用'}" BorderThickness="0">
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="介面語言 中文 英文 english chinese language" Header="語言 / Language"
+                                               Tag="{local:T '重新啟動後套用'}">
                         <ComboBox x:Name="Languages" MinWidth="160" AutomationProperties.Name="Language">
                             <!-- 語言名稱不翻譯，切到看不懂的語言時才找得回來 -->
                             <ComboBoxItem Content="{local:T '跟隨 Windows'}" Tag=""/>
@@ -179,10 +197,12 @@
                             <ComboBoxItem Content="English" Tag="en"/>
                         </ComboBox>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '啟動時重開上次的分頁'}">
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="還原 恢復 分頁 startup restore reopen tabs" Header="{local:T '啟動時重開上次的分頁'}">
                         <ToggleButton x:Name="RestoreTabs" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '啟動時重開上次的分頁'}"/>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '關閉視窗時縮到通知區'}"
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="通知區 系統匣 背景 最小化 關閉 結束 tray minimize close background" Header="{local:T '關閉視窗時縮到通知區'}"
                                                Tag="{local:T '連線不會中斷'}">
                         <ToggleButton x:Name="CloseToTray" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '關閉視窗時縮到通知區'}"/>
                     </HeaderedContentControl>
@@ -192,20 +212,23 @@
                 <TextBlock Text="{local:T '外觀'}" Style="{StaticResource Heading}"/>
                 <TextBlock Text="{local:T '顏色'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '程式外觀'}" BorderThickness="0">
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="深色 淺色 暗色 夜間 模式 主題 外觀 dark light mode theme" Header="{local:T '程式外觀'}">
                         <ComboBox x:Name="Themes" Width="190" AutomationProperties.Name="{local:T '程式外觀'}" SelectionChanged="Theme_Changed">
                             <ComboBoxItem Content="{local:T '跟隨 Windows'}" Tag=""/>
                             <ComboBoxItem Content="{local:T '淺色'}" Tag="light"/>
                             <ComboBoxItem Content="{local:T '深色'}" Tag="dark"/>
                         </ComboBox>
                     </HeaderedContentControl>
-                    <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="16,14,8,6">
+                    <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="16,14,8,6"
+                            local:SettingSearch.Words="配色 風格 主題 顏色 palette theme color colour scheme">
                         <StackPanel>
                             <TextBlock Text="{local:T '配色@@風格'}" FontWeight="Medium" Margin="0,0,0,10"/>
                             <WrapPanel x:Name="PaletteCards"/>
                         </StackPanel>
                     </Border>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '強調色'}"
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="強調色 顏色 accent color colour" Header="{local:T '強調色'}"
                                                Tag="{local:T '太淺或太深時會自動調整，字才看得清楚'}">
                         <StackPanel Orientation="Horizontal">
                             <StackPanel x:Name="Accents" Orientation="Horizontal">
@@ -214,7 +237,8 @@
                             <Button Content="{local:T '其他…'}" Margin="6,0,0,0" Click="OtherAccent_Click" AutomationProperties.Name="{local:T '其他強調色…'}"/>
                         </StackPanel>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '還原預設'}" Tag="{local:T '這一頁的顏色與字型都回到預設'}">
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="重設 預設值 還原 reset default" Header="{local:T '還原預設'}" Tag="{local:T '這一頁的顏色與字型都回到預設'}">
                         <Button Click="Reset_Click" AutomationProperties.Name="{local:T '還原預設'}">
                             <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7A7;" Style="{StaticResource NavIcon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="{local:T '還原預設'}"/></StackPanel>
                         </Button>
@@ -222,17 +246,10 @@
                 </StackPanel></Border>
                 <TextBlock Text="{local:T '字型'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '介面字型'}" BorderThickness="0"
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="字體 字型 介面 選單 font typeface ui interface" Header="{local:T '介面字型'}"
                                                Tag="{local:T '首頁、選單、檔案清單與各個視窗；缺字時用 Windows 的字型補上'}">
                         <ComboBox x:Name="UiFonts" Width="230" AutomationProperties.Name="{local:T '介面字型'}" SelectionChanged="Font_Changed"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '終端機與程式碼字型'}"
-                                               Tag="{local:T '列出這台電腦的等寬字型；單獨指定字型的伺服器不受影響'}">
-                        <ComboBox x:Name="CodeFonts" Width="230" AutomationProperties.Name="{local:T '終端機與程式碼字型'}" SelectionChanged="Font_Changed"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '終端機字級'}"
-                                               Tag="{local:T '只調整一台：在它的終端機按 Ctrl+= 或 Ctrl+-，按 Ctrl+0 恢復'}">
-                        <ComboBox x:Name="TerminalSizes" Width="150" AutomationProperties.Name="{local:T '終端機字級'}" SelectionChanged="Font_Changed"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
                 <TextBlock Text="{local:T '預覽'}" Style="{StaticResource GroupTitle}"/>
@@ -278,31 +295,82 @@
                             </DockPanel>
                         </Border>
                     </UniformGrid>
-                    <TextBlock Text="{local:T '終端機要一起換色：編輯伺服器 →「終端機」→ 配色選「跟隨程式」。'}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel></Border>
             </StackPanel>
             <StackPanel Visibility="Collapsed">
-                <TextBlock Text="{local:T '連線@@分區'}" Style="{StaticResource Heading}"/>
+                <TextBlock Text="{local:T '通知與監看'}" Style="{StaticResource Heading}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '解析度跟隨視窗'}"
-                                               Tag="{local:T '遠端桌面改成視窗的解析度；關閉時縮放畫面'}" BorderThickness="0">
-                        <ToggleButton x:Name="FollowWindowSize" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '解析度跟隨視窗'}"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '同步剪貼簿（VNC）'}">
-                        <ToggleButton x:Name="ClipboardSync" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '同步剪貼簿（VNC）'}"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T 'SSH 終端機顯示主機狀態'}"
-                                               Tag="{local:T '在終端機底部顯示 CPU、記憶體、磁碟用量（每 5 秒向主機查一次，只支援 Linux）'}">
-                        <ToggleButton x:Name="ShowHostStatus" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T 'SSH 終端機顯示主機狀態'}"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T 'SSH 終端機按右鍵跳出選單'}"
-                                               Tag="{local:T '關閉時，有選取文字就複製，沒有就貼上。按住 Shift 再按右鍵是另一種'}">
-                        <ToggleButton x:Name="TerminalMenuOn" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T 'SSH 終端機按右鍵跳出選單'}"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '背景分頁提醒'}"
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="通知 提醒 鈴鐺 斷線 完成 notification alert bell background tab" Header="{local:T '背景分頁提醒'}"
                                                Tag="{local:T '沒在看的分頁連線中斷，或 SSH 指令執行超過 10 秒後完成時，在分頁標上鈴鐺並跳出 Windows 通知'}">
                         <ToggleButton x:Name="TabAlerts" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '背景分頁提醒'}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '主機總覽自動更新'}"
+                                               local:SettingSearch.Words="監看 監控 定時 間隔 分鐘 monitor watch overview refresh interval auto"
+                                               Tag="{local:T '定時登入每台 SSH 主機查用量與狀態；關掉總覽分頁也會繼續，直到 OmniHost 結束'}">
+                        <ComboBox x:Name="WatchInterval" MinWidth="170" AutomationProperties.Name="{local:T '主機總覽自動更新'}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl x:Name="WatchNotifyRow" Style="{StaticResource Row}" Header="{local:T '主機有狀況時通知'}"
+                                               local:SettingSearch.Words="監看 警告 磁碟 記憶體 憑證 容器 服務 warning notification disk memory certificate container service host"
+                                               Tag="{local:T '用量超過 90%、服務失敗、容器異常、憑證 7 天內到期（每天查一次），或連續兩次都連不上時通知；同一件事恢復之前不會重複通知'}">
+                        <ToggleButton x:Name="WatchNotify" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '主機有狀況時通知'}"/>
+                    </HeaderedContentControl>
+                </StackPanel></Border>
+            </StackPanel>
+            <StackPanel Visibility="Collapsed">
+                <TextBlock Text="{local:T '終端機'}" Style="{StaticResource Heading}"/>
+                <Border CornerRadius="10" Padding="16,14" Margin="0,0,0,8" Background="#0C0C0C" ClipToBounds="True">
+                    <TextBlock x:Name="TerminalSample" FontFamily="{DynamicResource CodeFont}" Foreground="#CCCCCC" AutomationProperties.Name="{local:T '預覽'}"><Run Foreground="#16C60C" Text="user@web-1"/><Run Text=":~ $ uptime"/><LineBreak/><Run Text=" 09:41  up 12 days,  load average: 0.18"/><LineBreak/><Run Foreground="#16C60C" Text="user@web-1"/><Run Text=":~ $ echo 0O 1lI 中文"/></TextBlock>
+                </Border>
+                <TextBlock Text="{local:T '終端機要一起換色：編輯伺服器 →「終端機」→ 配色選「跟隨程式」。'}" FontSize="12" TextWrapping="Wrap" Margin="4,0,0,12"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{local:T '文字'}" Style="{StaticResource GroupTitle}"/>
+                <Border Style="{StaticResource Card}"><StackPanel>
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="字體 等寬 程式碼 ssh terminal font monospace code" Header="{local:T '字型@@一種'}"
+                                               Tag="{local:T '列出這台電腦的等寬字型，程式裡的指令與檔案內容也用它；單獨指定字型的伺服器不受影響'}">
+                        <ComboBox x:Name="CodeFonts" Width="230" AutomationProperties.Name="{local:T '終端機與程式碼字型'}" SelectionChanged="Font_Changed"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="字體大小 文字大小 放大 縮小 ssh terminal font size zoom" Header="{local:T '字級'}"
+                                               Tag="{local:T '只調整一台：在它的終端機按 Ctrl+= 或 Ctrl+-，按 Ctrl+0 恢復'}">
+                        <ComboBox x:Name="TerminalSizes" Width="150" AutomationProperties.Name="{local:T '終端機字級'}" SelectionChanged="Font_Changed"/>
+                    </HeaderedContentControl>
+                </StackPanel></Border>
+                <TextBlock Text="{local:T '操作'}" Style="{StaticResource GroupTitle}"/>
+                <Border Style="{StaticResource Card}"><StackPanel>
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="滑鼠 右鍵 複製 貼上 ssh right click mouse menu copy paste" Header="{local:T '按右鍵跳出選單'}"
+                                               Tag="{local:T '關閉時，有選取文字就複製，沒有就貼上。按住 Shift 再按右鍵是另一種'}">
+                        <ToggleButton x:Name="TerminalMenuOn" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '按右鍵跳出選單'}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="狀態列 用量 cpu 記憶體 磁碟 ssh status bar memory disk usage" Header="{local:T '顯示主機狀態'}"
+                                               Tag="{local:T '在終端機底部顯示 CPU、記憶體、磁碟用量（每 5 秒向主機查一次，只支援 Linux）'}">
+                        <ToggleButton x:Name="ShowHostStatus" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '顯示主機狀態'}"/>
+                    </HeaderedContentControl>
+                </StackPanel></Border>
+            </StackPanel>
+            <StackPanel Visibility="Collapsed">
+                <TextBlock Text="{local:T '遠端桌面'}" Style="{StaticResource Heading}"/>
+                <Border Style="{StaticResource Card}"><StackPanel>
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="解析度 縮放 大小 rdp resolution scale resize window" Header="{local:T '解析度跟隨視窗'}"
+                                               Tag="{local:T '遠端桌面改成視窗的解析度；關閉時縮放畫面'}">
+                        <ToggleButton x:Name="FollowWindowSize" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '解析度跟隨視窗'}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="剪貼簿 複製 貼上 clipboard copy paste vnc" Header="{local:T '同步剪貼簿（VNC）'}">
+                        <ToggleButton x:Name="ClipboardSync" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '同步剪貼簿（VNC）'}"/>
+                    </HeaderedContentControl>
+                </StackPanel></Border>
+            </StackPanel>
+            <StackPanel Visibility="Collapsed">
+                <TextBlock Text="{local:T '檔案傳輸'}" Style="{StaticResource Heading}"/>
+                <Border Style="{StaticResource Card}"><StackPanel>
+                    <HeaderedContentControl x:Name="EditorRow" Style="{StaticResource Row}" BorderThickness="0" Header="{local:T '編輯遠端檔案的程式'}"
+                                               local:SettingSearch.Words="編輯器 記事本 更換 開啟 sftp editor notepad vs code edit file">
+                        <Button x:Name="Editor" Content="{local:T '選擇…'}" MinWidth="80" AutomationProperties.Name="{local:T '選擇編輯程式'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
             </StackPanel>
@@ -310,59 +378,89 @@
                 <TextBlock Text="{local:T '安全'}" Style="{StaticResource Heading}"/>
                 <TextBlock Text="{local:T '鎖定'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '啟動時用 Windows Hello 解鎖'}" BorderThickness="0">
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="鎖定 解鎖 指紋 臉部 pin windows hello lock unlock security" Header="{local:T '啟動時用 Windows Hello 解鎖'}">
                         <ToggleButton x:Name="RequireHello" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '啟動時用 Windows Hello 解鎖'}"/>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '閒置 10 分鐘自動鎖定'}"
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="鎖定 閒置 離開 idle lock timeout security" Header="{local:T '閒置 10 分鐘自動鎖定'}"
                                                Tag="{local:T '連線會在背景繼續'}">
                         <ToggleButton x:Name="IdleLock" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '閒置 10 分鐘自動鎖定'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
                 <TextBlock Text="{local:T '帳號與金鑰'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '共用登入帳號'}"
-                                               Tag="{local:T '多台伺服器共用同一組帳號密碼'}" BorderThickness="0">
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="帳號 密碼 登入 account password credential login" Header="{local:T '共用登入帳號'}"
+                                               Tag="{local:T '多台伺服器共用同一組帳號密碼'}">
                         <Button x:Name="Accounts" Content="{local:T '管理…'}" MinWidth="80" AutomationProperties.Name="{local:T '管理共用登入帳號…'}"/>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '已信任的主機金鑰'}">
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="指紋 金鑰 known_hosts host key fingerprint trust" Header="{local:T '已信任的主機金鑰'}">
                         <Button x:Name="KnownHosts" Content="{local:T '管理…'}" MinWidth="80" AutomationProperties.Name="{local:T '管理已信任的主機金鑰…'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
             </StackPanel>
             <StackPanel Visibility="Collapsed">
-                <TextBlock Text="{local:T '匯入與匯出'}" Style="{StaticResource Heading}"/>
+                <TextBlock Text="{local:T 'AI 助理'}" Style="{StaticResource Heading}"/>
+                <!-- 只在搜尋結果出現：這一頁要按「儲存」，不能只拿一項出來改 -->
+                <Border Style="{StaticResource Card}" local:SettingSearch.Only="True" Visibility="Collapsed"><StackPanel>
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0" Header="{local:T 'AI 助理'}"
+                                               local:SettingSearch.Words="人工智慧 金鑰 模型 上限 費用 回答語言 雲端 地端 claude anthropic api key model limit cost ollama openai local assistant language"
+                                               Tag="{local:T '回答語言、雲端 Claude、地端模型、API 金鑰與每月上限'}">
+                        <Button Content="{local:T '前往'}" MinWidth="80" Click="GoAi_Click" AutomationProperties.Name="{local:T 'AI 助理…'}"/>
+                    </HeaderedContentControl>
+                </StackPanel></Border>
+                <local:AiSettingsForm x:Name="AiForm"/>
+                <DockPanel Margin="0,0,0,14">
+                    <Button x:Name="SaveAi" DockPanel.Dock="Right" Content="{local:T '儲存'}" MinWidth="80" Style="{DynamicResource AccentButtonStyle}"/>
+                    <TextBlock Text="{local:T '這一頁改好後要按「儲存」'}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="4,0,16,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </DockPanel>
+            </StackPanel>
+            <StackPanel Visibility="Collapsed">
+                <TextBlock Text="{local:T '資料與備份'}" Style="{StaticResource Heading}"/>
                 <TextBlock Text="{local:T '匯出@@分組'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '匯出伺服器清單'}" BorderThickness="0">
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="備份 搬移 換電腦 export backup server list" Header="{local:T '匯出伺服器清單'}">
                         <Button x:Name="Export" Content="{local:T '匯出…'}" MinWidth="80" AutomationProperties.Name="{local:T '匯出伺服器清單…'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
                 <TextBlock Text="{local:T '匯入@@分組'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '伺服器清單或 .rdp 檔'}" BorderThickness="0">
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
+                                               local:SettingSearch.Words="還原 備份 rdp json import restore server list" Header="{local:T '伺服器清單或 .rdp 檔'}">
                         <Button x:Name="Import" Content="{local:T '匯入…'}" MinWidth="80" AutomationProperties.Name="{local:T '匯入伺服器清單或 .rdp 檔…'}"/>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T 'OpenSSH 設定檔'}">
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="匯入 ssh config import openssh" Header="{local:T 'OpenSSH 設定檔'}">
                         <Button x:Name="ImportOpenSsh" Content="{local:T '匯入…'}" MinWidth="80" AutomationProperties.Name="{local:T '從 OpenSSH 設定檔匯入…'}"/>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="PuTTY">
+                    <HeaderedContentControl Style="{StaticResource Row}"
+                                               local:SettingSearch.Words="匯入 putty import" Header="PuTTY">
                         <Button x:Name="ImportPutty" Content="{local:T '匯入…'}" MinWidth="80" AutomationProperties.Name="{local:T '從 PuTTY 匯入…'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
-            </StackPanel>
-            <StackPanel Visibility="Collapsed">
-                <TextBlock Text="{local:T 'AI 助理'}" Style="{StaticResource Heading}"/>
+                <TextBlock Text="{local:T '資料夾'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
-                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T 'AI 助理'}"
-                                               Tag="{local:T '雲端 Claude 或地端模型，預設關閉'}" BorderThickness="0">
-                        <Button x:Name="Ai" Content="{local:T '設定…'}" MinWidth="80" AutomationProperties.Name="{local:T 'AI 助理…'}"/>
+                    <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0" Header="{local:T '設定資料夾'}"
+                                               local:SettingSearch.Words="檔案 位置 appdata settings folder location"
+                                               Tag="{local:T '伺服器清單與所有設定都在這裡；密碼存在 Windows 認證管理員'}">
+                        <Button x:Name="OpenSettings" Content="{local:T '開啟'}" MinWidth="80" AutomationProperties.Name="{local:T '開啟設定資料夾'}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '記錄資料夾'}"
+                                               local:SettingSearch.Words="記錄 log 檔案 位置 logs folder session"
+                                               Tag="{local:T '終端機的記錄檔'}">
+                        <Button x:Name="OpenLogs" Content="{local:T '開啟'}" MinWidth="80" AutomationProperties.Name="{local:T '開啟記錄資料夾'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
             </StackPanel>
             <StackPanel x:Name="Shortcuts" Visibility="Collapsed">
                 <TextBlock Text="{local:T '快速鍵'}" Style="{StaticResource Heading}"/>
             </StackPanel>
-            </Grid>
+            </StackPanel>
+            </StackPanel>
         </ScrollViewer>
         </DockPanel>
         </Border>

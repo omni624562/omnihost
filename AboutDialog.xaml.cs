@@ -128,7 +128,7 @@ public partial class AboutDialog : Window
     void OpenLogs_Click(object sender, RoutedEventArgs e) => OpenFolder(SshView.LogFolder);
 
     /// <summary>用檔案總管開啟資料夾；還沒有就先建立（記錄資料夾要記錄過才會有）。</summary>
-    static void OpenFolder(string dir)
+    internal static void OpenFolder(string dir)
     {
         try
         {

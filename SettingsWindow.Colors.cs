@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace OmniHost;
 
-/// <summary>設定視窗的「外觀」：程式外觀、配色、強調色與字型；選了立刻套用。</summary>
+/// <summary>設定視窗的外觀與字型：程式外觀、配色、強調色、介面與終端機的字型；選了立刻套用。</summary>
 public partial class SettingsWindow
 {
     static readonly (string Hex, string Name)[] AccentPresets =
@@ -49,6 +49,7 @@ public partial class SettingsWindow
         static string Chosen(ComboBox box) => box.SelectedIndex > 0 ? (string)box.SelectedItem : "";
         int size = TerminalSizes.SelectedIndex + Appearance.MinSize;
         Appearance.Set(Appearance.Current with { UiFont = Chosen(UiFonts), CodeFont = Chosen(CodeFonts), TerminalSize = size == Appearance.DefaultSize ? 0 : size });
+        TerminalSample.FontSize = Appearance.TerminalSize;
     }
 
     void AddPalette(string key, string name)
@@ -119,6 +120,7 @@ public partial class SettingsWindow
             r.Content = Thumbnail((string)r.Tag, AutomationProperties.GetName(r));
         }
         ShowFonts();
+        TerminalSample.FontSize = Appearance.TerminalSize;
         ShowSwatch(Accents, AccentPresets, now.Accent);
         Appearance.Ink(HomeOther, Appearance.Paint(HomeBar));
         Appearance.Ink(RemoteOther, Appearance.Paint(RemoteBar));
@@ -127,7 +129,7 @@ public partial class SettingsWindow
     void Change(Appearance.Settings settings) { Appearance.Set(settings); Refresh(); }
 
     void Theme_Changed(object sender, SelectionChangedEventArgs e) { if (!_showing) Change(Appearance.Current with { Theme = (string)((ComboBoxItem)Themes.SelectedItem).Tag }); }
-    void Reset_Click(object sender, RoutedEventArgs e) => Change(new());
+    void Reset_Click(object sender, RoutedEventArgs e) => Change(new(CodeFont: Appearance.Current.CodeFont, TerminalSize: Appearance.Current.TerminalSize)); // 終端機的字型在另一頁
 
     void Accent_Click(object sender, RoutedEventArgs e) => PickAccent("");
     void PickAccent(string hex) => Change(Appearance.Current with { Accent = hex });

@@ -83,8 +83,10 @@ static class ColorTests
         await Task.Delay(300);
         T.Ok(Appearance.Current.Theme == "dark" && Of(bar.Background).ToString() == "#FF323232", "在設定選深色：主視窗的標題列立刻變深");
         T.Shot(d, "colors-dialog-dark");
+        Appearance.Set(Appearance.Current with { UiFont = "Arial", CodeFont = "Consolas", TerminalSize = 18 });
         T.Inv(d, "Reset_Click", null, null);
-        T.Eq(Appearance.Current, new Appearance.Settings(), "還原預設");
+        T.Eq(Appearance.Current, new Appearance.Settings(CodeFont: "Consolas", TerminalSize: 18), "還原預設：只還原這一頁，終端機的字型不動");
+        Appearance.Set(new());
         d.Close();
     }
 }

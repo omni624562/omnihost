@@ -149,7 +149,8 @@ static class LookTests
         T.Inv(w, "OpenHandleMenu");
         await T.Until(() => round != null, 5);
         var settings = round.Items.OfType<MenuItem>().Single(m => m.Items.Count > 0);
-        T.Ok(settings.Items.OfType<MenuItem>().Select(m => m.Header is TextBlock t ? t.Text : (string)m.Header).SequenceEqual(((Button)T.Fld(w, "SettingsButton")!).ContextMenu!.Items.OfType<MenuItem>().Select(m => (string)m.Header)), "圓鈕選單的「設定」和齒輪選單相同");
+        T.Ok(settings.Items.OfType<MenuItem>().Select(m => m.Header is TextBlock t ? t.Text : (string)m.Header).SequenceEqual(((Button)T.Fld(w, "SettingsButton")!).ContextMenu!.Items.OfType<MenuItem>().Where(m => !m.IsCheckable).Select(m => (string)m.Header)), "圓鈕選單的「設定」和齒輪面板的項目相同（開關磚除外）");
+        T.Ok(settings.Items[0] is MenuItem && settings.Items.OfType<Separator>().Count() == 1, "子選單沒有多出來的分隔線");
         // 分頁名稱和其他項目對齊、目前分頁的標記、分組與順序
         double X(MenuItem m) => ((FrameworkElement)m.Header).TranslatePoint(new Point(), round).X;
         var rows = round.Items.OfType<MenuItem>().ToList();
@@ -170,8 +171,8 @@ static class LookTests
                 if (PresentationSource.FromVisual((Visual)handle.Child) is HwndSource pill) T.Shot(pill.Handle, $"pill-{theme}{palette}");
                 T.Has(string.Join("|", round.Items.OfType<MenuItem>().TakeLast(2).Select(m => ((TextBlock)m.Header).Text)), T.Tr("最小化") + "|" + T.Tr("中斷連線"), "最後兩項是最小化、中斷連線");
             }
-        settings = round.Items.OfType<MenuItem>().Single(m => m.Items.Count > 0 && ((MenuItem)m.Items[0]!).Header is TextBlock first && first.Text == T.Tr("設定…"));
-        ((MenuItem)settings.Items[0]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        settings = round.Items.OfType<MenuItem>().Single(m => m.Items.Count > 0);
+        settings.Items.OfType<MenuItem>().Single(m => ((TextBlock)m.Header).Text == T.Tr("所有設定…")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         await Task.Delay(200);
         T.Ok(T.Fld(w, "_settings") is SettingsWindow { IsVisible: true }, "從圓鈕選單也能打開設定視窗");
         round.IsOpen = handle.IsOpen = false;
@@ -242,6 +243,142 @@ static class LookTests
         T.Eq(log.Visibility, Visibility.Collapsed, "停止記錄後按鈕收起來");
     }
 
+    /// <summary>畫面上看得到的設定（名稱）。</summary>
+    static List<string> Shown(SettingsWindow d)
+    {
+        d.UpdateLayout();
+        var found = new List<string>();
+        void Walk(DependencyObject o)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+            {
+                var c = VisualTreeHelper.GetChild(o, i);
+                if (c is HeaderedContentControl { IsVisible: true } row) found.Add((string)row.Header);
+                else Walk(c);
+            }
+        }
+        Walk(d.Pages);
+        return found;
+    }
+
+    static async Task Search(SettingsWindow d, Action<System.Windows.Controls.Primitives.ButtonBase> click, Func<string[]> saved)
+    {
+        T.Section("搜尋設定");
+        Appearance.Set(new("light", Palette: "forest"));
+        d.Sections.SelectedIndex = 3;
+        var before = Shown(d);
+        void Type(string text) { d.SearchBox.Text = text; d.UpdateLayout(); }
+        List<string> Paths() => [.. d.Pages.Children.Cast<Panel>().Where(p => p.IsVisible).Select(p => p.Children.OfType<TextBlock>().First()).Select(OverviewView.Shown)];
+        Type(T.Lang == "en" ? "notif" : "通知");
+        T.Ok(Shown(d).Contains(T.Tr("主機有狀況時通知")) && !Shown(d).Contains(T.Tr("字級")) && d.Sections.SelectedIndex == -1, "只列出符合的設定");
+        T.Eq(d.Found.Text, T.Tr("找到 {0} 項").Split("||")[^1].Replace("{0}", Shown(d).Count.ToString()), "寫出找到幾項");
+        T.Ok(Paths().Contains($"{T.Tr("程式@@分區")} › {T.Tr("通知與監看")}"), "依分區列出：" + string.Join("、", Paths()));
+        await Task.Delay(300);
+        T.Shot(d, "settings-search");
+        // 中英文的同義詞都找得到，不分介面語言
+        foreach (var (word, name) in new[] { ("滑鼠", "按右鍵跳出選單"), ("Font", "字級"), ("字體", "介面字型"), ("dark", "程式外觀"), ("palette", "強調色"), ("斷線", "背景分頁提醒"), ("tray", "關閉視窗時縮到通知區"), ("clipboard", "同步剪貼簿（VNC）"),
+                                             ("notepad", "編輯遠端檔案的程式"), ("密碼", "共用登入帳號"), ("備份", "匯出伺服器清單"), ("ollama", "AI 助理"), ("ＸＸ", ""), ("ssh copy", "按右鍵跳出選單") })
+        {
+            Type(word);
+            var shown = Shown(d);
+            if (name == "") T.Ok(shown.Count == 0 && d.Found.Text == T.Tr("找不到「{0}」").Replace("{0}", word), "找不到時說明");
+            else if (word != "palette") T.Ok(shown.Contains(T.Tr(name)), $"「{word}」找得到「{T.Tr(name)}」（共 {shown.Count} 項）");
+            else T.Ok(d.PaletteCards.IsVisible && !shown.Contains(T.Tr(name)), "配色卡片也找得到，沒有名稱的區塊不會漏");
+        }
+        T.Eq(string.Join(",", SettingSearch.Marks("SSH ssh sshd", ["ssh", "SSHD"])), "(0, 3),(4, 3),(8, 4)", "標出每一處，取最長的詞");
+        Type(T.Tr("剪貼簿"));
+        bool was = saved()[1] == "1";
+        click(d.ClipboardSync);
+        T.Ok(d.ClipboardSync.IsVisible && saved()[1] == (was ? "0" : "1"), "開關可以直接在結果裡改");
+        click(d.ClipboardSync);
+        Appearance.Set(new("dark", Palette: "forest"));
+        Type("ssh");
+        await Task.Delay(300);
+        T.Shot(d, "settings-search-dark");
+        Type("ai");
+        T.Ok(Shown(d).Contains(T.Tr("AI 助理")) && !d.AiForm.IsVisible && !d.SaveAi.IsVisible, "AI 助理要按儲存：結果只列一項，帶你過去");
+        T.Inv(d, "GoAi_Click", null, null);
+        T.Ok(d.AiForm.IsVisible && d.SaveAi.IsVisible && d.SearchBox.Text == "" && !d.Found.IsVisible && d.Sections.SelectedIndex == 7, "按「前往」到 AI 助理，並清掉搜尋");
+        T.Eq(Shown(d).Count, 0, "只在搜尋結果出現的那一項藏起來");
+        d.Sections.SelectedIndex = 3;
+        Type("vnc");
+        Type("");
+        T.Ok(Shown(d).SequenceEqual(before) && d.Sections.SelectedIndex == 3 && d.Pages.Children.OfType<FrameworkElement>().Count(p => p.IsVisible) == 1, "清掉搜尋文字：回到原本那一頁，設定都在");
+        d.Width = d.MinWidth;
+        d.Height = d.MinHeight;
+        await Task.Delay(200);
+        foreach (int i in new[] { 3, 7 }) { d.Sections.SelectedIndex = i; await Task.Delay(150); T.Shot(d, "settings-small-" + i); T.Ok(((FrameworkElement)d.Pages.Children[i]).ActualWidth <= d.PageScroll.ViewportWidth, $"最小的視窗，第 {i + 1} 頁寬度放得下"); }
+        (d.Width, d.Height) = (840, 680);
+        Appearance.Set(new());
+    }
+
+    static async Task Panel(MainWindow w, SettingsWindow d, ContextMenu menu, Func<string[]> saved)
+    {
+        T.Section("主機總覽的設定兩邊同步");
+        var watch = (HostWatch)T.Fld(w, "_watch")!;
+        var view = new OverviewView([], [], (TunnelManager)T.Fld(w, "_tunnelManager")!, "", watch);
+        var (interval, notify) = ((ComboBox)T.Fld(view, "Interval")!, (System.Windows.Controls.Primitives.ToggleButton)T.Fld(view, "Notify")!);
+        T.Ok(d.WatchInterval.SelectedIndex == 0 && !d.WatchNotifyRow.IsEnabled && d.WatchNotify.IsChecked == true, "一開始不自動更新，通知的開關不能按");
+        d.WatchInterval.SelectedIndex = 2;
+        T.Ok(watch.Minutes == 5 && interval.SelectedIndex == 2 && d.WatchNotifyRow.IsEnabled && notify.IsEnabled, "在設定改間隔：立刻生效，總覽分頁跟著變");
+        typeof(System.Windows.Controls.Primitives.ButtonBase).GetMethod("OnClick", T.F, [])!.Invoke(d.WatchNotify, null);
+        T.Ok(!watch.Notify && notify.IsChecked == false && watch.Minutes == 5, "在設定關掉通知：總覽分頁跟著變，間隔不動");
+        interval.SelectedIndex = 0;
+        T.Ok(watch.Minutes == 0 && d.WatchInterval.SelectedIndex == 0 && !watch.Notify, "在總覽分頁改：設定視窗跟著變");
+        T.Inv(view, "Stop");
+        watch.Set(0, true);
+        T.Ok(notify.IsChecked == false && d.WatchNotify.IsChecked == true, "關掉的總覽分頁不再跟著變");
+        T.Section("齒輪快速面板");
+        Task Press(MenuItem m) { typeof(MenuItem).GetMethod("OnClick", T.F, [])!.Invoke(m, null); return Task.Delay(100); } // 選單項目的 Click 在畫面更新之後才送出
+        MenuItem Tile(string name) => (MenuItem)T.Fld(w, name)!;
+        foreach (var (name, line, toggle) in new[] { ("QuickClipboard", 1, d.ClipboardSync), ("QuickFollow", 2, d.FollowWindowSize), ("QuickStatus", 13, d.ShowHostStatus), ("QuickAlerts", 14, d.TabAlerts) })
+        {
+            bool before = saved()[line] == "1";
+            T.Ok(Tile(name).IsChecked == before, name + "：顯示目前的設定");
+            await Press(Tile(name));
+            T.Ok(saved()[line] == (before ? "0" : "1") && toggle.IsChecked == !before, name + "：立刻存檔，開著的設定視窗跟著變");
+            await Press(Tile(name));
+            T.Ok(saved()[line] == (before ? "1" : "0") && Tile(name).IsChecked == before, name + "：再按一次還原");
+        }
+        ((Option)T.Fld(w, "IdleLock")!).IsChecked = true;
+        T.Ok(Tile("QuickLock").IsChecked, "閒置自動鎖定：跟著設定");
+        await Press(Tile("QuickLock"));
+        T.Ok(!Tile("QuickLock").IsChecked && saved()[10] == "0", "關掉閒置自動鎖定");
+        foreach (string theme in new[] { "light", "dark" })
+        {
+            Appearance.Set(new(theme, Palette: theme == "dark" ? "" : "forest"));
+            await ShotMenu(menu, "panel-" + theme);
+            T.Eq(Tile("QuickDark").IsChecked, theme == "dark", "深色磚顯示目前的外觀：" + theme);
+        }
+        menu.PlacementTarget = (Button)T.Fld(w, "SettingsButton")!;
+        for (int i = 0; i < 5 && !menu.IsOpen; i++) { menu.IsOpen = true; await Task.Delay(300); }
+        var tiles = menu.Items.OfType<MenuItem>().Where(m => m.IsCheckable).ToList();
+        T.Ok(tiles.Select(m => Math.Round(m.TranslatePoint(new Point(), menu).Y)).Distinct().Count() == 2 && tiles.All(m => m.ActualWidth == 110), "六個開關排成兩列、每列三個");
+        foreach (var t in tiles.Select(m => (Tile: m, Text: Inside(m).OfType<TextBlock>().Last())))
+        {
+            var need = new TextBlock { Text = t.Text.Text, FontSize = 12, FontFamily = t.Text.FontFamily, TextWrapping = TextWrapping.Wrap };
+            need.Measure(new Size(t.Text.ActualWidth + 0.5, double.PositiveInfinity));
+            T.Ok(need.DesiredSize.Height <= 34, $"磚的文字最多兩行（{t.Text.Text}：{need.DesiredSize.Height:0}）");
+        }
+        await Press(Tile("QuickDark"));
+        T.Ok(Appearance.Current.Theme == "light" && !Appearance.IsDark && (string)((ComboBoxItem)d.Themes.SelectedItem).Tag == "light", "按深色磚：換成淺色，設定視窗跟著變");
+        await Press(Tile("QuickDark"));
+        T.Ok(Appearance.Current.Theme == "dark" && Appearance.IsDark, "再按一次換成深色");
+        T.Eq(menu.Items.OfType<MenuItem>().Last().InputGestureText, AboutDialog.Version, "「關於」右邊是版本號");
+        menu.IsOpen = false;
+        Appearance.Set(new());
+    }
+
+    static IEnumerable<DependencyObject> Inside(DependencyObject o)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+        {
+            var c = VisualTreeHelper.GetChild(o, i);
+            yield return c;
+            foreach (var x in Inside(c)) yield return x;
+        }
+    }
+
     static async Task Settings(MainWindow w)
     {
         T.Section("設定視窗");
@@ -253,12 +390,16 @@ static class LookTests
         }
         string[] Saved() => System.IO.File.ReadAllLines(System.IO.Path.Combine(T.Data, "settings.txt"));
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
-        ((MenuItem)menu.Items[0]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Items.OfType<MenuItem>().Single(m => (string)m.Header == T.Tr("所有設定…")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         var d = Window()!;
-        T.Ok(d is { IsVisible: true }, "選單的「設定…」打開設定視窗");
+        T.Ok(d is { IsVisible: true }, "齒輪面板的「所有設定…」打開設定視窗");
         T.Inv(w, "Settings_Click", null, null);
         T.Ok(Application.Current.Windows.OfType<SettingsWindow>().Count() == 1, "再按一次不會多開一個");
         T.Eq(d.Pages.Children.Count, d.Sections.Items.Count, "每個分區都有一頁");
+        T.Eq(string.Join(",", d.Sections.Items.Cast<ListBoxItem>().Select((s, i) => (s.Tag, i)).Where(s => s.Tag != null).Select(s => s.Tag + ":" + s.i)),
+             $"{T.Tr("程式@@分區")}:0,{T.Tr("連線@@分區")}:3,{T.Tr("管理@@分區")}:6", "左邊分成三群");
+        for (int i = 0; i < d.Pages.Children.Count; i++)
+            T.Eq(((Panel)d.Pages.Children[i]).Children.OfType<TextBlock>().First().Text, System.Windows.Automation.AutomationProperties.GetName((ListBoxItem)d.Sections.Items[i]!), $"第 {i + 1} 頁的標題和左邊相同");
         T.Eq(d.Shortcuts.Children.Count, 7, "快速鍵頁有三組");
 
         foreach (string theme in new[] { "light", "dark" })
@@ -296,6 +437,9 @@ static class LookTests
         T.Ok(d.IdleLock.IsChecked == true, "程式改了設定，開關跟著變（沒通過 Windows Hello 時會退回）");
         Click(d.IdleLock);
         T.Ok(d.IdleLock.IsChecked == false && Saved()[10] == "0", "關掉自動鎖定");
+
+        await Search(d, Click, Saved);
+        await Panel(w, d, menu, Saved);
 
         string language = Saved()[12];
         d.Languages.SelectedIndex = 0;

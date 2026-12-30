@@ -9,6 +9,7 @@ sealed class HostWatch(DiskHistory? history = null, HostChanges? changes = null)
     public HostChanges Changes { get; } = changes ?? new();
     /// <summary>可以選的間隔（分鐘），0 = 不自動更新。</summary>
     public static readonly int[] Choices = [0, 1, 5, 15, 30];
+    public static string Name(int minutes) => minutes == 0 ? L.T("不自動更新") : L.F($"每 {minutes} 分鐘更新");
     const int Clear = 85; // 降到這個以下才算恢復，免得在 90% 上下時一直通知
 
     public int Minutes { get; private set; }

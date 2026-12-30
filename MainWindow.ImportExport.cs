@@ -34,7 +34,7 @@ public partial class MainWindow
         public Dictionary<string, bool> Switches { get; set; } = [];
     }
 
-    /// <summary>跟著匯出檔走的開關：設定的「連線」分區。安全、語言、AI 與關閉視窗的方式由每台電腦自己決定。</summary>
+    /// <summary>跟著匯出檔走的開關：終端機、遠端桌面與背景分頁提醒。安全、語言、AI 與關閉視窗的方式由每台電腦自己決定。</summary>
     (string Name, Option Option, RoutedEventHandler Changed)[] Carried =>
         [(nameof(FollowWindowSize), FollowWindowSize, FollowWindowSize_Click), (nameof(ClipboardSync), ClipboardSync, (_, _) => SaveSettings()), (nameof(ShowHostStatus), ShowHostStatus, ShowHostStatus_Click),
          (nameof(TerminalMenuOn), TerminalMenuOn, TerminalMenuOn_Click), (nameof(TabAlerts), TabAlerts, TabAlerts_Click)];

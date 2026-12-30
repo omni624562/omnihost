@@ -674,7 +674,7 @@ static class UiTests
         T.Section("關於 OmniHost");
         var menu = ((Button)T.Fld(w, "SettingsButton")!).ContextMenu!;
         T.Eq((menu.Items[^1] as MenuItem)?.Header as string, T.Tr("關於 OmniHost…"), "設定選單最下面有「關於 OmniHost…」");
-        T.Eq(menu.Items.OfType<MenuItem>().Count(), 5, "設定選單只有 5 項，其他都在設定視窗");
+        T.Eq(menu.Items.OfType<MenuItem>().Count(m => m.IsCheckable) + "+" + menu.Items.OfType<MenuItem>().Count(m => !m.IsCheckable), "6+5", "齒輪面板有 6 個開關和 5 個項目，其他都在設定視窗");
         // 選單視窗顯示後，每次畫面更新時看它離定位多遠：系統樣式會從上方 90 滑下來，應該一出現就在定位
         double moved = 0;
         FrameworkElement? watched = null;

@@ -215,6 +215,8 @@ static class MoreTests
         foreach (string name in new[] { "Themes", "UiFonts", "CodeFonts", "TerminalSizes" })
         {
             var list = (ComboBox)T.Fld(fonts, name)!;
+            ((ListBox)T.Fld(fonts, "Sections")!).SelectedIndex = name is "CodeFonts" or "TerminalSizes" ? 3 : 1; // 終端機的字型在「終端機」
+            fonts.UpdateLayout();
             var place = Inside<ContentPresenter>(list).First(p => p.TemplatedParent == list);
             double room = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(place).Width - place.Margin.Left - place.Margin.Right;
             // 字型名稱長短不一，只看預設那一項；其他選單每一項都要放得下
@@ -228,6 +230,8 @@ static class MoreTests
         code.SelectedItem = "Consolas";
         sizes.SelectedItem = "18";
         T.Eq(await Now(), "\"'Consolas'|18\"", "開著的終端機立刻換");
+        T.Eq(((TextBlock)T.Fld(fonts, "TerminalSample")!).FontSize, 18, "預覽跟著換字級");
+        ((ListBox)T.Fld(fonts, "Sections")!).SelectedIndex = 1;
         T.Has(w.TryFindResource("CodeFont")!.ToString()!, "Consolas", "視窗裡的程式碼也換");
         ui.SelectedItem = "Microsoft JhengHei UI";
         T.Ok(w.FontFamily.Source.StartsWith("Microsoft JhengHei UI") && fonts.FontFamily.Source.StartsWith("Microsoft JhengHei UI") && ((TextBlock)T.Fld(w, "StatusText")!).FontFamily.Source.StartsWith("Microsoft JhengHei UI"), "介面字型立刻套用到開著的視窗");
@@ -248,6 +252,9 @@ static class MoreTests
         ((ScrollViewer)T.Fld(fonts, "PageScroll")!).ScrollToEnd();
         await Task.Delay(200);
         T.Shot(fonts, "settings-fonts-2");
+        ((ListBox)T.Fld(fonts, "Sections")!).SelectedIndex = 3;
+        await Task.Delay(200);
+        T.Shot(fonts, "settings-fonts-3");
         T.Shot(w, "terminal-fonts");
         T.Inv(w, "SelectTab", home);
         await Task.Delay(200);
@@ -255,7 +262,10 @@ static class MoreTests
         T.Inv(w, "SelectTab", first);
         T.Eq((Appearance.Settings)T.Static("Appearance", "Load")!, Appearance.Current, "重新啟動後還在");
         T.Inv(fonts, "Reset_Click", null, null);
-        T.Eq(await Now(), "\"'Cascadia Mono'|14\"", "還原預設");
+        T.Ok(ui.SelectedIndex == 0 && code.SelectedIndex > 0, "還原預設：只還原外觀那一頁，終端機的字型不動");
+        code.SelectedIndex = 0;
+        sizes.SelectedIndex = 6;
+        T.Eq(await Now(), "\"'Cascadia Mono'|14\"", "終端機的字型選回預設");
         T.Ok(ui.SelectedIndex == 0 && code.SelectedIndex == 0 && sizes.SelectedIndex == 6 && w.FontFamily.Source == SystemFonts.MessageFontFamily.Source, "選項也回到預設");
         fonts.Close();
 

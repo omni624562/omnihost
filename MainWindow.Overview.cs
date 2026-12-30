@@ -14,7 +14,7 @@ public partial class MainWindow
     void StartWatch(int minutes, bool notify)
     {
         _watch.Set(minutes, notify);
-        _watch.Changed += () => { ResetWatchTimer(); SaveSettings(); };
+        _watch.Changed += () => { ResetWatchTimer(); SaveSettings(); ShowWatchSettings(); };
         _watch.Alert += (title, text) => ShowNotice(title, text, () =>
         {
             ShowFromTray();

@@ -187,6 +187,10 @@ static class EditorStore
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>編輯程式的名稱；不是常見的那幾個就用檔名。</summary>
+    public static string Name(string path) =>
+        Installed().FirstOrDefault(i => string.Equals(i.path, path, StringComparison.OrdinalIgnoreCase)).name ?? Path.GetFileNameWithoutExtension(path);
+
     /// <summary>這台電腦上找得到的編輯程式。</summary>
     public static List<(string name, string path)> Installed()
     {
