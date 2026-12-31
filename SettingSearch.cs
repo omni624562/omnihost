@@ -28,7 +28,11 @@ public static class SettingSearch
     public static string[]? GetTerms(DependencyObject o) => (string[]?)o.GetValue(TermsProperty);
     public static void SetTerms(DependencyObject o, string[]? value) => o.SetValue(TermsProperty, value);
 
-    public static bool Match(string text, string[] terms) => terms.All(t => text.Contains(t, StringComparison.CurrentCultureIgnoreCase));
+    public static bool Match(string text, string[] terms) => terms.All(t => Has(text, t));
+
+    /// <summary>中文通常不打空白：「深色模式」拆成「深色」「模式」都有也算。</summary>
+    static bool Has(string text, string term) => text.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+        term.Any(c => c > '\u2E80') && Enumerable.Range(2, Math.Max(0, term.Length - 3)).Any(i => text.Contains(term[..i], StringComparison.CurrentCultureIgnoreCase) && Has(text, term[i..]));
 
     /// <summary>要標出來的範圍（起點、長度），依序且不重疊。</summary>
     internal static List<(int Start, int Length)> Marks(string text, string[] terms)

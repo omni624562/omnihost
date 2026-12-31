@@ -126,7 +126,8 @@ static class UiTests
         string known = AppPaths.File("known_hosts.txt");
         string knownBefore = File.Exists(known) ? File.ReadAllText(known) : "";
         foreach (string json2 in new[] { """{"Version":1,"Servers":[{"Kind":2,"Name":"imp-nl","Host":"a\nssh:127.0.0.9:22 SHA256:x\nb","Port":1,"User":"u"}]}""",
-                                         """{"Version":1,"Tunnels":[{"Name":"imp-nl","Host":"a\nb","Port":1,"User":"u"}],"Servers":[{"Kind":2,"Name":"imp-ok","Host":"127.0.0.15","Port":1,"User":"u"}]}""" })
+                                         """{"Version":1,"Tunnels":[{"Name":"imp-nl","Host":"a\nb","Port":1,"User":"u"}],"Servers":[{"Kind":2,"Name":"imp-ok","Host":"127.0.0.15","Port":1,"User":"u"}]}""",
+                                         """{"Version":1,"Accounts":[{"Id":"11111111-1111-1111-1111-111111111111","Name":"imp-acc","User":"ops\nx"}],"Servers":[{"Kind":2,"Name":"imp-acc","Host":"127.0.0.16","Port":1,"User":"u","AccountId":"11111111-1111-1111-1111-111111111111"}]}""" })
         {
             File.WriteAllText(bad, json2);
             bot = new DialogBot(w, "json-newline", T.IdOk);

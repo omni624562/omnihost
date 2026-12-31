@@ -18,8 +18,33 @@ public partial class SettingsWindow : Window
         Editor.Click += (_, _) => { if (new EditorDialog { Owner = this }.ShowDialog() == true) ShowEditor(); };
         OpenSettings.Click += (_, _) => AboutDialog.OpenFolder(AppPaths.DataDir);
         OpenLogs.Click += (_, _) => AboutDialog.OpenFolder(SshView.LogFolder);
-        AiSettings.Changed += AiForm.Load; // 從 AI 面板打開的設定視窗改過
-        Closed += (_, _) => AiSettings.Changed -= AiForm.Load;
+        Activated += (_, _) => ShowEditor(); // 可能剛從檔案分頁換過
+        void Reload() { if (!AiForm.IsDirty) AiForm.Load(); } // 從 AI 面板打開的設定視窗改過；這裡正在改的不能蓋掉
+        AiSettings.Changed += Reload;
+        Closed += (_, _) => AiSettings.Changed -= Reload;
+        Closing += (_, e) => e.Cancel = !AiSaved() && !_closeNow;
+    }
+
+    bool _closeNow, _asking;
+
+    /// <summary>不問就關閉（鎖定、Windows 登出），還沒儲存的修改會放掉。</summary>
+    internal void CloseNow()
+    {
+        _closeNow = true;
+        if (!_asking) Close(); // 正在問要不要儲存：問完就會關閉
+    }
+
+    /// <summary>AI 助理那一頁有還沒儲存的修改時先問；false = 回去繼續編輯。</summary>
+    bool AiSaved()
+    {
+        if (_closeNow || !AiForm.IsDirty) return true;
+        _asking = true;
+        var answer = ConfirmDialog.Ask(this, L.T("AI 助理"), L.T("AI 助理的設定改過了，還沒儲存。"), L.T("儲存"), L.T("不儲存"), L.T("繼續編輯"));
+        _asking = false;
+        if (answer == MessageBoxResult.No) return true;
+        if (answer == MessageBoxResult.Yes && AiForm.Save()) { AiSettings.NotifyChanged(); return true; }
+        if (!_closeNow) GoAi_Click(this, new RoutedEventArgs());
+        return false;
     }
 
     void ShowEditor() => EditorRow.Tag = EditorStore.Load() is { } path ? EditorStore.Name(path) : L.T("還沒選；第一次編輯時會問");
@@ -43,7 +68,9 @@ public partial class SettingsWindow : Window
                     cap.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush");
                     line.Children.Add(cap);
                 }
-                list.Children.Add(new HeaderedContentControl { Style = (Style)FindResource("Row"), Header = name, Tag = note, Content = line, BorderThickness = new Thickness(0, list.Children.Count == 0 ? 0 : 1, 0, 0) });
+                var row = new HeaderedContentControl { Style = (Style)FindResource("Row"), Header = name, Tag = note, Content = line, BorderThickness = new Thickness(0, list.Children.Count == 0 ? 0 : 1, 0, 0) };
+                SettingSearch.SetWords(row, $"快捷鍵 熱鍵 鍵盤 按鍵 keyboard shortcut hotkey {keys} {keys.Replace(' ', '+')}");
+                list.Children.Add(row);
             }
             Shortcuts.Children.Add(new Border { Style = (Style)FindResource("Card"), Child = list });
         }

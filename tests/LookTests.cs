@@ -277,7 +277,9 @@ static class LookTests
         T.Shot(d, "settings-search");
         // 中英文的同義詞都找得到，不分介面語言
         foreach (var (word, name) in new[] { ("滑鼠", "按右鍵跳出選單"), ("Font", "字級"), ("字體", "介面字型"), ("dark", "程式外觀"), ("palette", "強調色"), ("斷線", "背景分頁提醒"), ("tray", "關閉視窗時縮到通知區"), ("clipboard", "同步剪貼簿（VNC）"),
-                                             ("notepad", "編輯遠端檔案的程式"), ("密碼", "共用登入帳號"), ("備份", "匯出伺服器清單"), ("ollama", "AI 助理"), ("ＸＸ", ""), ("ssh copy", "按右鍵跳出選單") })
+                                             ("notepad", "編輯遠端檔案的程式"), ("密碼", "共用登入帳號"), ("備份", "匯出伺服器清單"), ("ollama", "AI 助理"), ("ＸＸ", ""), ("ssh copy", "按右鍵跳出選單"),
+                                             ("深色模式", "程式外觀"), ("字型大小", "字級"), ("右鍵選單", "按右鍵跳出選單"), ("API金鑰", "AI 助理"), ("共用帳號", "共用登入帳號"), ("螢幕解析度", "解析度跟隨視窗"), ("文字編輯器", "編輯遠端檔案的程式"),
+                                             ("快捷鍵", "全螢幕"), ("ctrl+shift+c", "複製"), ("hotkey", "快速連線"), ("update", "主機總覽自動更新"), ("notifications", "背景分頁提醒"), ("scaling", "解析度跟隨視窗"), ("深色ＸＸ", "") })
         {
             Type(word);
             var shown = Shown(d);
@@ -319,8 +321,15 @@ static class LookTests
         var view = new OverviewView([], [], (TunnelManager)T.Fld(w, "_tunnelManager")!, "", watch);
         var (interval, notify) = ((ComboBox)T.Fld(view, "Interval")!, (System.Windows.Controls.Primitives.ToggleButton)T.Fld(view, "Notify")!);
         T.Ok(d.WatchInterval.SelectedIndex == 0 && !d.WatchNotifyRow.IsEnabled && d.WatchNotify.IsChecked == true, "一開始不自動更新，通知的開關不能按");
+        d.Sections.SelectedIndex = 2;
+        d.UpdateLayout();
+        double Dim() => ((UIElement)VisualTreeHelper.GetChild(d.WatchNotifyRow, 0)).Opacity;
+        T.Ok(Dim() < 0.6, "不能按的時候看起來是淡的");
+        await Task.Delay(200);
+        T.Shot(d, "watch-disabled");
         d.WatchInterval.SelectedIndex = 2;
         T.Ok(watch.Minutes == 5 && interval.SelectedIndex == 2 && d.WatchNotifyRow.IsEnabled && notify.IsEnabled, "在設定改間隔：立刻生效，總覽分頁跟著變");
+        T.Ok(Dim() == 1, "可以按了就恢復");
         typeof(System.Windows.Controls.Primitives.ButtonBase).GetMethod("OnClick", T.F, [])!.Invoke(d.WatchNotify, null);
         T.Ok(!watch.Notify && notify.IsChecked == false && watch.Minutes == 5, "在設定關掉通知：總覽分頁跟著變，間隔不動");
         interval.SelectedIndex = 0;

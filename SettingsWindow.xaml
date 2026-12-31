@@ -45,7 +45,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="HeaderedContentControl">
-                        <Border MinHeight="56" Padding="16,11" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                        <Border x:Name="Body" MinHeight="56" Padding="16,11" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
@@ -58,6 +58,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Note" Property="Visibility" Value="Collapsed"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value="0.45"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -221,7 +222,7 @@
                         </ComboBox>
                     </HeaderedContentControl>
                     <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="16,14,8,6"
-                            local:SettingSearch.Words="配色 風格 主題 顏色 palette theme color colour scheme">
+                            local:SettingSearch.Words="配色 風格 主題 顏色 背景 palette theme color colour scheme">
                         <StackPanel>
                             <TextBlock Text="{local:T '配色@@風格'}" FontWeight="Medium" Margin="0,0,0,10"/>
                             <WrapPanel x:Name="PaletteCards"/>
@@ -301,17 +302,17 @@
                 <TextBlock Text="{local:T '通知與監看'}" Style="{StaticResource Heading}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
-                                               local:SettingSearch.Words="通知 提醒 鈴鐺 斷線 完成 notification alert bell background tab" Header="{local:T '背景分頁提醒'}"
+                                               local:SettingSearch.Words="通知 提醒 鈴鐺 斷線 完成 notifications alert bell background tab" Header="{local:T '背景分頁提醒'}"
                                                Tag="{local:T '沒在看的分頁連線中斷，或 SSH 指令執行超過 10 秒後完成時，在分頁標上鈴鐺並跳出 Windows 通知'}">
                         <ToggleButton x:Name="TabAlerts" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '背景分頁提醒'}"/>
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="{local:T '主機總覽自動更新'}"
-                                               local:SettingSearch.Words="監看 監控 定時 間隔 分鐘 monitor watch overview refresh interval auto"
+                                               local:SettingSearch.Words="監看 監控 定時 間隔 分鐘 monitor watch overview refresh update interval auto"
                                                Tag="{local:T '定時登入每台 SSH 主機查用量與狀態；關掉總覽分頁也會繼續，直到 OmniHost 結束'}">
                         <ComboBox x:Name="WatchInterval" MinWidth="170" AutomationProperties.Name="{local:T '主機總覽自動更新'}"/>
                     </HeaderedContentControl>
                     <HeaderedContentControl x:Name="WatchNotifyRow" Style="{StaticResource Row}" Header="{local:T '主機有狀況時通知'}"
-                                               local:SettingSearch.Words="監看 警告 磁碟 記憶體 憑證 容器 服務 warning notification disk memory certificate container service host"
+                                               local:SettingSearch.Words="監看 警告 磁碟 記憶體 憑證 容器 服務 warning notifications alert disk memory certificate container service host"
                                                Tag="{local:T '用量超過 90%、服務失敗、容器異常、憑證 7 天內到期（每天查一次），或連續兩次都連不上時通知；同一件事恢復之前不會重複通知'}">
                         <ToggleButton x:Name="WatchNotify" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '主機有狀況時通知'}"/>
                     </HeaderedContentControl>
@@ -332,7 +333,7 @@
                         <ComboBox x:Name="CodeFonts" Width="230" AutomationProperties.Name="{local:T '終端機與程式碼字型'}" SelectionChanged="Font_Changed"/>
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}"
-                                               local:SettingSearch.Words="字體大小 文字大小 放大 縮小 ssh terminal font size zoom" Header="{local:T '字級'}"
+                                               local:SettingSearch.Words="字體大小 字型大小 文字大小 放大 縮小 ssh terminal font size zoom" Header="{local:T '字級'}"
                                                Tag="{local:T '只調整一台：在它的終端機按 Ctrl+= 或 Ctrl+-，按 Ctrl+0 恢復'}">
                         <ComboBox x:Name="TerminalSizes" Width="150" AutomationProperties.Name="{local:T '終端機字級'}" SelectionChanged="Font_Changed"/>
                     </HeaderedContentControl>
@@ -340,7 +341,7 @@
                 <TextBlock Text="{local:T '操作'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
-                                               local:SettingSearch.Words="滑鼠 右鍵 複製 貼上 ssh right click mouse menu copy paste" Header="{local:T '按右鍵跳出選單'}"
+                                               local:SettingSearch.Words="滑鼠 右鍵 選單 複製 貼上 ssh right click mouse menu copy paste" Header="{local:T '按右鍵跳出選單'}"
                                                Tag="{local:T '關閉時，有選取文字就複製，沒有就貼上。按住 Shift 再按右鍵是另一種'}">
                         <ToggleButton x:Name="TerminalMenuOn" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '按右鍵跳出選單'}"/>
                     </HeaderedContentControl>
@@ -355,7 +356,7 @@
                 <TextBlock Text="{local:T '遠端桌面'}" Style="{StaticResource Heading}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
-                                               local:SettingSearch.Words="解析度 縮放 大小 rdp resolution scale resize window" Header="{local:T '解析度跟隨視窗'}"
+                                               local:SettingSearch.Words="螢幕 解析度 縮放 大小 rdp screen resolution scale scaling resize window" Header="{local:T '解析度跟隨視窗'}"
                                                Tag="{local:T '遠端桌面改成視窗的解析度；關閉時縮放畫面'}">
                         <ToggleButton x:Name="FollowWindowSize" Style="{StaticResource Switch}" AutomationProperties.Name="{local:T '解析度跟隨視窗'}"/>
                     </HeaderedContentControl>
@@ -369,7 +370,7 @@
                 <TextBlock Text="{local:T '檔案傳輸'}" Style="{StaticResource Heading}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl x:Name="EditorRow" Style="{StaticResource Row}" BorderThickness="0" Header="{local:T '編輯遠端檔案的程式'}"
-                                               local:SettingSearch.Words="編輯器 記事本 更換 開啟 sftp editor notepad vs code edit file">
+                                               local:SettingSearch.Words="文字 編輯器 記事本 更換 開啟 sftp editor notepad vs code edit file">
                         <Button x:Name="Editor" Content="{local:T '選擇…'}" MinWidth="80" AutomationProperties.Name="{local:T '選擇編輯程式'}"/>
                     </HeaderedContentControl>
                 </StackPanel></Border>
@@ -391,7 +392,7 @@
                 <TextBlock Text="{local:T '帳號與金鑰'}" Style="{StaticResource GroupTitle}"/>
                 <Border Style="{StaticResource Card}"><StackPanel>
                     <HeaderedContentControl Style="{StaticResource Row}" BorderThickness="0"
-                                               local:SettingSearch.Words="帳號 密碼 登入 account password credential login" Header="{local:T '共用登入帳號'}"
+                                               local:SettingSearch.Words="共用 帳號 密碼 登入 account password credential login" Header="{local:T '共用登入帳號'}"
                                                Tag="{local:T '多台伺服器共用同一組帳號密碼'}">
                         <Button x:Name="Accounts" Content="{local:T '管理…'}" MinWidth="80" AutomationProperties.Name="{local:T '管理共用登入帳號…'}"/>
                     </HeaderedContentControl>

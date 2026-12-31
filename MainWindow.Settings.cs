@@ -28,6 +28,7 @@ public partial class MainWindow
 
     void Settings_Click(object sender, RoutedEventArgs e)
     {
+        if (_locked) return;
         if (_settings != null)
         {
             if (_settings.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(_settings);

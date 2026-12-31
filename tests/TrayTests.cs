@@ -101,11 +101,51 @@ static class TrayTests
         T.Ok(T.Fld(w, "_settings") is SettingsWindow { IsVisible: true }, "「設定…」：打開設定視窗");
         (T.Fld(w, "_settings") as SettingsWindow)?.Close();
 
+        // 問要不要結束時，又從通知區開啟或結束：WPF 這時不允許打開或關閉主視窗，不能當掉
+        async Task<string> AskExit(Action during)
+        {
+            _ = w.Dispatcher.BeginInvoke(() => Menu(w).Items.OfType<MenuItem>().Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
+            ConfirmDialog? Dialog() => Application.Current.Windows.OfType<ConfirmDialog>().SingleOrDefault(d => d.IsVisible);
+            if (!await T.Until(() => Dialog() != null, 5)) return "";
+            string text = Dialog()!.FullText;
+            during();
+            await Task.Delay(300);
+            Dialog()?.Answer(MessageBoxResult.Cancel);
+            await Task.Delay(300);
+            return text;
+        }
+        if (connected)
+        {
+            string error = "";
+            string text = await AskExit(() =>
+            {
+                try { T.Inv(w, "ShowFromTray"); foreach (var i in Menu(w).Items.OfType<MenuItem>().Where(m => Name(m) == open || Name(m) == exit || Name(m) == settings)) i.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); }
+                catch (Exception ex) { error = (ex.InnerException ?? ex).Message; }
+            });
+            T.Ok(text.Contains(ssh.DisplayName) && error == "", "正在問要不要結束時再按開啟、設定、結束：不會當掉 " + error);
+            T.Ok(w.IsVisible && T.Fld(w, "_settings") == null, "按取消就繼續使用");
+        }
+
         for (int i = 10; i < 60; i++) servers.Add(new ServerProfile { Kind = ServerKind.Rdp, Name = $"host_{i}", Host = "127.0.0.1", Port = 1 });
         T.Ok(Menu(w).Items.Count <= 14, "60 台：選單不會變長");
         await Shot(w, "tray-many", T.Tr("其他伺服器（{0}）").Split('{')[0]);
 
+        var left = Menu(w);
+        (left.PlacementTarget, left.Placement) = (w, System.Windows.Controls.Primitives.PlacementMode.Center);
+        for (int i = 0; i < 5 && !left.IsOpen; i++) { left.IsOpen = true; await Task.Delay(300); }
+        T.Ok(left.IsOpen, "（準備）鎖定時選單開著");
         T.Inv(w, "Lock");
+        T.Ok(!left.IsOpen, "鎖定時關掉已經打開的選單");
+        T.Notices.Clear();
+        T.Inv(w, "ShowNotice", "secret-host", "secret text", (Action)(() => { }));
+        T.Ok(T.Notices.Count == 1 && !(T.Notices[0].Item1 + T.Notices[0].Item2).Contains("secret"), "鎖定中的通知不露出伺服器名稱");
+        if (connected)
+        {
+            string text = await AskExit(() => { });
+            T.Ok(text.Length > 0 && !text.Contains(ssh.DisplayName), "鎖定中結束：只說有幾個連線，不列名稱：" + text);
+        }
+        T.Inv(w, "Settings_Click", null, null);
+        T.Ok(T.Fld(w, "_settings") == null, "鎖定中打不開設定");
         T.Ok(Names(Menu(w)).SequenceEqual([open, "－", exit]), "鎖定中：只能開啟或結束，看不到伺服器：" + string.Join("｜", Names(Menu(w))));
     }
 }

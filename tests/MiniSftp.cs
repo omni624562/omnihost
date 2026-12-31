@@ -12,6 +12,8 @@ sealed class MiniSftp(Action<byte[]> send)
     public static volatile bool Hold;
     /// <summary>這個路徑不能刪除（沒有權限）。</summary>
     public static volatile string Locked = "";
+    /// <summary>這個路徑寫不進去（磁碟滿了）：開檔時已經清空，寫入才失敗。</summary>
+    public static volatile string Full = "";
     /// <summary>這個資料夾不能列出內容（沒有權限）。</summary>
     public static volatile string Denied = "";
 
@@ -101,6 +103,7 @@ sealed class MiniSftp(Action<byte[]> send)
                 Count(count); ReadBytes += count;
                 Reply(new MiniSsh.W().B(103).U(id).S(node.Data[from..(from + count)]));
                 break;
+            case 6 when path == Full: Status(id, 4); break;
             case 6:
                 r.U(); int at = (int)r.U(); var data = r.S();
                 Count(data.Length); Written += data.Length;

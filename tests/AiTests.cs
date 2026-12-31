@@ -275,6 +275,44 @@ static class AiTests
             open.Close();
         }
         await SaveFromSettings();
+
+        T.Section("AI 設定還沒儲存就關閉");
+        async Task<SettingsWindow?> Leave(string limit, int answer, string shot)
+        {
+            if (T.Fld(w, "_settings") == null) T.Inv(w, "Settings_Click", null, null);
+            var open = (SettingsWindow)T.Fld(w, "_settings")!;
+            ((TextBox)T.Fld(open.AiForm, "LimitBox")!).Text = limit;
+            var bot = new DialogBot(w, shot, answer);
+            open.Close();
+            var asked = await bot.Done(1);
+            T.Ok(asked.Count == 1 && asked[0].Contains(T.Tr("AI 助理的設定改過了，還沒儲存。")), "關閉前先問");
+            return (SettingsWindow?)T.Fld(w, "_settings");
+        }
+        T.Ok(await Leave("31", T.IdCancel, "ai-leave") is { IsVisible: true } still && still.AiForm.IsVisible && s.MonthlyLimit == 25, "繼續編輯：視窗還在，切到那一頁");
+        T.Ok(await Leave("31", T.IdNo, "ai-leave-no") == null && s.MonthlyLimit == 25, "不儲存：關閉，設定不變");
+        T.Ok(await Leave("31", T.IdYes, "ai-leave-yes") == null && s.MonthlyLimit == 31, "儲存：存好再關閉");
+        T.Ok(await Leave("x", T.IdYes, "ai-leave-bad") is { IsVisible: true } wrong && Error(wrong.AiForm) == T.Tr("每月上限要填大於 0 的數字"), "填錯時不關閉，並說明");
+        T.Ok(await Leave("32", T.IdNo, "ai-leave-same") == null, "（收尾）") ;
+        T.Inv(w, "Settings_Click", null, null);
+        ((SettingsWindow)T.Fld(w, "_settings")!).Close();
+        T.Ok(T.Fld(w, "_settings") == null, "沒有修改就直接關閉，不問");
+        s.MonthlyLimit = 25;
+
+        T.Section("刪除地端的金鑰後又改網址");
+        string mineKey = AiSettings.LocalKeyName("http://127.0.0.1:11434/v1"), otherKey = AiSettings.LocalKeyName("http://127.0.0.2:11434/v1");
+        AiSettings.SaveKey(otherKey, "other-key");
+        await Settings(d =>
+        {
+            T.Inv(d, "ForgetLocal_Click", d, new RoutedEventArgs());
+            ((TextBox)T.Fld(d, "LocalUrl")!).Text = "http://127.0.0.2:11434";
+            Save(d);
+            return Task.CompletedTask;
+        });
+        T.Ok(AiSettings.LoadKey(mineKey) == null && AiSettings.LoadKey(otherKey) == "other-key", "刪的是按下刪除時的那一把");
+        AiSettings.DeleteKey(otherKey);
+        AiSettings.SaveKey(mineKey, "local-key");
+        s.LocalUrl = "http://127.0.0.1:11434/v1";
+        s.Save();
         T.Eq(((TextBlock)T.Fld(w, "StatusText")!).Text, T.Tr("AI 助理已開啟：連上 SSH 後，在分頁按右鍵選「AI 助理」"), "在首頁存好後，標題列說明在哪裡使用");
 
         var view = await UiTests.ConnectSsh(w);

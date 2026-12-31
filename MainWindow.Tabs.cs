@@ -416,7 +416,9 @@ public partial class MainWindow
         var live = tabs.Where(t => t.View?.State == SessionState.Connected).ToList();
         if (live.Count == 0) return true;
         string text;
-        if (live.Count > 1)
+        if (_locked)
+            text = L.F($"要中斷這 {live.Count} 個連線嗎？"); // 不露出伺服器名稱
+        else if (live.Count > 1)
             text = L.F($"要中斷這 {live.Count} 個連線嗎？") + "\n\n" + string.Join("\n", live.Take(8).Select(t => "・" + t.Title.Text)) + (live.Count > 8 ? "\n…" : "");
         else if (live[0].View is SshView)
             text = live[0].View is SshView { SessionKept: true } ? L.F($"要中斷「{live[0].Title.Text}」的連線嗎？\n\n終端機裡的程式會留在主機上繼續執行，下次連線會接回來。")

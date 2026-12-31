@@ -422,8 +422,8 @@ static class UnitTests
         File.SetAttributes(read, FileAttributes.ReadOnly);
         File.WriteAllText(Path.Combine(run, "lock"), "");
         using (new FileStream(Path.Combine(used, "lock"), FileMode.Create, FileAccess.Write, FileShare.None)) RemoteEdits.CleanLeftovers(root);
-        T.Ok(!File.Exists(same) && !File.Exists(read) && !File.Exists(old), "和伺服器一致的、唯讀的、超過 30 天的都刪掉");
-        T.Ok(File.Exists(changed) && File.Exists(unknown), "可能有還沒存回的修改就留著");
+        T.Ok(!File.Exists(same) && !File.Exists(read), "和伺服器一致的、唯讀的都刪掉");
+        T.Ok(File.Exists(changed) && File.Exists(unknown) && File.Exists(old), "可能有還沒存回的修改就留著，放了 31 天也不刪");
         T.Ok(File.Exists(open), "還在執行的 OmniHost 用的不動");
         RemoteEdits.CleanLeftovers(root);
         T.Ok(!Directory.Exists(used), "那個程式結束後就清掉");

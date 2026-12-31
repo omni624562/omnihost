@@ -7,7 +7,14 @@ namespace OmniHost;
 /// <summary>AI 助理的設定：雲端（Claude）與地端模型各自開關。金鑰只能更換或刪除，不會顯示出來。按「儲存」才生效。</summary>
 public partial class AiSettingsForm : UserControl
 {
-    bool _forgetClaude, _forgetLocal;
+    bool _forgetClaude;
+    string? _forgetLocal; // 按了刪除的那把金鑰的名稱；之後改了網址，還是刪原本那把
+    string _loaded = "";
+
+    /// <summary>有還沒儲存的修改。</summary>
+    internal bool IsDirty => Entered() != _loaded;
+    string Entered() => string.Join("\n", AnswerLanguage.SelectedIndex, ClaudeOn.IsChecked, ClaudeModel.SelectedIndex, LimitBox.Text, ClaudeKey.Password, _forgetClaude,
+                                    LocalOn.IsChecked, LocalUrl.Text, LocalModel.Text, LocalKey.Password, _forgetLocal);
 
     public AiSettingsForm()
     {
@@ -26,7 +33,7 @@ public partial class AiSettingsForm : UserControl
     internal void Load()
     {
         var s = AiSettings.Current;
-        _forgetClaude = _forgetLocal = false;
+        (_forgetClaude, _forgetLocal) = (false, null);
         ClaudeKey.Clear();
         LocalKey.Clear();
         ErrorText.Visibility = Visibility.Collapsed;
@@ -39,10 +46,11 @@ public partial class AiSettingsForm : UserControl
         LocalUrl.Text = s.LocalUrl;
         LocalNote.Text = L.T("Ollama、LM Studio、vLLM 等和 OpenAI 相容的伺服器。內容只送到這個網址。");
         ShowKeys();
+        _loaded = Entered();
     }
 
     bool HasClaudeKey => !_forgetClaude && AiSettings.LoadKey(AiSettings.ClaudeKeyName) is { Length: > 0 };
-    string? SavedLocalKey => !_forgetLocal && AiClient.NormalizeUrl(LocalUrl.Text) is { } url ? AiSettings.LoadKey(AiSettings.LocalKeyName(url)) : null;
+    string? SavedLocalKey => AiClient.NormalizeUrl(LocalUrl.Text) is { } url && AiSettings.LocalKeyName(url) != _forgetLocal ? AiSettings.LoadKey(AiSettings.LocalKeyName(url)) : null;
 
     void ShowKeys()
     {
@@ -53,7 +61,7 @@ public partial class AiSettingsForm : UserControl
 
     void LocalUrl_TextChanged(object sender, TextChangedEventArgs e) => ShowKeys(); // 金鑰跟著伺服器，換了網址就不是原本那把
     void ForgetClaude_Click(object sender, RoutedEventArgs e) { _forgetClaude = true; ClaudeKey.Clear(); ShowKeys(); }
-    void ForgetLocal_Click(object sender, RoutedEventArgs e) { _forgetLocal = true; LocalKey.Clear(); ShowKeys(); }
+    void ForgetLocal_Click(object sender, RoutedEventArgs e) { _forgetLocal = AiSettings.LocalKeyName(AiClient.NormalizeUrl(LocalUrl.Text)!); LocalKey.Clear(); ShowKeys(); }
 
     async void Test_Click(object sender, RoutedEventArgs e)
     {
@@ -103,8 +111,8 @@ public partial class AiSettingsForm : UserControl
         bool saved = true;
         if (claude && claudeKey.Length > 0) saved = AiSettings.SaveKey(AiSettings.ClaudeKeyName, claudeKey);
         else if (_forgetClaude) AiSettings.DeleteKey(AiSettings.ClaudeKeyName);
+        if (_forgetLocal != null) AiSettings.DeleteKey(_forgetLocal);
         if (local && localKey.Length > 0) saved &= AiSettings.SaveKey(AiSettings.LocalKeyName(url!), localKey);
-        else if (_forgetLocal && url != null) AiSettings.DeleteKey(AiSettings.LocalKeyName(url));
         if (!saved) return Fail(L.T("無法把金鑰存進 Windows 認證管理員"));
 
         var s = AiSettings.Current;
@@ -115,6 +123,7 @@ public partial class AiSettingsForm : UserControl
         s.LocalModel = model;
         s.AnswerLanguage = (string)((ComboBoxItem)AnswerLanguage.SelectedItem).Tag;
         s.Save();
+        Load();
         return true;
     }
 }

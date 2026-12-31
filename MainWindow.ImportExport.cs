@@ -124,7 +124,7 @@ public partial class MainWindow
             file?.Accounts.RemoveAll(a => a is null);
             file?.Snippets.RemoveAll(s => s is null);
             file?.Sets.RemoveAll(s => s is null || s.Name.Trim().Length == 0);
-            if (file != null && file.Servers.Select(s => s.Host + s.User).Concat(file.Tunnels.Select(t => t.Host + t.User)).Any(x => x.Any(char.IsControl)))
+            if (file != null && file.Servers.Select(s => s.Host + s.User).Concat(file.Tunnels.Select(t => t.Host + t.User)).Concat(file.Accounts.Select(a => a.User)).Any(x => x.Any(char.IsControl)))
                 throw new System.Text.Json.JsonException(L.T("主機或帳號裡有換行或看不見的字元。"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

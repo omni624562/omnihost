@@ -190,21 +190,32 @@ public partial class MainWindow : Window
         MessageBox.Show(this, problem, L.T("伺服器清單"), MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
+    bool _closing; // 正在關閉，可能在等使用者回答；這時 WPF 不允許再打開或關閉主視窗
+
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        _closing = true;
+        try { CloseOrHide(e); }
+        finally { _closing = false; }
+    }
+
+    void CloseOrHide(System.ComponentModel.CancelEventArgs e)
     {
         // 縮到通知區：只藏起視窗，連線在背景繼續
         if (CloseToTray.IsChecked && !_exiting && _tray != null)
         {
             e.Cancel = true;
             _settings?.Close();
+            if (_settings != null) return; // 還有設定沒儲存，使用者選擇回去編輯
             Hide();
             if (!_trayHintShown) { _trayHintShown = true; _tray.ShowHint(); }
             SaveSettings();
             return;
         }
         // 直接編輯的遠端檔案還有修改沒存回：先問（Windows 登出時不問，暫存檔一樣會留著）
-        if (!_loggingOff && RemoteEdits.Unsent() is { Count: > 0 } unsent &&
-            !RemoteEdits.Ask(L.F($"這些檔案有修改還沒存回伺服器：\n\n{string.Join("\n", unsent.Select(u => u.LocalPath))}\n\n仍要關閉 OmniHost 嗎？上面的檔案會留在這台電腦上，但不會自動存回。"),
+        if (!_loggingOff && RemoteEdits.Remaining() is { Count: > 0 } unsent &&
+            !RemoteEdits.Ask(_locked ? L.F($"有 {unsent.Count} 個檔案還沒存回伺服器。\n\n仍要關閉 OmniHost 嗎？檔案會留在這台電腦上，但不會自動存回。")
+                : L.F($"這些檔案還沒存回伺服器：\n\n{string.Join("\n", unsent)}\n\n仍要關閉 OmniHost 嗎？上面的檔案會留在這台電腦上，但不會自動存回。"),
                 L.T("還沒存回伺服器"), L.T("仍要關閉")))
         {
             e.Cancel = true;
@@ -213,6 +224,13 @@ public partial class MainWindow : Window
         }
         // 還有連線開著：先問（Windows 登出時不問）
         if (!_loggingOff && !_updating && !ConfirmClose(_tabs))
+        {
+            e.Cancel = true;
+            _exiting = false;
+            return;
+        }
+        if (_loggingOff) _settings?.CloseNow(); else _settings?.Close();
+        if (_settings != null)
         {
             e.Cancel = true;
             _exiting = false;
@@ -292,6 +310,7 @@ public partial class MainWindow : Window
 
     void ShowFromTray()
     {
+        if (_closing) { OwnedWindows.OfType<Window>().LastOrDefault(d => d.IsVisible)?.Activate(); return; } // 先回答「要關閉嗎」
         Show();
         if (WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(this);
         Activate();

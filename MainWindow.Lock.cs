@@ -58,17 +58,18 @@ public partial class MainWindow
     void Lock()
     {
         _locked = true;
-        _settings?.Close(); // 連同它打開的對話框；鎖定時不能從設定關掉解鎖
+        if (_trayMenu != null) _trayMenu.IsOpen = false; // 上面有伺服器名稱
+        _settings?.CloseNow(); // 連同它打開的對話框；鎖定時不能從設定關掉解鎖
         LockScreen.Visibility = Visibility.Visible;
         HomePage.IsEnabled = SettingsButton.IsEnabled = TabStrip.IsEnabled = false; // 鎖定時不能操作首頁、切換分頁，也不能從設定關掉解鎖
         foreach (var t in _tabs) t.Window?.Hide(); // 獨立視窗的遠端畫面也不能露出
         CloseViewers();
     }
 
-    /// <summary>關掉顯示檔案內容和終端機記錄的視窗，鎖定時不能露出。</summary>
+    /// <summary>關掉顯示檔案內容、終端機記錄和伺服器名稱的視窗，鎖定時不能露出；確認視窗當成按了取消。</summary>
     static void CloseViewers()
     {
-        foreach (var d in Application.Current.Windows.OfType<Window>().Where(d => d is FileDiffDialog or FolderDiffDialog or FindFilesDialog or LogSearchDialog).ToList()) d.Close();
+        foreach (var d in Application.Current.Windows.OfType<Window>().Where(d => d is FileDiffDialog or FolderDiffDialog or FindFilesDialog or LogSearchDialog or ConfirmDialog).ToList()) d.Close();
     }
 
     void Unlock_Click(object sender, RoutedEventArgs e) => _ = UnlockAsync();

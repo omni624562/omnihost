@@ -16,12 +16,15 @@ public partial class MainWindow
     /// <summary>直接列在選單上的台數（分頁加伺服器），其餘收進子選單，主機再多選單也不會變長。</summary>
     const int TrayRows = 6;
 
+    ContextMenu? _trayMenu; // 鎖定時要關掉
+
     /// <summary>每次打開都重新建立，內容永遠是最新的。鎖定中只能開啟或結束，不露出伺服器。</summary>
     ContextMenu TrayMenu()
     {
         var menu = new ContextMenu { FontFamily = Appearance.UiFont, FontSize = 14 };
         TextOptions.SetTextFormattingMode(menu, TextFormattingMode.Display);
         UseOpaqueMenuWindow(menu);
+        _trayMenu = menu;
         void Title(string text)
         {
             var title = new Separator { Tag = text };
@@ -102,7 +105,14 @@ public partial class MainWindow
 
         menu.Items.Add(new Separator());
         if (!_locked) menu.Items.Add(Item(L.T("設定…"), L.T("設定…"), MenuIcon.Of("\uE713"), () => InWindow(() => Settings_Click(this, new RoutedEventArgs()))));
-        menu.Items.Add(Item(L.T("結束 OmniHost"), L.T("結束 OmniHost"), MenuIcon.Of("\uE7E8"), () => { _exiting = true; Close(); }));
+        menu.Items.Add(Item(L.T("結束 OmniHost"), L.T("結束 OmniHost"), MenuIcon.Of("\uE7E8"), Exit));
+        // 有對話框等著回答時不能直接關閉
+        void Exit()
+        {
+            if (_closing || ComponentDispatcher.IsThreadModal) { ShowFromTray(); return; }
+            _exiting = true;
+            Close();
+        }
         return menu;
     }
 

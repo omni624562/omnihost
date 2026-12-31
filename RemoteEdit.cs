@@ -12,7 +12,9 @@ sealed class RemoteEdit
     public required string RemotePath { get; init; }
     public required string LocalPath { get; init; }
     /// <summary>最後一次和伺服器一致的內容。</summary>
-    public byte[] Saved { get; set { field = value; RemoteEdits.WriteHash(LocalPath, value); } } = [];
+    public byte[] Saved { get; set { field = value; InDoubt = false; RemoteEdits.WriteHash(LocalPath, value); } } = [];
+    /// <summary>正在存回，或存到一半失敗：伺服器上的檔案可能不完整，本機的內容改回 Saved 也不能當成一致。</summary>
+    public bool InDoubt { get; set { field = value; if (value) RemoteEdits.ForgetHash(LocalPath); } }
     /// <summary>當時遠端檔案的時間與大小；存回前比對，不同就表示別人改過。</summary>
     public (DateTime time, long size) Remote { get; set; }
     /// <summary>正在存回，或正在詢問使用者。</summary>
@@ -41,7 +43,7 @@ sealed class RemoteEdit
     }
 
     /// <summary>本機內容和伺服器上的不同（直接比對內容，剛按下存檔也算）。</summary>
-    public bool HasUnsent() => ReadLocal() is { } b && !b.AsSpan().SequenceEqual(Saved);
+    public bool HasUnsent() => InDoubt ? File.Exists(LocalPath) : ReadLocal() is { } b && !b.AsSpan().SequenceEqual(Saved);
 }
 
 /// <summary>
@@ -58,7 +60,9 @@ static class RemoteEdits
     static DispatcherTimer? _timer;
 
     public static RemoteEdit? Find(string server, string path) => All.Find(e => e.Server == server && e.RemotePath == path);
-    public static List<RemoteEdit> Unsent() => All.Where(e => e.HasUnsent()).ToList();
+    /// <summary>關閉後要留在這台電腦上的檔案：還沒存回的修改，和用編輯程式另存在同一個資料夾的檔案。</summary>
+    public static List<string> Remaining() => !Directory.Exists(Root) ? [] :
+        [.. Directory.GetDirectories(Root).SelectMany(dir => Files(dir).Where(f => !Expendable(f, dir + HashSuffix)))];
 
     /// <summary>
     /// 伺服器給的檔名轉成本機可用的檔名：Windows 不允許的字元改成底線。
@@ -91,12 +95,14 @@ static class RemoteEdits
         Mark();
     }
 
-    /// <summary>結束編輯：不再監看，並刪除暫存檔。</summary>
+    /// <summary>結束編輯：不再監看，並刪除暫存檔；另存在同一個資料夾的檔案留著。</summary>
     public static void End(RemoteEdit edit)
     {
         All.Remove(edit);
         if (All.Count == 0) _timer?.Stop();
-        DeleteEdit(Path.GetDirectoryName(edit.LocalPath)!);
+        string dir = Path.GetDirectoryName(edit.LocalPath)!;
+        try { File.Delete(edit.LocalPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (Files(dir).All(f => f == edit.LocalPath || Expendable(f, dir + HashSuffix))) DeleteEdit(dir);
         Mark();
     }
 
@@ -125,7 +131,7 @@ static class RemoteEdits
             if (stamp != e.Seen) { e.Seen = stamp; continue; }
             if (e.ReadLocal() is not { } data) continue;
             e.Handled = stamp;
-            bool changed = !data.AsSpan().SequenceEqual(e.Saved);
+            bool changed = e.InDoubt || !data.AsSpan().SequenceEqual(e.Saved);
             if (e.Unsent != changed) { e.Unsent = changed; Mark(); }
             if (!changed) continue;
             if (Views.Find(v => v.ServerKey == e.Server) is { } view) _ = view.SaveBackAsync(e, data);
@@ -153,11 +159,7 @@ static class RemoteEdits
         _timer?.Stop();
         _lock?.Dispose();
         _lock = null;
-        var keep = Unsent().Select(e => Path.GetDirectoryName(e.LocalPath)!).ToHashSet();
-        if (!Directory.Exists(Root)) return;
-        foreach (var dir in Directory.GetDirectories(Root))
-            if (!keep.Contains(dir)) DeleteEdit(dir);
-        if (keep.Count == 0) DeleteDir(Root);
+        if (Directory.Exists(Root)) CleanRun(Root);
     }
 
     /// <summary>記下和伺服器一致時的內容（只存雜湊），當掉之後才知道留下來的檔案有沒有還沒存回的修改。</summary>
@@ -167,11 +169,18 @@ static class RemoteEdits
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>不再確定和伺服器一致：留下來的檔案一律當成還沒存回。</summary>
+    public static void ForgetHash(string local)
+    {
+        try { File.Delete(Path.GetDirectoryName(local) + HashSuffix); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     static string Hash(byte[] data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
 
     /// <summary>
-    /// 清掉以前留下的暫存檔（程式當掉時來不及清）。和伺服器一致的、唯讀開啟的馬上刪；
-    /// 可能有還沒存回的修改就留 30 天。還在執行的 OmniHost 用的資料夾不動。
+    /// 清掉以前留下的暫存檔（程式當掉時來不及清）。只刪和伺服器一致的、唯讀開啟的；
+    /// 可能有還沒存回的修改就一直留著，不自動刪除。還在執行的 OmniHost 用的資料夾不動。
     /// </summary>
     public static void CleanLeftovers(string? root = null)
     {
@@ -182,18 +191,32 @@ static class RemoteEdits
                 try
                 {
                     File.Delete(Path.Combine(run, LockName)); // 還在用的刪不掉，會丟出例外
-                    foreach (string dir in Directory.GetDirectories(run))
-                        if (Directory.GetFiles(dir, "*", SearchOption.AllDirectories).All(f => Expendable(f, dir + HashSuffix))) DeleteEdit(dir);
-                    if (Directory.GetDirectories(run).Length == 0) DeleteDir(run);
+                    CleanRun(run);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    static bool Expendable(string file, string hash) =>
-        File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly) || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(30) ||
-        File.Exists(hash) && File.ReadAllText(hash) == Hash(File.ReadAllBytes(file));
+    static void CleanRun(string run)
+    {
+        try
+        {
+            foreach (string dir in Directory.GetDirectories(run))
+                if (Files(dir).All(f => Expendable(f, dir + HashSuffix))) DeleteEdit(dir);
+            if (Directory.GetDirectories(run).Length == 0) DeleteDir(run);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static string[] Files(string dir) => Directory.Exists(dir) ? Directory.GetFiles(dir, "*", SearchOption.AllDirectories) : [];
+
+    /// <summary>刪掉也不會遺失修改：唯讀開啟的，或內容和伺服器一致。讀不到就當成不能刪。</summary>
+    static bool Expendable(string file, string hash)
+    {
+        try { return File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly) || File.Exists(hash) && File.ReadAllText(hash) == Hash(File.ReadAllBytes(file)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     static void DeleteEdit(string dir)
     {

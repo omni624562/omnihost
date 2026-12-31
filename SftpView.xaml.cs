@@ -724,6 +724,7 @@ public partial class SftpView : UserControl, ISessionView
                 if (!RemoteEdits.Ask(L.F($"登入的帳號沒有權限修改「{item.Name}」，改了也無法存回伺服器。\n\n要以唯讀方式開啟嗎？"), L.T("沒有修改權限"), L.T("以唯讀開啟"))) return;
                 string copy = RemoteEdits.NewLocalPath(item.Name);
                 await File.WriteAllBytesAsync(copy, data);
+                RemoteEdits.WriteHash(copy, data); // 編輯程式解除唯讀後改過，關閉時才看得出來
                 File.SetAttributes(copy, FileAttributes.ReadOnly);
                 OpenEditor(editor, copy);
                 return;
@@ -794,6 +795,7 @@ public partial class SftpView : UserControl, ISessionView
                 SetEditText(L.F($"「{edit.Name}」的修改沒有存回；再存檔一次會重新詢問"), StatusKind.Info);
                 return;
             }
+            edit.InDoubt = true; // 上傳一開始就會清空遠端的檔案；存好之後設定 Saved 時解除
             await sftp.UploadFileAsync(new MemoryStream(data), edit.RemotePath, true, null, CancellationToken.None);
             var after = await sftp.GetAttributesAsync(edit.RemotePath, CancellationToken.None);
             edit.Saved = data;
@@ -969,6 +971,7 @@ public partial class SftpView : UserControl, ISessionView
             foreach (var c in children) await DownloadItemAsync(c, Path.Combine(local, RemoteEdits.SafeName(c.Name)), ct);
             return;
         }
+        local = ClaimLocal(local, item.FullPath);
         string key = FileKey(item.FullPath, item.Size, item.Modified);
         if (AlreadyDone(key, item.Size)) return;
         long before = _doneBytes;
@@ -997,6 +1000,7 @@ public partial class SftpView : UserControl, ISessionView
     {
         _transferCts = new CancellationTokenSource();
         _doneBytes = _totalBytes = _resumedBytes = 0;
+        _renamed = 0;
         ResumeButton.Visibility = Visibility.Collapsed;
         _fileNo = _totalFiles = 0;
         _current = "";
@@ -1018,6 +1022,7 @@ public partial class SftpView : UserControl, ISessionView
             result = sent > 0 && secs > 0
                 ? L.F($"{what}完成：{FileItem.FormatSize(sent)}，{secs:0.0} 秒，平均 {FileItem.FormatSize((long)(sent / secs))}/s")
                 : L.F($"{what}完成");
+            if (_renamed > 0) result += L.F($"；{_renamed} 個檔案的名稱重複，已在名稱後面加上編號");
             kind = StatusKind.Done;
         }
         catch (OperationCanceledException)

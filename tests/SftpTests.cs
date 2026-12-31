@@ -174,6 +174,41 @@ static class SftpTests
         T.Ok(have > MB && MiniSftp.ReadBytes <= big.Length - have + MB, $"只下載剩下的部分（{MiniSftp.ReadBytes} 位元組）");
         T.Eq(Resume().Visibility, Visibility.Collapsed, "完成後按鈕收起來");
 
+        T.Section("接續前，遠端的檔案換成大小相同的另一份");
+        byte[] other = new byte[big.Length];
+        new Random(3).NextBytes(other);
+        File.Delete(Path.Combine(local, "big.bin"));
+        MiniSftp.DropAfter = 6 * MB;
+        await Transfer("DownloadAsync", Items("big.bin"));
+        await T.Until(() => view.State == SessionState.Ended, 20);
+        MiniSftp.Files["/home/big.bin"] = new() { Data = other, Time = 1_600_000_999 };
+        T.Inv(w, "CloseTab", T.Tabs(w)[^1]);
+        view = await Open(w, server);
+        await (Task)T.Inv(view, "ShowLocalAsync", local)!;
+        Click();
+        await Idle();
+        T.Ok(File.ReadAllBytes(Path.Combine(local, "big.bin")).AsSpan().SequenceEqual(other), "從頭下載，不會把新舊內容接在一起：" + Text());
+        T.Ok(!File.Exists(Path.Combine(local, "big.bin.part")), "暫存檔不見了");
+        MiniSftp.Files["/home/big.bin"] = new() { Data = big, Time = 1_600_000_123 };
+
+        T.Section("下載時名稱重複");
+        MiniSftp.Files["/home/dup"] = new() { Dir = true };
+        foreach (string name in new[] { "Makefile", "makefile", "B.part", "b", "mine" }) MiniSftp.Files["/home/dup/" + name] = new() { Data = System.Text.Encoding.UTF8.GetBytes(name) };
+        string dup = Directory.CreateDirectory(Path.Combine(local, "dup")).FullName;
+        File.WriteAllText(Path.Combine(dup, "mine.part"), "user");
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/home")!;
+        var over = new DialogBot(w, "dup-over", T.IdYes);
+        await Transfer("DownloadAsync", Items("dup"));
+        await over.Done(1);
+        await Idle();
+        string Got(string name) => File.Exists(Path.Combine(dup, name)) ? File.ReadAllText(Path.Combine(dup, name)) : "";
+        T.Ok(Got("Makefile") == "Makefile" && Got("makefile (2)") == "makefile", "只差大小寫的兩個檔案都在：" + string.Join("、", Directory.GetFiles(dup).Select(Path.GetFileName)));
+        T.Ok(Got("B.part") == "B.part" && Got("b") == "b", "名稱剛好是暫存檔的檔案沒有被蓋掉");
+        T.Ok(Got("mine.part") == "user" && Got("mine") == "mine", "使用者自己的 .part 檔沒有被動到");
+        T.Has(Text(), T.Tr("；{0} 個檔案的名稱重複，已在名稱後面加上編號").Split("||")[0].Replace("{0}", "1"), "說明改了名稱");
+        foreach (string k in MiniSftp.Files.Keys.Where(k => k.StartsWith("/home/dup")).ToList()) MiniSftp.Files.Remove(k);
+        await (Task)T.Inv(view, "ShowRemoteAsync", "/home")!;
+
         T.Section("上傳中斷後接續");
         string folder = Directory.CreateDirectory(Path.Combine(from, "site")).FullName;
         File.WriteAllBytes(Path.Combine(folder, "a.txt"), small);

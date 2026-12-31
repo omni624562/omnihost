@@ -26,6 +26,8 @@ public partial class SftpView
         public string Partial = "";
         /// <summary>下載到一半的暫存檔。</summary>
         public string PartFile = "";
+        /// <summary>下載：本機路徑 → 存在那裡的遠端檔案。Windows 不分大小寫，不同的遠端檔案可能變成同一個名稱。</summary>
+        public readonly Dictionary<string, string> Targets = new(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>分頁結束時還沒做完的，重新連線後的新分頁接手（只在程式執行期間）。</summary>
@@ -37,6 +39,7 @@ public partial class SftpView
     const long UploadOverlap = 4 * 1024 * 1024;
 
     Batch? _batch;
+    int _renamed;       // 這次因為名稱重複而改名的檔案數
     long _resumedBytes; // 這次不必重傳的部分，算速度時扣掉
 
     static string FileKey(string path, long size, DateTime? time) => $"{path}|{size}|{time?.Ticks}";
@@ -215,6 +218,30 @@ public partial class SftpView
         }
     }
 
+    /// <summary>這個遠端檔案要存在哪裡；同一批裡已經有別的檔案用了這個名稱，就在後面加上編號（接續時編號不變）。</summary>
+    string ClaimLocal(string local, string remote)
+    {
+        string name = Path.GetFileName(local), stem = Path.GetFileNameWithoutExtension(name), ext = Path.GetExtension(name);
+        if (stem.Length == 0) (stem, ext) = (name, "");
+        string to = local;
+        for (int n = 2; ; n++)
+        {
+            if (_batch!.Targets.GetValueOrDefault(to) == remote) break;
+            if (!_batch.Targets.ContainsKey(to) && (to == local || !Path.Exists(to))) { _batch.Targets[to] = remote; break; }
+            to = Path.Combine(Path.GetDirectoryName(local)!, $"{stem} ({n}){ext}");
+        }
+        if (to != local) _renamed++;
+        return to;
+    }
+
+    /// <summary>下載時的暫存檔：不能用到使用者自己的，或同一批裡別的檔案的名稱。</summary>
+    string PartName(string local)
+    {
+        string part = local + ".part";
+        for (int n = 2; _batch!.Targets.ContainsKey(part) || Path.Exists(part) && !PartFiles.Contains(part); n++) part = $"{local}.part{n}";
+        return part;
+    }
+
     /// <summary>標上「來自網路」（和瀏覽器下載的一樣），Windows 打開程式或 Office 檔時才會先警告。</summary>
     internal static void MarkDownloaded(string file)
     {
@@ -226,10 +253,18 @@ public partial class SftpView
     async Task DownloadFileAsync(FileItem item, string local, string key, IProgress<long> progress, CancellationToken ct)
     {
         var sftp = _sftp!;
-        string part = local + ".part";
-        bool resume = _batch!.Partial == key && _batch.PartFile == part && File.Exists(part) && new FileInfo(part).Length is > 0 and var have && have <= item.Size;
-        (_batch.Partial, _batch.PartFile) = (key, part);
-        PartFiles.Add(part);
+        string part = _batch!.PartFile;
+        bool resume = _batch.Partial == key && File.Exists(part) && new FileInfo(part).Length is > 0 and var have && have <= item.Size &&
+                      (await sftp.GetAttributesAsync(item.FullPath, ct)).LastWriteTime == item.Modified; // 大小相同但改過：從頭下載，不能把新舊內容接在一起
+        if (!resume)
+        {
+            DeletePart(part);
+            _batch.Targets.Remove(part);
+            part = PartName(local);
+            (_batch.Partial, _batch.PartFile) = (key, part);
+            PartFiles.Add(part);
+        }
+        _batch.Targets[part] = part; // 同一批裡如果有同名的檔案，要避開它
         await using (var output = new FileStream(part, resume ? FileMode.Append : FileMode.Create, FileAccess.Write))
         {
             if (resume)
@@ -255,5 +290,6 @@ public partial class SftpView
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // 有些隨身碟和網路磁碟改不了，檔案已經下載好
         File.Move(part, local, true);
         PartFiles.Remove(part);
+        _batch.Targets.Remove(part);
     }
 }

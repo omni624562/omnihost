@@ -30,6 +30,7 @@ public partial class MainWindow
     /// <summary>跳出 Windows 通知；open：使用者按了通知。</summary>
     void ShowNotice(string title, string text, Action open)
     {
+        if (_locked) (title, text) = ("OmniHost", L.T("有新的提醒，解鎖後再查看。")); // 不露出伺服器名稱
         if (_showNotice != null) { _showNotice(title, text, open); return; }
         var icon = _tray;
         if (icon == null)

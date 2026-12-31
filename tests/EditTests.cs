@@ -240,6 +240,19 @@ static class EditTests
         await bot.Done(10);
         T.Ok(await Sent("a=4\n"), "伺服器上的檔案不見了：同意後重新建立");
 
+        // 存到一半失敗（遠端已經清空），把內容改回原樣再存：還是要存回去
+        MiniSftp.Full = path;
+        bot = new DialogBot(w, "edit-full", T.IdOk);
+        await Save("a=5\n");
+        await bot.Done(10);
+        MiniSftp.Full = "";
+        T.Ok(Remote(path) == "" && Now().HasUnsent(), "（準備）存到一半失敗，遠端的檔案變成空的");
+        bot = new DialogBot(w, "edit-full-2", T.IdYes);
+        await Save("a=4\n");
+        T.Ok(Now().HasUnsent(), "改回原樣也不算和伺服器一致");
+        T.Ok(await Sent("a=4\n"), "再存檔就把好的內容存回去");
+        await bot.Done();
+
         // 分頁關掉時存檔：先提醒，重新連線後自動存回
         T.Inv(w, "CloseTab", T.Tabs(w).Single(t => T.Fld(t, "View") == view));
         bot = new DialogBot(w, "edit-offline", T.IdOk);
@@ -260,12 +273,23 @@ static class EditTests
         T.Inv(view, "RemoteEndEdit_Click", null, null);
         await bot.Done();
         T.Ok(Now() != null && File.Exists(Now().LocalPath), "有修改沒存回時先問，按取消就繼續編輯");
+        string mine = Now().LocalPath, extra = Path.Combine(temp, "copy.conf");
+        File.WriteAllText(extra, "save as");
         bot = new DialogBot(w, "edit-end-2", T.IdYes);
         T.Inv(view, "RemoteEndEdit_Click", null, null);
         await bot.Done();
-        T.Ok(Now() == null && !Directory.Exists(temp) && Remote(path) == "other", "放棄修改：刪掉暫存檔，伺服器上的檔案不動");
+        T.Ok(Now() == null && !File.Exists(mine) && Remote(path) == "other", "放棄修改：刪掉暫存檔，伺服器上的檔案不動");
+        T.Ok(File.Exists(extra), "用編輯程式另存在同一個資料夾的檔案留著");
         T.Eq(Item(view, "app.conf")!.EditText, "", "清單不再標示");
         T.Inv(w, "CloseTab", T.Tabs(w).Single(t => T.Fld(t, "View") == view));
+        bot = new DialogBot(w, "edit-close", T.IdCancel);
+        w.Close();
+        texts = await bot.Done(1);
+        T.Ok(w.IsVisible && texts.Count == 1 && texts[0].Contains(extra), "關閉 OmniHost 時列出這個檔案：" + T.OneLine(texts.FirstOrDefault() ?? ""));
         RemoteEdits.CleanUp();
+        T.Ok(File.Exists(extra), "關閉後還在");
+        File.Delete(extra);
+        RemoteEdits.CleanUp();
+        T.Ok(!Directory.Exists(temp), "沒有東西要留時整個清掉");
     }
 }
